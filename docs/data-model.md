@@ -1,6 +1,6 @@
-# クラスとデータ構成
+# Rustの型とデータ構成
 
-[全体設計](./design.md) ／ [ローカルの処理](./implementation.md) ／ [同期と完全削除](./sync-protocol.md)
+[全体設計](./design.md) ／ [Rustの実装設計](./rust-design.md) ／ [ローカルの処理](./implementation.md) ／ [同期と完全削除](./sync-protocol.md)
 
 `パン屋/調査メモ.md` に火曜の結果を追記しても、月曜の案は `show r2` で開ける。これを可能にするため、ファイル、バージョン、書き込みの依頼に別々のIDを付ける。
 
@@ -11,111 +11,121 @@
 | リクエストID `request` | 同じPC、同じVaultでの一つの依頼 | `trip-01` の応答を失っても同じ入力には `r4` を返す |
 | `versions.seq` | そのPCのSQLiteへの登録順 | 親を子より先に登録する。PC間で値が違ってもよい |
 | `head.seq` | 同期先の一覧の通番 | 受信確認だけの更新でも増える |
-| `View.generation` | 読み取った一覧を更新できるか判定する値 | GCSでは一覧の世代、Gitではブランチの先頭コミットID |
+| `View.revision` | 読み取った一覧を更新できるか判定する値 | GCSでは一覧の世代、Gitではブランチの先頭コミットID |
 
 例の短いIDは説明用。製品が発行するIDは種類ごとに独立した128ビット以上のランダム値とする。IDが同じでも送信元、ファイル、操作、時刻、原文、公開済みの親子関係のいずれかが違えば、再送として受け付けずに止める。
 
 ## 履歴と読み取りのクラス図
 
-図の名前は[検証コード](../probes/)に合わせた。主な属性とメソッドだけを載せ、引数の一部と既定値は省略した。製品でもこの分担を使う。実装言語は検証で使ったPythonに限定しない。
+Rust版で使う構造体と列挙型を示す。`VersionId` はCLIの `ref`、`FileId` はDBの `fid` に対応する。`History` は親子関係を扱い、本文を表示できるかは `Reader` が各バージョンの状態と現在の方針から判断する。
 
 ```mermaid
 classDiagram
     direction TB
-    class Store {
-        +capture(fid, ref, name)
-        +graph() Graph
-        +status(fid)
-        +write(request, base, payload)
-        +isolate(fid)
+    class Writer {
+        +capture()
+        +append()
+        +apply_received()
+        +recover()
+    }
+    class Ledger {
+        +prepare()
+        +begin_write()
+        +commit_verified()
     }
     class Reader {
-        +page(start, end, size, cursor)
-        +search(words)
-        +show(ref, compare)
+        +log()
+        +search()
+        +show()
+        +status_path() PathStatus
     }
-    class Graph {
-        +heads(fid)
-        +current(fid)
-        +base(ref)
-        +publish(ref, shareable)
+    class PathStatus {
+        <<enumeration>>
+        Matched
+        Unrecorded
+        Conflict
+        Unverifiable
+    }
+    class History {
+        +heads()
+        +current()
+        +base()
+        +public_parents()
     }
     class Version {
-        +ref
-        +fid
-        +parents
-        +body
-        +policy
-        +gap
+        VersionId id
+        FileId file
+        ScanState policy
     }
-    class Box {
-        +seal(context, value)
-        +open(context, data)
+    class ParentEdge {
+        VersionId parent
+        bool direct
     }
-    Store ..> Graph : 組み立てる
-    Reader --> Graph : 参照する
-    Store --> Box : 暗号化と復号
-    Graph "1" o-- "0..*" Version : 保持する
+    Writer *-- Ledger : 更新用接続を所有
+    Writer ..> History : 全親を照合
+    Reader ..> History : 現在と競合を判定
+    Reader ..> PathStatus : 照合結果を返す
+    History "1" o-- "0..*" Version : 登録順に構築
+    Version "1" *-- "0..*" ParentEdge : 親ごとの比較可否
 ```
 
-[`Store`](../probes/local_store.py) は作業ファイルとSQLiteを照合し、記録を更新する。`graph()` は暗号化した記録を読み、親から子の順に [`Graph`](../probes/model.py) を組み立てる。`Box` はデータの用途と対象を確かめて復号する。
+`add --to r2` では `History::base` が後続と競合を調べて全親を返す。`Writer` はディスクとも照合し、[操作記録とハンドル](./rust-design.md#書き込みを引き継ぐ型)を次の段階に渡す。`Reader` は読み取り専用の接続から同じ規則で履歴を作る。[`PathStatus::Matched`](./rust-design.md#現在の内容と送信結果を結び付ける) だけが照合時のバージョンと送受信の情報を持つ。
 
-たとえば `add --to r2` を受けたとき、`Graph.base` は `r2` に続く変更や競合がないかを調べ、追記後のバージョンが引き継ぐ親を返す。ディスク上の内容も一致するかは `Store` が調べる。`Reader` は同じ履歴を使って検索や原文の表示を行う。読み取りだけで同期や書き込みを始めない。
+Pythonの [`Store`](../probes/local_store.py) で試した処理を `Writer`、`Ledger`、`Reader` に分け、[`Graph`](../probes/model.py) の履歴判断を `History` に移す。検証コードの `Box` はRust版では `crypto` が担い、用途と対象を検証してから復号する。
 
 ## 同期のクラス図
 
-[`CatalogPeer`](../probes/sync.py) は受信、受信確認、完全削除の登録を共通に扱う。三角の矢印は共通の親クラスを指す。`Peer` と [`GitPeer`](../probes/git_storage.py) が保存先ごとに一覧の読み方と更新方法を実装する。
+Rust版では `SyncEngine<B>` に保存先の実装を渡す。`Backend` はRustのトレイトで、点線の三角矢印は実装関係を示す。GCSの世代とGitのコミットIDは異なる型で扱う。
 
 ```mermaid
 classDiagram
     direction TB
-    class CatalogPeer {
-        +receive(fid) Graph
-        +acknowledge(local)
-        +purge(fid, confirmed)
-        +confirm_erased(fid)
+    class SyncEngine {
+        +receive()
+        +send()
+        +acknowledge()
+        +purge()
+        +confirm_erased()
     }
-    class Peer {
-        +read() View
-        +reserve(v) Ticket
-        +upload(t)
-        +commit(t, generation)
-        +send_durable(local, ref)
-        +complete(fid)
+    class Backend {
+        <<trait>>
+        Revision
+        Staged
+        +read_head() View
+        +fetch_body()
+        +stage()
+        +publish()
     }
-    class GitPeer {
-        +read() View
-        +publish_batch(view, versions)
-        +send_durable(local, ref)
-        +complete(fid)
+    class GcsBackend {
+        +reserve()
+        +upload()
+        +delete_generation()
     }
-    class Objects {
-        +read(name)
-        +put(name, data, expected)
-        +delete(name, expected)
-        +list(prefix)
+    class GitBackend {
+        +fetch_tip()
+        +build_tree()
+        +push_with_lease()
     }
-    class GitBranch {
-        +fetch()
-        +snapshot(commit)
-        +commit(head, blobs, parent)
-        +publish(value, expected)
+    class View {
+        Revision revision
+        Catalog catalog
     }
-    CatalogPeer <|-- Peer
-    CatalogPeer <|-- GitPeer
-    Peer --> Objects : 世代を指定
-    GitPeer --> GitBranch : Gitコマンド
+    SyncEngine --> Backend : 保存先に依頼
+    SyncEngine ..> Writer : 受信と進捗を記録
+    Backend ..> View : 一覧と更新条件を返す
+    Backend <|.. GcsBackend
+    Backend <|.. GitBackend
 ```
 
-`read()` は一覧の内容とその時点の世代またはコミットIDを `View` として返す。更新の直前に別のPCが先に書き込んでいたら、一覧を読み直してから削除や競合を判定し直す。
+`View<B::Revision>` は読み取った一覧と、その一覧を更新するための期待値を一緒に持つ。他のPCが先に更新したら一覧を読み直し、削除や競合を判定し直す。[保存先を切り替える手順](./rust-design.md#同期先を切り替える)で共通の判断と保存先固有の操作を分ける。
 
-| 操作 | GCS向けの `Peer` | `GitPeer` |
+| 操作 | `GcsBackend` | `GitBackend` |
 | --- | --- | --- |
-| 原文の保存 | 空の場所を先に確保。`Ticket` にバージョン、場所、空の世代、一覧を入れる | 暗号文をGitオブジェクトにし、読み戻して内容を確かめる |
+| 原文の保存 | 空の場所を先に確保し、空の世代を条件に本文を保存する | 暗号文をGitオブジェクトにし、読み戻して内容を確かめる |
 | 一覧の確定 | 取得した世代を指定して `head` を更新 | 取得したコミットを親にし、同じ先頭を条件にpush |
 | 消去の判定 | 対象PCと保持中の旧世代を含めて確認 | 過去のコミットが残るため常に未完了 |
 
-検証では [`Objects`](../probes/objects.py) がメモリ上の保存先を、同じ操作を持つ `Loopback` がHTTPエミュレーターへの接続を担当した。実際のGCSへの接続は未検証。`GitBranch` はテスト用のベアリポジトリに対してGitを実行した。
+Pythonの [`CatalogPeer` と `Peer`](../probes/sync.py) および [`GitPeer`](../probes/git_storage.py) が検証した振る舞いを引き継ぐ。[`Objects` と `Loopback`](../probes/objects.py) はメモリ上の保存先とHTTPエミュレーター、`GitBranch` はテスト用のベアリポジトリを使う。実際のGCSと非公開GitHubリポジトリでの往復は別途確認する。
 
 ## ローカルの保存先
 
@@ -250,7 +260,7 @@ flowchart LR
     a -.->|ノートPC　gap = true| s2
 ```
 
-`Graph.publish` は公開できる最も近い祖先までたどる。`s2` の公開用の親は `a` になる。`s1` のID、本文、値を含む削除行は送らない。公開できる祖先がなければ、親を空にして途中の関係が不明なことを残す。後から同期範囲を広げても公開済みの親は書き換えない。
+`History::public_parents`（検証コードの `Graph.publish`）は公開できる最も近い祖先までたどる。`s2` の公開用の親は `a` になる。`s1` のID、本文、値を含む削除行は送らない。公開できる祖先がなければ、親を空にして途中の関係が不明なことを残す。後から同期範囲を広げても公開済みの親は書き換えない。
 
 ノートPCのファイルが `a` のままなら `s2` を反映できる。別の編集があれば両方残す。`show s2` で原文は読めるが、`a` から直接変わった行として抜粋したり、検索結果を連続する変更にまとめたりしない。[非表示の原文を参照する操作](./cli-spec.md#認証情報を検出したとき)にも同じ制限を適用する。
 

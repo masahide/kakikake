@@ -1,6 +1,6 @@
 # Kakikake CLI仕様案
 
-[ユーザー仕様案](./user-spec.md)の振る舞いを示す設計案です。以下のコマンドは未実装です。バージョン履歴と原文を守る条件、[試作で比べる探し方](#更新が多かった日の探し方)、日常利用までに必要な[管理操作](#2台のpcで使い始める)を分けます。
+[ユーザー仕様案](./user-spec.md)の振る舞いを示す設計案です。Rustで試せる範囲と実行手順は[読み取りデモ](./read-demo.md)にまとめました。この文書は日常利用時の構文を示します。現在の試作では `kakikake --demo log yesterday` のように `--demo` を付け、架空の記録を使います。
 
 [日常の5コマンド](#日常の5コマンド) ／ [保存直後の確認](#status) ／ [JSONと終了コード](#jsonと終了コード) ／ [同期と競合](#同期と競合) ／ [復元とエクスポート](#復元とエクスポート) ／ [受け入れ条件](#受け入れ条件)
 
@@ -137,7 +137,11 @@ kakikake search <語> [<語> ...] [--path <フォルダ>] [--history] [--deleted
 
 **次のページとカーソル。** `log` はバージョン、`search` はまとめた後の候補を、新しい方から既定で20件ずつ選びます。`--limit` は正の件数です。基準時刻、同時刻ならバージョンIDで順序を固定し、履歴検索は各組の最後のバージョンを使います。`log` はページ内を古い順、`search` は新しい順に表示します。この順序から因果関係を推定しません。
 
-次のページを開くには、前のページで受け取ったカーソル（JSONの `next_cursor`）を `--cursor` に指定し、同じ条件で実行します。最初の検索時点の対象、期間、順序、組の境界は変わりません。後から受信したバージョンは次の検索に反映します。完全削除や検出状態の変化で表示できなくなった内容は返さず、必要なら `invalid_cursor` で再検索を求めます。
+次のページを開くには、直前のページで受け取ったカーソル（JSONの `next_cursor`）を `--cursor` に指定し、同じ条件で実行します。`--cursor` は一度だけ指定します。3ページ目からは前の値を置き換えます。[PowerShellで3ページ目までたどる例](./read-demo.md#jsonで出典を追う)も参照してください。
+
+最初の検索時点の対象、期間、順序、組の境界は変わりません。`coverage` の除外理由と未確認の項目も検索全体について示します。本来読めるローカルの対象の一部を読み取れず終了8になった場合は、続きのページも終了8です。
+
+後から受信したバージョンは次の検索に反映します。完全削除や検出状態の変化で表示できなくなった内容は返さず、必要なら `invalid_cursor` で再検索を求めます。
 
 ### show
 
@@ -324,7 +328,9 @@ kakikake status [<バージョンID> | --path <ファイル>]
 | --- | --- |
 | `log` | `range` は開始を含み終了を含まない。試作の `overview` は時間帯、件数、候補。`change` は `created`、`appended`、`modified`、`deleted`、`restored`。`excerpt` は表示可能な変更の抜粋 |
 | `search` | `matches` に `field`（`name` または `body`）、本文の `line`、`excerpt`。`is_current` と `is_deleted` は返したバージョンの状態。履歴検索では `first_ref` から `ref` までのバージョン数を `version_count` に示す。1件なら両IDは同じ |
-| `show` | 指定範囲の原文と行番号、前後のバージョン、添付。比較では相手のバージョンIDと `diff` を返す。非表示のバージョンは関連項目にも展開しない |
+| `show` | 指定範囲の原文と行番号、前後のバージョン、添付。非表示のバージョンは関連項目にも展開しない |
+
+複数のIDを指定した `show` は原文ごとに1件、`show --compare` は比較先ごとに1件を `items` に入れます。例えば `show r2 --compare v1` は、比較元の `ref` が `r2`、比較先の `compare_ref` が `v1` の1件です。テキスト同士の差分は同じ項目の `diff` にあります。`--compare current` で比較できる現在の候補が二つあれば、同じ `ref` に対して異なる `compare_ref` が2件並びます。
 
 `kakikake show r2 --lines 2-2 --json` で2行目の原文を確認します。
 
@@ -427,7 +433,8 @@ kakikake status [<バージョンID> | --path <ファイル>]
 - `working_copy` は `--path` のときだけ返します。`last_recorded_ref` は直前までに記録したバージョンIDで、新規や競合で特定できない場合は `null`。`matched` 以外はバージョンと送受信の各欄を `null` にします。パスにも記録にも該当がなければ終了3です。
 - 現在の内容の送信を判断するには `matched`、そのバージョンの `ref`、`cloud.state=sent` の三つを確認します。ほかに `pending`、`unconfirmed`、`held`、`excluded` があります。終了0だけで送信は判断できません。
 - `peers` はPCごとに、最後に確認できた対象設定（`scope` は `included`、`excluded`、`unknown`）と `scope_at`、そのバージョンを読めたか（`state` は `received` または `unconfirmed`）と `at` を独立に示します。不明な時刻は `null` です。`attachments` は関連付けが分かる添付のバージョンごとに取得・送受信状況を返します。
-- 引数なしの `status` では、最後の成功時刻、`pending`、`holds`、`conflicts`、`quarantines`、`storage` を確認できます。
+- 引数なしの `status` では、最後にこのPCで同期が成功した時刻（`last_sync_success`）、`pending`、`holds`、`conflicts`、`quarantines`、`storage` を確認できます。成功時刻が不明なら `null` です。`coverage.last_cloud_check` は照合時刻で、その時に同期が完了したとは限りません。
+- 引数なしで同期の停止が確認できている場合、`sync_stop` に理由（`reason`）と停止時刻（`at`、不明なら `null`）を示します。認証切れ（`auth_expired`）やクラウド容量不足（`cloud_full`）では、`next_steps` に対処と再開の手順を順に示します。`sync_stop` が `null` の場合は把握している停止理由がありません。全件の送信や受信の確認には、各バージョンの状態を使います。
 
 ### 終了コード
 

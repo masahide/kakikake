@@ -50,7 +50,7 @@ irm -UseBasicParsing https://github.com/masahide/kakikake/releases/latest/downlo
 **Mac・Linux** · bash / zsh
 
 ```sh
-(set -o pipefail && curl -qfsSL --proto '=https' https://github.com/masahide/kakikake/releases/latest/download/uninstall.sh | sh)
+curl -fsSL https://github.com/masahide/kakikake/releases/latest/download/uninstall.sh | sh
 ```
 
 ---

@@ -35,7 +35,7 @@ Windows、WSL の Ubuntu、Apple Silicon の Mac で、初回の登録と参加�
 
 メッセージは [`src/cli/i18n/`](../../src/cli/i18n/) に英語と日本語を対にして書きます。`messages!` マクロでは両方の訳が必須で、名前付き引数の過不足はコンパイル時に検査されます。利用者のデータや ID は翻訳する文言と分けます。[コマンド別ヘルプ](../../src/live/help/)も両言語を更新します。全体のヘルプ [`help.txt`](../../src/live/help.txt) と [`help-ja.txt`](../../src/live/help-ja.txt) は配布物に同梱するガイドにも使われます。
 
-Markdown は標準のファイル名を英語版とし、日本語版は `.md` の直前に `-ja` を付けます。各ページの冒頭で別言語版にリンクします。CLI は `cargo test --locked`、ガイドと配布物は `python -m unittest discover -s probes -p 'test_*.py'` で確認できます。
+Markdown は標準のファイル名を英語版とし、日本語版は `.md` の直前に `-ja` を付けます。各ページの冒頭で別言語版にリンクします。CLI は `cargo test --locked`、ガイドと配布物は `cargo test --locked --manifest-path probes/Cargo.toml` で確認できます。
 
 ## GitHub Actions で配布ファイルを作る
 
@@ -61,8 +61,8 @@ git push origin refs/tags/v0.2.0
 
 ## 配布ツールと追加テスト
 
-本体のビルドと Rust のテストには Python は不要です。[`probes/`](../../probes/) には、配布ファイルの生成・検証と、ビルドした CLI を使うテストが残っています。
+配布ファイルの生成・検証と、ビルド済み CLI を使う追加テストは [Rust の開発用ツール](../../probes/README-ja.md)にまとめています。本体とは別の `Cargo.toml` と `Cargo.lock` を使います。
 
-- [ワークフロー](../../.github/workflows/release.yml)は [ビルド](../../probes/build_release.py)と[パッケージ作成](../../probes/package_release.py)に Python 3.13 の標準ライブラリを使います。
+- [ワークフロー](../../.github/workflows/release.yml)は各 OS でツールのテストと[ビルド](../../probes/src/release/build.rs)を実行し、Linux で3環境分を[パッケージにまとめます](../../probes/src/release/mod.rs)。
 - [配布ファイルの検証](./release-validation-ja.md)では、ダウンロードした8ファイルの照合と各 OS でのインストールを確認します。
-- [GCS のローカルテスト](./live-validation.md#回帰試験の実行)には `live_gcs.py`、`live_gcs_recovery.py` と `fake-gcs-server` を使います。
+- [GCS のローカルテスト](./live-validation.md#回帰試験の実行)には `live-gcs`、`live-gcs-recovery` と `fake-gcs-server` を使います。

@@ -11,8 +11,8 @@ param(
     $repo = [IO.Directory]::GetParent($PSScriptRoot).FullName
     $target = [IO.Path]::Combine($repo, 'target')
     $distribution = (Get-Item -LiteralPath $ReleaseDir).FullName
-    $verifier = [IO.Path]::Combine($PSScriptRoot, 'release_assets.py')
-    & python -I -B -X utf8 $verifier --version $Version --verify-dir $distribution --manifest-sha256 $ManifestSha256
+    $manifest = [IO.Path]::Combine($PSScriptRoot, 'Cargo.toml')
+    & cargo run --locked --manifest-path $manifest -- verify --version $Version --verify-dir $distribution --manifest-sha256 $ManifestSha256
     if ($LASTEXITCODE -ne 0) { throw 'Release verification failed.' }
     $archive = [IO.Path]::Combine($distribution, "kakikake-$Version-windows-x64.zip")
     $source = [IO.Path]::Combine($distribution, 'install.ps1')

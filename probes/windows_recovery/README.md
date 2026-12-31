@@ -2,18 +2,19 @@
 
 English · [日本語](./README-ja.md)
 
-Use local NTFS on Windows, Python 3.12 or later, stable Rust with dependencies available offline, and MSVC. The probes use only the Python standard library. Keep test executables and working data out of version control.
+Use local NTFS on Windows, the Rust toolchain specified by the repository and MSVC. Run `cargo fetch --locked` first so the application can build offline. Keep test executables and working data out of version control.
 
 ## Run the probe
 
 Start PowerShell at the root of a trusted checkout. Use a dedicated local test directory. Avoid network drives and reparse points.
 
 ```powershell
-$python = (Get-Command python.exe).Source
+cargo build --locked --manifest-path probes/Cargo.toml
+$tool = ".\probes\target\debug\kakikake-probes.exe"
 $work = (New-Item -ItemType Directory -Force -Path .\target\recovery).FullName
-$probe = @("-I", "-B", "-X", "utf8", ".\probes\windows_recovery\recovery.py", "--source", ".", "--work", $work)
-& $python @probe --check
-& $python @probe --run
+$probe = @("windows-recovery", "--source", ".", "--work", $work)
+& $tool @probe --check
+& $tool @probe --run
 ```
 
 For a submitted source snapshot, set `--source` to its absolute path, `--sha256` to the expected SHA-256 of its `files.sha256` and `--work` to a directory outside the snapshot. Each manifest line has a lowercase hexadecimal SHA-256, two spaces and a relative path using `/`. For a working tree, omit `--sha256`. The probe checks that build inputs match before and after the run.
@@ -26,7 +27,7 @@ For a submitted source snapshot, set `--source` to its absolute path, `--sha256`
 
 ## Stop sites
 
-The parent starts the test CLI directly with `Popen`, without a shell. After the child writes the expected marker and waits, the parent calls `kill()` on that child's handle, invoking `TerminateProcess` on Windows. Normal exit, timeout, a mismatched marker or a response at the stop point fails the case. The marker lives in a sibling of `vault` to avoid interfering with directory handles held by Kakikake.
+The parent starts the test CLI directly with `std::process::Command`, without a shell. After the child writes the expected marker and waits, the parent calls `Child::kill` on that child's handle, invoking `TerminateProcess` on Windows. Normal exit, timeout, a mismatched marker or a response at the stop point fails the case. The marker lives in a sibling of `vault` to avoid interfering with directory handles held by Kakikake.
 
 | Marker | Stop point | Expected result with no further changes |
 | --- | --- | --- |
@@ -55,7 +56,7 @@ For replacement with identical contents after append preparation or completion, 
 
 Twelve cases cover an empty file after interrupted creation, a file placed by another app before creation, and a flushed append. Each case combines scan-first or replay-first recovery with one of two handles.
 
-- `busy` keeps an `r+b` handle open in the parent, incompatible with Kakikake's `FILE_SHARE_READ`.
+- `busy` keeps a read-write handle open in the parent, incompatible with Kakikake's `FILE_SHARE_READ`.
 - `exclusive` opens with `CreateFileW` and no sharing. In both variants the parent checks all bytes and the identity through that handle before and after each command and never writes through it.
 
 An unreadable new file becomes `blocked`. Replay returns exit 1 and `io_error`. Unreadable contents remain unobserved. Releasing the lock, replaying or repeating `scan` must leave the hold in place and the file outside history and transfer candidates. The append control stays in `writing` under lock, then rechecks identity and all bytes before finalizing the planned version.
@@ -81,18 +82,18 @@ Twenty more cases check publication and file identity.
 - Use `--case` to repeat individual cases. This example runs two rename reproductions, one control and two cases immediately after publication.
 
 ```powershell
-& $python @probe --run --case new-created-immediate-move --case new-created-locked-move --case new-created-held-move --case new-published-immediate-move --case new-published-locked-move
+& $tool @probe --run --case new-created-immediate-move --case new-created-locked-move --case new-created-held-move --case new-published-immediate-move --case new-published-locked-move
 ```
 
 These tests cover forced process termination. Power loss, disk failure, actual remote transfers and races with background processes are outside their scope. Transfer eligibility refers to the local candidate check only.
 
 ## Output interruptions
 
-[output_interruption.py](./output_interruption.py) checks 100 cases at 28 stop sites during export, backup, restore, and rescue, release or disposal of quarantined edits. Checks cover partial files, incomplete markers, uncommitted keys, retries at the same destination and preservation of original records. Each case uses its own local Git remote.
+[The output interruption test](../src/windows/recovery/output.rs) checks 100 cases at 28 stop sites during export, backup, restore, and rescue, release or disposal of quarantined edits. Checks cover partial files, incomplete markers, uncommitted keys, retries at the same destination and preservation of original records. Each case uses its own local Git remote.
 
 ```powershell
-python -I -B -X utf8 .\probes\windows_recovery\output_interruption.py --check
-python -I -B -X utf8 .\probes\windows_recovery\output_interruption.py --run
+cargo run --locked --manifest-path probes/Cargo.toml -- output-interruption --check
+cargo run --locked --manifest-path probes/Cargo.toml -- output-interruption --run
 ```
 
 `--check` validates the stop sites. `--run` creates a fresh workspace under `target/output-checks/` and builds separate normal and interruptible executables.

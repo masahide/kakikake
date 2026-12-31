@@ -55,7 +55,7 @@
 
 ### GCSエミュレーター
 
-[実行ファイルを呼ぶ試験](../../probes/live_gcs.py)では、ループバックに限定した空の一時バケットを使った。3環境での送受信、同時更新、競合解決、除外、受信確認、暗号文の保存を確かめた。同期一覧を破損させると検証に失敗し、手元の原本が残った。実際のバケットに対する認証や書き込みは実行していない。
+[実行ファイルを呼ぶ試験](../../probes/src/gcs/mod.rs)では、ループバックに限定した空の一時バケットを使った。3環境での送受信、同時更新、競合解決、除外、受信確認、暗号文の保存を確かめた。同期一覧を破損させると検証に失敗し、手元の原本が残った。実際のバケットに対する認証や書き込みは実行していない。
 
 ### 書き込み中の強制終了
 
@@ -97,14 +97,14 @@ cargo test --release --locked
 cargo build --release --locked
 ```
 
-GCS のテストでは `.venv\Scripts\python.exe` と同じフォルダに [fake-gcs-server v1.56.1](https://github.com/fsouza/fake-gcs-server/releases/tag/v1.56.1) の `fake-gcs-server.exe` を置く。Python の追加パッケージは不要。
+GCS のテストでは [fake-gcs-server v1.56.1](https://github.com/fsouza/fake-gcs-server/releases/tag/v1.56.1) の実行ファイルを `--server` で指定する。以下は `target\tools` に置いた場合の例。
 
 停止試験には [Windows での停止・復旧試験](../../probes/windows_recovery/README-ja.md)の手順を使う。下の `--check` は停止位置と試験条件の検査だけを行う。
 
 ```powershell
-.\.venv\Scripts\python.exe -B -S probes/live_gcs.py .\target\release\kakikake.exe
-.\.venv\Scripts\python.exe -B -S probes/live_gcs_recovery.py .\target\release\kakikake.exe
-python -I -B -X utf8 .\probes\windows_recovery\recovery.py --source . --check
+cargo run --locked --manifest-path probes/Cargo.toml -- live-gcs .\target\release\kakikake.exe --server .\target\tools\fake-gcs-server.exe
+cargo run --locked --manifest-path probes/Cargo.toml -- live-gcs-recovery .\target\release\kakikake.exe --server .\target\tools\fake-gcs-server.exe
+cargo run --locked --manifest-path probes/Cargo.toml -- windows-recovery --source . --check
 ```
 
 GitHub 実通信は通常のテストには含めていない。再実施には、書き込みが許可された専用の非公開リポジトリと[参加手順](../guide/sync-ja.md#github-で同期する)を使う。

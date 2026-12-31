@@ -23,9 +23,18 @@ Windowsでrustupを導入した直後に `cargo` が見つからないときは�
 
 [ライブラリ](../../src/lib.rs)と[CLI](../../src/main.rs)のテストでは、実際のメモやクラウドの認証情報を使いません。Windows での全件実行には Git for Windows、ローカル NTFS の一時領域、名前付きパイプとループバック通信が必要です。
 
-## 配布と追加テスト
+## GitHub Actions で配布ファイルを作る
+
+1. [Build release files](https://github.com/masahide/kakikake/actions/workflows/release.yml) を開いて **Run workflow** を選びます。
+2. ブランチを選び、`v0.1.0-preview.4` のように `v` から始まるバージョンを入力して実行します。
+3. 完了したら **Artifacts** から `kakikake-<バージョン>` をダウンロードします。保存期間は7日です。
+
+Windows x64、Apple Silicon Mac、Linux x86_64 でビルドとテストを行い、3つのアーカイブ、インストールとアンインストール用のスクリプト4本、`SHA256SUMS` をまとめます。タグや GitHub Releases は作成しません。スクリプトのダウンロード先は、指定したバージョンの公開後に利用できます。
+
+## 配布ツールと追加テスト
 
 本体のビルドと Rust のテストには Python は不要です。[`probes/`](../../probes/) には、配布ファイルの生成・検証と、ビルドした CLI を使うテストが残っています。
 
-- [配布ファイルの検証](./release-validation.md)には `release_assets.py` と `test_release_assets.py` を使います。
+- [手動実行のワークフロー](../../.github/workflows/release.yml)は [ビルド](../../probes/build_release.py)と[パッケージ作成](../../probes/package_release.py)に Python 3.13 の標準ライブラリを使います。
+- [公開済みのプレビューの検証](./release-validation.md)には `release_assets.py` と `test_release_assets.py` を使います。
 - [GCS のローカルテスト](./live-validation.md#回帰試験の実行)には `live_gcs.py`、`live_gcs_recovery.py` と `fake-gcs-server` を使います。

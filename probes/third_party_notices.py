@@ -237,8 +237,8 @@ def comments(key, path, data):
             yield f"{path} byte {match.start()}", block
 
 
-def crate_material(key, package):
-    path = CARGO / "registry/cache" / REGISTRY / (key + ".crate")
+def crate_material(key, package, cache):
+    path = cache / (key + ".crate")
     blob = checked(path.read_bytes(), package["checksum"], key)
     docs, statements = {}, {}
     manifest = None
@@ -296,23 +296,29 @@ class RustNotices(HTMLParser):
         self.parts.append(data)
 
 
-def rust_material():
-    docs = RUST / "share/doc/rust"
-    html = checked((docs / "COPYRIGHT-library.html").read_bytes(),
-                   "6ff267b906703be75054cd9148037ad347f3afa78f189108e60bd9933a0e3766", "Rust library")
+def rust_material(root=None):
+    historical = root is None
+    root = RUST if historical else root
+    docs = root / "share/doc/rust"
+    html = (docs / "COPYRIGHT-library.html").read_bytes()
+    if historical:
+        checked(html, "6ff267b906703be75054cd9148037ad347f3afa78f189108e60bd9933a0e3766", "Rust library")
     parser = RustNotices()
     parser.feed(html.decode("utf-8"))
     parser.close()
-    require(parser.blocks == 446 and not parser.links, "Rust library notices")
+    require(parser.blocks > 0 and not parser.links, "Rust library notices")
+    if historical:
+        require(parser.blocks == 446, "unexpected historical Rust library notices")
     yield "share/doc/rust/COPYRIGHT-library.html (plain text with link targets)", "".join(parser.parts).encode()
     # Include the toolchain's reference texts as distributed; the material covers
     # more than these targets. In particular, rust-src supplies additional texts
     # for compiler-builtins, libm, addr2line, object and the unwinder.
     for path in sorted((docs / "licenses").glob("*.txt")):
-        yield path.relative_to(RUST).as_posix(), path.read_bytes()
-    source = RUST / "lib/rustlib/src/rust"
-    lock = checked((source / "library/Cargo.lock").read_bytes(),
-                   "e3007071f73ee4fddcf817e4a19c1ecea766b590c9a5469980341aa79473914e", "rust-src lock")
+        yield path.relative_to(root).as_posix(), path.read_bytes()
+    source = root / "lib/rustlib/src/rust"
+    lock = (source / "library/Cargo.lock").read_bytes()
+    if historical:
+        checked(lock, "e3007071f73ee4fddcf817e4a19c1ecea766b590c9a5469980341aa79473914e", "rust-src lock")
     names = {x["name"] + "-" + x["version"] for x in tomllib.loads(lock.decode())["package"]}
     for path in sorted((source / "library").rglob("*")):
         if path.is_file() and NAMED.match(path.name):
@@ -322,30 +328,14 @@ def rust_material():
             yield "rust-src/" + rel.as_posix(), path.read_bytes()
     yield "rust-src/src/llvm-project/libunwind/LICENSE.TXT", (source / "src/llvm-project/libunwind/LICENSE.TXT").read_bytes()
 
+
 def generate(locked, roles):
-    # Reuse only byte-identical texts. Each original source gets a reference,
-    # including multiple occurrences in a single source file.
-    records = {}
-    index = []
-    metrics = defaultdict(int)
-
-    def add(data):
-        data.decode("utf-8")  # No replacement characters on encoding errors.
-        require(data and b"\x00" not in data, "invalid notice")
-        return records.setdefault(data, f"T{len(records)+1:04d}")
-
-    def entry(items, category):
-        for name, data in sorted(items.items()):
-            index.append(f"    {add(data)}  {name}")
-            metrics[category] += 1
-
     rust = dict(rust_material())
     apache = "share/doc/rust/licenses/Apache-2.0.txt"
     require(apache in rust and len(rust) == 91, "incomplete Rust notices")
     require(all(any(x in path for path in rust) for x in
                 ["addr2line-0.27.1/", "object-0.39.1/", "compiler-builtins/", "libunwind/"]),
             "missing rust-src supplement")
-    common = add(rust[apache])
     intro = [
         "Kakikake   |   THIRD-PARTY NOTICES",
         "Windows M4 / Ubuntu M3 / macOS M3",
@@ -391,20 +381,7 @@ def generate(locked, roles):
         "",
         "4. アプリケーションの依存パッケージ",
     ]
-    for key in sorted(roles):
-        package = locked[key]
-        license_id, docs, extra = crate_material(key, package)
-        role = "  ".join(code + "=" + roles[key].get(code, "-") for code in BUILDS)
-        index += ["", key + "    " + role, "    " + license_id,
-                  "    https://crates.io/crates/" + package["name"] + "/" + package["version"],
-                  "    .crate SHA-256   " + package["checksum"]]
-        entry(docs, "crate files")
-        if key in NO_FILES:
-            index.append(f"    {common}  Apache-2.0 (declared option, common text from Rust)")
-            index.append("    No separate license file in this crate. See Cargo.toml and README.md.")
-        entry(extra, "embedded notices")
-
-    index += [
+    rust_intro = [
         "",
         "5. Rust 標準ライブラリ",
         "",
@@ -416,6 +393,42 @@ def generate(locked, roles):
         "COPYRIGHT-library.html SHA-256    6ff267b906703be75054cd9148037ad347f3afa78f189108e60bd9933a0e3766",
         "",
     ]
+    return render(locked, roles, rust, CARGO / "registry/cache" / REGISTRY, intro, rust_intro)
+
+
+def render(locked, roles, rust, cache, intro, rust_intro):
+    """Assemble the notice index and texts for the supplied build inputs."""
+    # Reuse only byte-identical texts. Each original source gets a reference,
+    # including multiple occurrences in a single source file.
+    records = {}
+    index = []
+    metrics = defaultdict(int)
+
+    def add(data):
+        data.decode("utf-8")  # No replacement characters on encoding errors.
+        require(data and b"\x00" not in data, "invalid notice")
+        return records.setdefault(data, f"T{len(records)+1:04d}")
+
+    def entry(items, category):
+        for name, data in sorted(items.items()):
+            index.append(f"    {add(data)}  {name}")
+            metrics[category] += 1
+
+    common = add(rust["share/doc/rust/licenses/Apache-2.0.txt"])
+    for key in sorted(roles):
+        package = locked[key]
+        license_id, docs, extra = crate_material(key, package, cache)
+        role = "  ".join(code + "=" + roles[key].get(code, "-") for code in BUILDS)
+        index += ["", key + "    " + role, "    " + license_id,
+                  "    https://crates.io/crates/" + package["name"] + "/" + package["version"],
+                  "    .crate SHA-256   " + package["checksum"]]
+        entry(docs, "crate files")
+        if key in NO_FILES:
+            index.append(f"    {common}  Apache-2.0 (declared option, common text from Rust)")
+            index.append("    No separate license file in this crate. See Cargo.toml and README.md.")
+        entry(extra, "embedded notices")
+
+    index += rust_intro
     entry(rust, "rust records")
     output = bytearray(("\n".join(intro + index + ["", "6. 表示本文", ""])).encode("utf-8"))
     for data, ref in records.items():

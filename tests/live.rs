@@ -9,6 +9,8 @@ mod local;
 mod output_boundaries;
 #[path = "live/quarantine.rs"]
 mod quarantine;
+#[path = "live/read.rs"]
+mod read;
 #[path = "live/recovery.rs"]
 mod recovery;
 #[path = "live/resolve.rs"]

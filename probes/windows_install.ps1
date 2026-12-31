@@ -185,10 +185,40 @@
         Invoke-Trial "$Label uninstall" $false 0 -Uninstall
         Assert-Trial ((Get-Fingerprint $Folder) -ceq $before) "$Label uninstall preservation"
     }
+    function New-HistoryTrial([string]$Program) {
+        # No shared registration, even when checking the default installation.
+        $area = [IO.Path]::Combine($root, [guid]::NewGuid().ToString('N'))
+        $notes = [IO.Path]::Combine($area, 'notes')
+        $file = [IO.Path]::Combine($notes, 'plan.txt')
+        $null = [IO.Directory]::CreateDirectory($notes)
+        $priorHome = $env:KAKIKAKE_HOME
+        try {
+            $env:KAKIKAKE_HOME = [IO.Path]::Combine($area, 'history')
+            $old = "plan" + [char]10 + "north" + [char]10 + ("recorded text" + [char]10) * 10000
+            [IO.File]::WriteAllText($file, $old)
+            $null = & $Program vault init $notes --device Windows --include-existing --json
+            Assert-Trial ($LASTEXITCODE -eq 0) 'register existing file'
+            [IO.File]::WriteAllText($file, "plan" + [char]10 + "south")
+            $null = & $Program --vault $notes scan --json
+            Assert-Trial ($LASTEXITCODE -eq 0) 'record changed file'
+            $result = & $Program --vault $notes search north --history --json | ConvertFrom-Json
+            Assert-Trial ($LASTEXITCODE -eq 0 -and $result.items.Count -eq 1) 'search previous revision'
+            $id = $result.items[0].ref
+            Assert-Trial ($id -cmatch '^[a-f0-9]{32}$') 'revision ID'
+            $line = & $Program --vault $notes show $id --lines 2-2
+            Assert-Trial ($LASTEXITCODE -eq 0 -and ($line -join [char]10) -match '(?m)^2  north$') 'original second line'
+            Assert-Trial ([IO.File]::ReadAllText($file).EndsWith('south')) 'latest file untouched'
+            return @{ Home = $env:KAKIKAKE_HOME; Ref = $id; Original = $old }
+        } finally {
+            $env:KAKIKAKE_HOME = $priorHome
+        }
+    }
+
     function Test-Launch([string]$Folder, [switch]$CommandCopy) {
         $program = [IO.Path]::Combine($Folder, 'kakikake.exe')
         $fingerprint = Get-Fingerprint $Folder
-        foreach ($command in '--help', '--demo log yesterday --limit 1026 --json') {
+        $history = New-HistoryTrial $program
+        foreach ($command in '--help', "show $($history.Ref) --json") {
             $info = [Diagnostics.ProcessStartInfo]::new($program, $command)
             $info.WorkingDirectory = $Folder
             $info.UseShellExecute = $false
@@ -200,12 +230,13 @@
             foreach ($key in 'SystemRoot','SystemDrive','WINDIR','TEMP','TMP','KAKIKAKE_HOME','LOCALAPPDATA') {
                 $info.EnvironmentVariables[$key] = [Environment]::GetEnvironmentVariable($key)
             }
+            if ($command -ne '--help') { $info.EnvironmentVariables['KAKIKAKE_HOME'] = $history.Home }
             $p = [Diagnostics.Process]::Start($info)
             try {
                 $err = $p.StandardError.ReadToEndAsync()
                 try {
                     if ($command -ne '--help') {
-                        # Its large demo response waits for our stdout pipe.
+                        # The large original revision fills the stdout pipe.
                         # Drain it even on a failed check. Never stop the process.
                         Assert-Trial (!$p.WaitForExit(250)) 'running image'
                         Invoke-Trial 'running image' $false 0 -Uninstall
@@ -216,15 +247,20 @@
                     $p.WaitForExit()
                 }
                 Assert-Trial ($p.ExitCode -eq 0 -and !$err.Result) 'CLI exit'
-                if ($command -eq '--help') { Assert-Trial ($output.Contains('--demo')) 'help' }
-                else { Assert-Trial ($output -match '"demo"\s*:\s*true') 'demo finished' }
+                if ($command -eq '--help') {
+                    Assert-Trial ($output.Contains('vault init')) 'help'
+                } else {
+                    $shown = $output | ConvertFrom-Json
+                    Assert-Trial ($shown.items[0].ref -ceq $history.Ref -and
+                                  $shown.items[0].text -ceq $history.Original) 'original revision'
+                }
             } finally {
                 $p.Dispose()
             }
         }
         if (!$CommandCopy) { Test-Installation $Folder }
         Assert-Trial ((Get-Fingerprint $Folder) -ceq $fingerprint) 'running files preserved'
-        Write-Output 'OK help and demo'
+        Write-Output 'OK help and file history'
     }
 
     function Test-Paths {
@@ -505,7 +541,7 @@
     function Test-NextShell([string]$ExpectedBin) {
         $shell = if ($PSVersionTable.PSEdition -eq 'Desktop') { 'powershell.exe' } else { 'pwsh.exe' }
         $info = [Diagnostics.ProcessStartInfo]::new([IO.Path]::Combine($PSHOME, $shell))
-        $info.Arguments = '-NoProfile -NonInteractive -Command "kakikake --demo show r2 --lines 2-2; exit $LASTEXITCODE"'
+        $info.Arguments = '-NoProfile -NonInteractive -Command "kakikake --help; exit $LASTEXITCODE"'
         $info.WorkingDirectory = $root
         $info.UseShellExecute = $false
         $info.CreateNoWindow = $true
@@ -518,7 +554,7 @@
             $err = $child.StandardError.ReadToEndAsync()
             $response = $child.StandardOutput.ReadToEnd()
             $child.WaitForExit()
-            Assert-Trial ($child.ExitCode -eq 0 -and !$err.Result -and $response -match '(?m)^\s*2 +') 'new child from another directory'
+            Assert-Trial ($child.ExitCode -eq 0 -and !$err.Result -and $response.Contains('vault init')) 'new child from another directory'
         } finally { $child.Dispose() }
         $trial.checks++
         Write-Output 'OK next shell command from persisted PATH'
@@ -653,7 +689,8 @@
             Assert-Trial ($doc.Contains($prefix + 'install.ps1 | iex')) 'documented install pipeline'
             Assert-Trial ($doc.Contains($prefix + 'uninstall.ps1 | iex')) 'documented uninstall pipeline'
         }
-        Assert-Trial ($readme.Contains('kakikake --demo show r2 --lines 2-2')) 'README demo'
+        Assert-Trial ($readme.Contains('kakikake --help') -and $guide.Contains('kakikake --help') -and
+                      $guide.Contains('--include-existing') -and $guide.Contains('--lines 2-2')) 'guide commands'
         $scriptCalls = [Collections.Generic.List[string]]::new()
         function Invoke-RestMethod([switch]$UseBasicParsing, [string]$Uri) {
             Assert-Trial $UseBasicParsing.IsPresent 'basic parsing'
@@ -685,17 +722,17 @@
                     (Get-Fingerprint $site) -ceq $before) 'guide repeat has no rewrite or second ZIP request'
             }
             Push-Location -LiteralPath $root
-            try { $demo = kakikake --demo show r2 --lines 2-2 }
-            finally { Pop-Location }
-            Assert-Trial ($LASTEXITCODE -eq 0 -and ($demo -join [char]10) -match '(?m)^\s*2 +([^\r\n]+)$') 'guide demo exit and line'
-            $quote = [string][char]0x300c + $Matches[1] + [char]0x300d
-            Assert-Trial ($readme.Contains('**' + $quote + '**') -and $guide.Contains($quote)) 'exact Japanese demo line'
+            try {
+                $usage = kakikake --help
+                Assert-Trial ($LASTEXITCODE -eq 0 -and ($usage -join [char]10).Contains('vault init')) 'guide help'
+                $null = New-HistoryTrial (Get-Command kakikake -CommandType Application).Source
+            } finally { Pop-Location }
             $report = irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.3/uninstall.ps1 | iex
             Assert-Trial (($report -join ' ').Contains('Removed Kakikake') -and ![IO.Directory]::Exists($site)) 'guide removal'
             Assert-Trial ($scriptCalls.Count -eq 3 -and $trial.requests -eq ($priorRequests + 1)) 'three script requests, one ZIP'
             Assert-Trial (![IO.Directory]::Exists("$env:LOCALAPPDATA\Kakikake")) 'no guide management area'
             $trial.checks += 4
-            Write-Output 'OK README pipeline install, repeat, demo and removal'
+            Write-Output 'OK README pipeline install, repeat, history and removal'
         } finally {
             $env:KAKIKAKE_HOME = $previousHome
             $env:LOCALAPPDATA = $previousLocal

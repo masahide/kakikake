@@ -31,11 +31,12 @@ fn history_is_local_bounded_and_explains_replaced_files_without_names_or_content
     let path = pc.root.join(filename);
     fs::write(&path, "before-watch-test").unwrap();
     pc.run(&["scan"]);
-    // Vim などの置換保存。元ファイルの実体がある間に新しいファイルを作る。
+    // 置換で解放された元の inode が別の検査対象に再利用されないよう、
+    // 独立した2ファイルを両方作ってから Vim などの置換保存を再現する。
     let new = tmp.path().join("replacement");
     fs::write(&new, "after-watch-test").unwrap();
-    fs::rename(new, &path).unwrap();
     fs::write(pc.root.join("secret.md"), "TEST_WITHHOLD_escaped").unwrap();
+    fs::rename(new, &path).unwrap();
     drop(Watch::start(&pc));
 
     let history = pc.detached(&["watch", "logs"], 0);

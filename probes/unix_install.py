@@ -5,6 +5,7 @@ Each test run creates an owner-only directory. No credentials, sudo or network.
 """
 import argparse
 from hashlib import sha256
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -25,6 +26,26 @@ def run(args, env, *, script=None, success=True, contains=None):
     require((result.returncode == 0) == success, f"unexpected exit {result.returncode}: {log}")
     if contains:
         require(contains in log, f"expected {contains!r}: {log}")
+    return result.stdout
+
+
+def check_history(root, binary, env):
+    with tempfile.TemporaryDirectory(dir=root) as area:
+        notes = Path(area) / "notes"
+        notes.mkdir()
+        file = notes / "plan.txt"
+        local = {**env, "KAKIKAKE_HOME": str(Path(area) / "history")}
+        file.write_text("予定\n集合は北口\n", encoding="utf-8")
+        run([str(binary), "vault", "init", str(notes), "--device", "Unix",
+             "--include-existing"], local)
+        file.write_text("予定\n集合は南口\n", encoding="utf-8")
+        cli = [str(binary), "--vault", str(notes)]
+        run([*cli, "scan"], local)
+        data = json.loads(run([*cli, "search", "北口", "--history", "--json"], local))
+        ref = data["items"][0]["ref"]
+        run([*cli, "show", ref, "--lines", "2-2"], local, contains="2  集合は北口")
+        require(file.read_text(encoding="utf-8") == "予定\n集合は南口\n",
+                "reading the previous revision changed the file")
 
 
 def entries(path):
@@ -141,10 +162,9 @@ def check(root, scripts, archive):
     installed = entries(dest)
     invoke(install, "same", "already installed")
     run([str(binary), "--help"], env, contains="Kakikake")
-    run([str(binary), "--demo", "show", "r2", "--lines", "2-2"], env,
-        contains="スマホで値段が見えない。商品名を短くしてみよう")
-    checks.extend(["help", "read-demo"])
-    require(not (root / "unused").exists(), "demo created a working area")
+    require(not (root / "unused").exists(), "help created a working area")
+    check_history(root, binary, env)
+    checks.extend(["help", "read-history"])
     require(entries(dest) == installed, "reinstall modified the preview")
 
     with binary.open("rb"):
@@ -248,10 +268,10 @@ def check_path(root, scripts, archive, old_install):
             invoke(script, label, **options)
 
     def shell(args, label, **options):
-        run(args, {**env, **options}, contains="商品名を短くしてみよう")
+        run(args, {**env, **options}, contains="vault init")
         checks.append(label)
 
-    demo = 'cd / && kakikake --demo show r2 --lines 2-2'
+    show_help = 'cd / && kakikake --help'
     unmodified = b"# No trailing newline"
     bashrc.write_bytes(unmodified)
     bash_profile.write_bytes(b"# bash login\n")
@@ -279,10 +299,10 @@ def check_path(root, scripts, archive, old_install):
     require(snapshot == [(f.lstat().st_ino, f.stat().st_mtime_ns) for f in files],
             "idempotent install changed PATH files")
     shell(["/bin/bash", "--noprofile", "--norc", "-c",
-           f'{immediate}; first=$PATH; {immediate}; test "$first" = "$PATH" && {demo}'],
+           f'{immediate}; first=$PATH; {immediate}; test "$first" = "$PATH" && {show_help}'],
           "immediate")
-    shell(["/bin/bash", "--noprofile", "-ic", demo], "bash-interactive")
-    shell(["/bin/bash", "-c", '. "$HOME/.bash_profile"; ' + demo], "bash-login")
+    shell(["/bin/bash", "--noprofile", "-ic", show_help], "bash-interactive")
+    shell(["/bin/bash", "-c", '. "$HOME/.bash_profile"; ' + show_help], "bash-login")
     for item in (command.parent, env_file, bashrc, marker):
         refuse_both("reserved-path", KAKIKAKE_HOME=str(item / "records"))
     for item in (bashrc, marker, env_file):
@@ -339,9 +359,9 @@ def check_path(root, scripts, archive, old_install):
     first_line = zshrc.read_bytes()
     invoke(bsd_head + install, "first-line-repeat", immediate, True, SHELL="/bin/zsh")
     require(zshrc.read_bytes() == first_line, "changed first line on reinstall")
-    shell(["/bin/sh", "-c", '. "$HOME/.zshrc"; ' + demo], "zsh-hook-in-sh")
+    shell(["/bin/sh", "-c", '. "$HOME/.zshrc"; ' + show_help], "zsh-hook-in-sh")
     if Path("/bin/zsh").is_file():
-        shell(["/bin/zsh", "-d", "-ic", demo], "zsh-interactive", SHELL="/bin/zsh")
+        shell(["/bin/zsh", "-d", "-ic", show_help], "zsh-interactive", SHELL="/bin/zsh")
     with zshrc.open("ab") as output:
         output.write(tail)
     invoke(bsd_head + install, "first-line-repeat-tail", immediate, True, SHELL="/bin/zsh")

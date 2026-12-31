@@ -8,7 +8,7 @@
 
 ## モジュールと処理の分担
 
-WindowsのローカルNTFSを対象に、[Rust 2024 Edition](https://doc.rust-lang.org/edition-guide/rust-2024/index.html) と[安定版ツールチェーン](../rust-toolchain.toml)を使う。[一つのCargoパッケージ](../Cargo.toml)の [`lib.rs`](../src/lib.rs) が履歴・閲覧方針・読み取りを公開する。[`main.rs`](../src/main.rs) が [`cli`](../src/cli/mod.rs) から [実ファイル版](./live-vault.md) と [読み取りデモ](./read-demo.md) を切り替える。デモは固定した架空の記録を使う。
+WindowsのローカルNTFSを対象に、[Rust 2024 Edition](https://doc.rust-lang.org/edition-guide/rust-2024/index.html) と[安定版ツールチェーン](../rust-toolchain.toml)を使う。[一つのCargoパッケージ](../Cargo.toml)の [`lib.rs`](../src/lib.rs) が履歴・閲覧方針・読み取りを公開する。[`main.rs`](../src/main.rs) が [`cli`](../src/cli/mod.rs) から [実ファイルの記録・同期・閲覧](./live-vault.md) を呼び出す。CLI の結合試験では一時フォルダのファイルを登録し、保存・上書きした内容と履歴を照合する。
 
 今の試作では [`live/watch.rs`](../src/live/watch.rs) が監視と定期照合、[`live/ipc.rs`](../src/live/ipc.rs) が本人用の名前付きパイプを担当する。常駐停止中は呼び出したプロセス内で同じ [台帳](../src/live/ledger.rs) と [書き込み処理](../src/live/writer.rs) を使う。ファイル操作を含む更新はVaultごとの排他ファイルで直列化する。[同期処理](../src/live/sync.rs) は別の排他を持ち、受信、配布、[原本への反映](../src/live/sync/apply.rs) を分ける。保存先固有の処理は [Git](../src/live/storage/git.rs) と [GCS](../src/live/storage/gcs.rs) に置く。
 

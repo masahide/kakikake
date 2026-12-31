@@ -2,7 +2,7 @@
 
 2026年12月30日、Windowsで[ローカルの記録と復旧](./implementation.md)と[同期手順](./sync-protocol.md)を試した。自動テストは94件すべて成功した。[全体設計](./design.md)に沿ってWindows向けの実装を始められる。日常のファイルを預ける判断は[実機試験](#実装の完了条件)の後に行う。
 
-94件は [`probes/`](../probes/) のPythonテストの結果だ。Rustの[設計例](./rust-design.md#設計例のテスト)、[読み取りデモの試験結果](./current-iteration.md#進行記録)、[実ファイルと常駐プロセスの検証](./live-validation.md)は別に扱う。日常の中断から仕事に戻れた割合や、所要時間がどれだけ短くなるかは測っていない。
+94件は [`probes/`](../probes/) のPythonテストの結果だ。Rustの[設計例](./rust-design.md#設計例のテスト)、[履歴の読み取り試験](../tests/live/read.rs)、[実ファイルと常駐プロセスの検証](./live-validation.md)は別に扱う。日常の中断から仕事に戻れた割合や、所要時間がどれだけ短くなるかは測っていない。
 
 ## 実行した範囲
 

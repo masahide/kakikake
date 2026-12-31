@@ -1,5 +1,4 @@
 mod cli;
-mod demo;
 
 use std::io::{self, Write};
 use std::process::ExitCode;

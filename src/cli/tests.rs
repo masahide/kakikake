@@ -1,5 +1,5 @@
 use super::*;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 fn execute(args: &[&str]) -> Output {
     run(args.iter().map(OsString::from).collect())
@@ -17,210 +17,87 @@ fn json_output(args: &[&str], code: u8) -> Value {
 }
 
 #[test]
-fn help_and_errors_never_echo_arguments_or_give_away_the_target() {
-    let help = execute(&[]);
-    assert_eq!(help.code, 0);
-    assert!(help.stdout.contains("--demo log yesterday"));
-    assert!(!help.stdout.contains("r2"));
-    assert!(!help.stdout.contains("くるみパン"));
+fn help_is_scoped_to_the_command_even_with_global_options() {
+    let topics = [
+        ("vault", "--include-existing"),
+        ("scan", "保存済み"),
+        ("status", "--path"),
+        ("watch", "--sync-interval-secs"),
+        ("sync", "--same"),
+        ("log", "--last-active-day"),
+        ("show", "--lines"),
+        ("search", "--history"),
+        ("add", "--new"),
+        ("backup", "backup verify"),
+        ("restore", "--from"),
+    ];
+    for (name, example) in topics {
+        let out = json_output(&["--json", "--vault", "sync", name, "--help"], 0);
+        assert_eq!(out["command"], "help");
+        assert_eq!(out["topic"], name);
+        let usage = out["usage"].as_str().unwrap();
+        assert!(usage.contains(example), "{name}");
+        assert!(!usage.contains("--demo") && !usage.contains("デモ"));
+        assert_eq!(execute(&[name, "-h"]).stdout, usage);
+    }
+    let logs = execute(&["--vault=log", "watch", "logs", "--help"]);
+    assert!(logs.stdout.contains("watch logs -n 0 -f"));
+    assert!(!logs.stdout.contains("--key-file"));
+}
 
+#[test]
+fn help_and_errors_never_echo_supplied_paths_or_search_terms() {
     let raw = "非公開\u{1b}[31m";
-    let invalid = json_output(&["--demo", "show", "r2", "--lines", raw, "--json"], 2);
-    assert_eq!(invalid["command"], "show");
-    assert_eq!(invalid["error"]["code"], "invalid_argument");
-    assert!(!invalid.to_string().contains("非公開"));
-    let text = execute(&["--demo", "log", "--unknown", raw]);
-    assert_eq!(text.code, 2);
-    assert!(!format!("{}{}", text.stdout, text.stderr).contains("非公開"));
-}
-
-#[test]
-fn continuation_survives_a_new_reader_but_rejects_other_queries_and_bad_positions() {
-    let page = json_output(&["--json", "--demo", "log", "yesterday"], 0);
-    assert_eq!(page["demo"], true);
-    assert_eq!(page["overview"][0]["count"], 26);
-    assert_eq!(
-        page["overview"][0]["samples"],
-        json!([{"ref":"v25","path":"作業中.md"}])
-    );
-    assert_eq!(page["items"][0]["ref"], "x981");
-    let token = page["next_cursor"].as_str().unwrap();
-    let next = json_output(
-        &["--demo", "log", "yesterday", "--cursor", token, "--json"],
-        0,
-    );
-    assert!(next.get("overview").is_none());
-    assert_eq!(next["items"][0]["ref"], "x961");
-    let changed_position = token.replacen("03ee", "03ed", 1);
+    let help = json_output(&["--vault", raw, "search", raw, "--help", "--json"], 0);
+    assert_eq!(help["topic"], "search");
+    assert!(!help.to_string().contains("非公開"));
     for args in [
-        vec!["--demo", "log", "yesterday", "--cursor", "--json"],
-        vec!["--demo", "log", "yesterday", "--cursor", "-bad", "--json"],
-        vec![
-            "--demo",
-            "log",
-            "yesterday",
-            "--cursor",
-            &changed_position,
-            "--json",
-        ],
-        vec![
-            "--demo",
-            "log",
-            "yesterday",
-            "--device",
-            "自宅",
-            "--cursor",
-            token,
-            "--json",
-        ],
-        vec![
-            "--demo=missing",
-            "log",
-            "yesterday",
-            "--cursor",
-            token,
-            "--json",
-        ],
-        vec!["--demo", "log", "today", "--cursor", token, "--json"],
-        vec![
-            "--demo",
-            "log",
-            "yesterday",
-            "--limit",
-            "19",
-            "--cursor",
-            token,
-            "--json",
-        ],
-        vec![
-            "--demo",
-            "log",
-            "yesterday",
-            "--cursor",
-            "999999999999999999999999",
-            "--json",
-        ],
+        &["log", "--limit", raw][..],
+        &["status", raw, "--path", raw],
+        &["show", raw, "--lines", raw, "--compare", raw],
+        &["search", raw, "--unknown"],
+        &["watch", "logs", "-n", raw],
+        &["log", "today", "--last-active-day"],
+        &["log", "--cursor", raw, "--cursor", raw],
+        &["search", raw, "--cursor", "--unrecognized"],
+        &[raw],
     ] {
-        let bad = json_output(&args, 2);
-        assert_eq!(bad["error"]["code"], "invalid_cursor");
+        let mut flags = args.to_vec();
+        flags.push("--json");
+        let invalid = json_output(&flags, 2);
+        assert_eq!(invalid["error"]["code"], "invalid_argument");
+        assert!(!invalid.to_string().contains("非公開"));
+        let text = execute(args);
+        assert_eq!(text.code, 2);
+        assert!(text.stdout.is_empty() && !text.stderr.contains("非公開"));
     }
 }
 
 #[test]
-fn malformed_options_and_unsupported_commands_return_structured_errors() {
+fn duplicate_global_options_always_return_one_safe_error() {
     for args in [
-        vec!["--demo", "log", "--limit", "0"],
-        vec!["--demo", "log", "2026-02-30"],
-        vec!["--demo", "show", "v1", "v2", "--lines", "1-1"],
-        vec![
-            "--demo",
-            "show",
-            "v1",
-            "--compare",
-            "current",
-            "--lines",
-            "1-1",
-        ],
-        vec!["--demo", "sync"],
-        vec!["--demo", "add", "非公開の入力"],
-        vec!["--demo", "--vault", "非公開の入力", "log"],
+        &["--json", "log", "yesterday", "--json"][..],
+        &["--json", "--json", "log", "yesterday"],
+        &["log", "yesterday", "--json", "--json"],
+        &["--vault", "a", "log", "--vault=b", "--json"],
+        &["--vault=a", "watch", "--json", "logs", "--vault", "b"],
     ] {
-        let mut args = args;
-        args.push("--json");
-        let result = json_output(&args, 2);
-        assert_eq!(result["error"]["code"], "invalid_argument");
-        assert_eq!(result["items"], json!([]));
-        assert!(!result.to_string().contains("非公開"));
-    }
-}
-
-#[test]
-fn show_and_missing_use_the_same_safe_response_format() {
-    let line = json_output(&["--demo", "show", "r2", "--lines", "2-2", "--json"], 0);
-    let row = &line["items"][0];
-    assert_eq!(row["recorded_at"], "2026-12-28T17:10:00+09:00");
-    assert_eq!(
-        row["text"],
-        "スマホで値段が見えない。商品名を短くしてみよう"
-    );
-    let missing = json_output(&["--demo=missing", "show", "r2", "--json"], 3);
-    assert_eq!(missing["error"]["code"], "ref_not_found");
-    assert_eq!(missing["items"], json!([]));
-    let mixed = json_output(&["--demo=missing", "--json", "show", "r2", "v1"], 8);
-    assert_eq!(mixed["error"]["code"], "partial_result");
-    assert_eq!(mixed["items"][0]["previous_refs"], json!([]));
-    assert!(!mixed.to_string().contains("くるみパン"));
-    let comparison = json_output(
-        &["--demo", "show", "r2", "--compare", "current", "--json"],
-        0,
-    );
-    assert_eq!(comparison["items"][0]["compare_ref"], "v25");
-    assert!(
-        comparison["items"][0]["diff"]
-            .as_str()
-            .unwrap()
-            .contains("レビュー")
-    );
-}
-
-#[test]
-fn duplicate_demo_is_rejected_before_reading_in_either_output_format() {
-    for first in ["--demo=missing", "--demo", "--demo=standard"] {
-        for second in ["--demo", "--demo=missing", "--demo=standard"] {
-            for args in [
-                [first, "show", "r2", second],
-                [first, second, "show", "r2"],
-                ["show", "r2", first, second],
-            ] {
-                let mut json_args = args.to_vec();
-                json_args.push("--json");
-                let reply = json_output(&json_args, 2);
-                assert_eq!(reply["error"]["code"], "invalid_argument");
-                assert_eq!(reply["items"], json!([]));
-                assert_eq!(reply["coverage"]["last_cloud_check"], Value::Null);
-                let plain = execute(&args);
-                assert_eq!(plain.code, 2);
-                assert!(plain.stdout.is_empty());
-                assert!(plain.stderr.contains("invalid_argument"));
-                for value in ["r2", "作業中.md", "くるみパン", "スマホ", "--demo="] {
-                    assert!(!reply.to_string().contains(value));
-                    assert!(!plain.stderr.contains(value));
-                }
-            }
-        }
-    }
-}
-
-#[test]
-fn duplicate_json_always_returns_one_json_error() {
-    for args in [
-        ["--json", "--demo", "log", "yesterday", "--json"],
-        ["--demo", "--json", "--json", "log", "yesterday"],
-        ["--demo", "log", "yesterday", "--json", "--json"],
-    ] {
-        let reply = json_output(&args, 2);
-        assert_eq!(reply["error"]["code"], "invalid_argument");
-        assert_eq!(reply["items"], json!([]));
-        assert!(reply.get("overview").is_none());
+        let err = json_output(args, 2);
+        assert_eq!(err["error"]["code"], "invalid_argument");
+        assert_eq!(err["items"], serde_json::json!([]));
     }
 }
 
 #[test]
 fn option_terminator_also_ends_global_flag_detection_on_errors() {
-    let literal = json_output(
-        &["--demo=missing", "--json", "show", "--", "--demo", "--json"],
-        3,
-    );
-    assert_eq!(literal["error"]["code"], "ref_not_found");
-
-    let duplicate = execute(&["--demo", "show", "r2", "--demo=missing", "--", "--json"]);
-    assert_eq!(duplicate.code, 2);
-    assert!(duplicate.stdout.is_empty());
-    assert!(duplicate.stderr.contains("invalid_argument"));
+    let invalid = execute(&["unknown", "--", "--json"]);
+    assert_eq!(invalid.code, 2);
+    assert!(invalid.stdout.is_empty() && !invalid.stderr.is_empty());
+    let args = ["kakikake", "search", "--", "--json", "--vault=log"];
+    let cli = Cli::try_parse_from(args).unwrap();
+    assert!(!cli.json && cli.vault.is_none());
+    let Some(Command::Search { filters, .. }) = cli.command else {
+        panic!("search");
+    };
+    assert_eq!(filters.terms, ["--json", "--vault=log"]);
 }
-
-mod log;
-mod practice;
-mod search;
-mod show_lines;
-mod status;

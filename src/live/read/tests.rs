@@ -123,6 +123,8 @@ fn real_references_and_zone_apply_to_rows_overview_coverage_and_diff() {
         0,
     );
     assert_eq!(log["range"]["from"], "1969-12-31T00:00:00-05:00");
+    let previous = f.json(&["log", "--last-active-day"], 0);
+    assert_eq!(previous["range"], log["range"]);
     assert_eq!(
         log["coverage"]["last_cloud_check"],
         "1969-12-31T19:00:03-05:00"
@@ -145,7 +147,7 @@ fn real_references_and_zone_apply_to_rows_overview_coverage_and_diff() {
             .contains(&format!("+++ {}", id(2)))
     );
     let text = f.run(&["show", &id(1)], false).unwrap().stdout;
-    assert!(text.contains("UTC-05:00") && !text.contains("架空のデモ"));
+    assert!(text.contains("UTC-05:00"));
     assert!(matches!(f.run(&["show", "r2"], true), Err(Error::Invalid)));
 }
 
@@ -305,7 +307,7 @@ fn names_remain_private_and_local_images_have_no_unverified_working_path() {
 }
 
 #[test]
-fn candidate_names_are_not_values_or_references_and_demo_labels_still_work() {
+fn candidate_names_are_not_values_or_references() {
     let mut f = Fixture::new();
     f.push(1, 10, &[], "recorded");
     let candidate = model::Candidate {
@@ -321,14 +323,7 @@ fn candidate_names_are_not_values_or_references_and_demo_labels_still_work() {
     assert_eq!(page["coverage"]["exclusions"], json!(["scan_pending"]));
     assert!(!page.to_string().contains("pending-name"));
     assert!(!page.to_string().contains(&id(8)));
-    let reader = crate::demo::reader(crate::demo::Scenario::Standard);
-    let demo = crate::cli::output::show(
-        reader.show(Show::One(crate::demo::lookup("r2"))),
-        false,
-        true,
-    );
-    let demo: Value = serde_json::from_str(&demo.stdout).unwrap();
-    assert_eq!(demo["demo"], true);
-    assert_eq!(demo["items"][0]["ref"], "r2");
-    assert_eq!(demo["items"][0]["recorded_at"], "2026-12-28T17:10:00+09:00");
 }
+
+#[path = "lines.rs"]
+mod lines;

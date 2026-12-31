@@ -1,8 +1,8 @@
 # Kakikake を初めて使う
 
-最初は **上書き前の一行を開く** ところまでを試します。デモは内蔵の架空の記録を読むだけです。続けてファイルを作る場合も、新しい試験場所と以下の架空メモだけにしてください。普段の仕事のフォルダ、実データ、以前の台帳や同期先は開きません。
+テスト用のメモを実際に保存して上書きし、消えた一行を履歴から開きます。新しい一時フォルダの中に作業ファイルと専用の管理領域を用意します。普段のメモや同期先は使いません。
 
-[1行で導入してデモを読む](../README.md#初めての方へ) ／ [架空のメモを保存する](#架空のメモを保存する) ／ [取り除く](#取り除く)
+[導入と起動確認](#導入と起動確認) ／ [実ファイルで履歴を確かめる](#実ファイルで履歴を確かめる) ／ [取り除く](#取り除く)
 
 ## 先に確認すること
 
@@ -10,15 +10,17 @@
 
 | 確認した環境 | 試用版と取得するファイル | 必要なもの |
 | --- | --- | --- |
-| Windows x64、ローカル NTFS | M4　`kakikake-v0.1.0-preview.1-windows-x64.zip` | 導入・デモ・撤去は64ビットの Windows PowerShell 5.1 または PowerShell 7。架空メモの保存例には PowerShell 7 が必要です。スクリプトや実行物が止められたら、保護設定を変更せず中止します |
+| Windows x64、ローカル NTFS | M4　`kakikake-v0.1.0-preview.1-windows-x64.zip` | 導入・起動確認・撤去は64ビットの Windows PowerShell 5.1 または PowerShell 7。実ファイルの保存例には PowerShell 7 が必要です。スクリプトや実行物が止められたら、保護設定を変更せず中止します |
 | WSL Ubuntu 24.04 x86_64 | M3　`kakikake-v0.1.0-preview.1-ubuntu-x86_64.tar.gz` | Linux 側のローカル領域、glibc 2.39 以上、bash または zsh、curl・tar・sha256sum。`/mnt/c` 等の共有ドライブは対象外です |
 | macOS 27.2、Apple Silicon | M3　`kakikake-v0.1.0-preview.1-macos-arm64.tar.gz` | arm64 の bash または zsh、curl・tar・shasum。配布用の署名・公証はしていません。OS が拒否したら保護を解除せずに中止します |
 
 - 一行のコマンドは GitHub の指定版から取得したスクリプトを実行します。実行前に中身を確認できます。Windows は [導入](../install.ps1) と [撤去](../uninstall.ps1)、Mac・Ubuntu は [導入](../install.sh) と [撤去](../uninstall.sh) です。取得元を信頼できない場合は実行しないでください。
 - 以下は新しいターミナルで、`KAKIKAKE_INSTALL_DIR` と `KAKIKAKE_INSTALL_ARCHIVE` を設定していない場合の案内です。ユーザー自身が管理するローカルの場所で使います。対象のフォルダは移動せず、リンクや自動同期の対象を避けてください。
-- Mac・Ubuntu の撤去には `lsof` が必要です。`command -v lsof` で確認できます。架空メモを保存する例では別途 Python 3 を使います。2つの試験場所で往復する応用例だけ Git を使います。
+- Mac・Ubuntu の撤去には `lsof` が必要です。`command -v lsof` で確認できます。以前の版IDを取り出す例では別途 Python 3 を使います。2つの試験場所で往復する応用例だけ Git を使います。
 
-## 導入してデモを読む
+<a id="導入してデモを読む"></a>
+
+## 導入と起動確認
 
 **Windows x64** の64ビット版 PowerShell で実行します。`irm` と `iex` は `Invoke-RestMethod` と `Invoke-Expression` の短縮形です。5.1 でも使えるよう `-UseBasicParsing` を残しています。`OSArchitecture` のエラーで止まった場合もこの行で再試行できます。
 
@@ -43,10 +45,10 @@ irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1
 **どの環境でも**、導入の成功とコマンドの場所を確認してから、任意のフォルダで次の1行を試します。エラーや同名の別コマンドがある場合は先に下の案内を確認してください。
 
 ```sh
-kakikake --demo show r2 --lines 2-2
+kakikake --help
 ```
 
-「スマホで値段が見えない。商品名を短くしてみよう」が読めれば成功です。`r2` は以前の版の識別子、先頭の `2` はその版の行番号です。ここで終えてもかまいません。
+使い方が表示されれば起動確認は完了です。記録はまだ始まりません。公開済みの本体と開発版ではヘルプの表示が異なります。開発版では `kakikake watch --help` のようにコマンド別の説明を開けます。
 
 ### どこに何が入るか
 
@@ -62,37 +64,84 @@ kakikake --demo show r2 --lines 2-2
 
 ### 別の場所に導入済みの場合
 
-`KAKIKAKE_INSTALL_DIR` で指定した独立のフォルダには、従来の4点だけを置きます。**別指定先の再導入・撤去で PATH は変わりません。** 導入時と同じ絶対パスをその変数に指定したまま、Windows では `& "$env:KAKIKAKE_INSTALL_DIR\kakikake.exe" --demo show r2 --lines 2-2`、Mac・Ubuntu では `"$KAKIKAKE_INSTALL_DIR/kakikake" --demo show r2 --lines 2-2` で読めます。
+`KAKIKAKE_INSTALL_DIR` で指定した独立のフォルダには、従来の4点だけを置きます。**別指定先の再導入・撤去で PATH は変わりません。** 導入時と同じ絶対パスをその変数に指定したまま、Windows では `& "$env:KAKIKAKE_INSTALL_DIR\kakikake.exe" --help`、Mac・Ubuntu では `"$KAKIKAKE_INSTALL_DIR/kakikake" --help` で確認できます。
 
 自動設定を使うには、**導入先を指定していない新しい端末**で上の導入手順を実行します。既定先に別途導入され、元のフォルダや記録は移動しません。元の導入を取り除きたいときだけ、元の指定で撤去手順を使います。
 
-## 架空のメモを保存する
+## 実ファイルで履歴を確かめる
 
-次は自分のPCで保存された記録を開きます。下記のコマンドは導入済みの場所を開きます。同梱手順の最初にあるアーカイブの展開はもう済んでいます。表示される試験場所を控えてください。ファイルの原文はそこに平文で残ります。
+**所要操作は初期登録、上書き、記録、過去の版の検索と表示です。** 最初のメモがすでにフォルダにあるので `--include-existing` を付けます。次に同じファイルを上書きして `scan` で変更を記録します。常駐や外部への同期は行いません。
+
+どちらの例も、最後に `2  集合は北口` と表示されれば成功です。現在のファイルの2行目は「集合は南口」のままです。作業ファイルは平文で残ります。試験場所は画面に表示されます。自動同期されないローカルの一時領域を使ってください。
 
 ### Windows
 
-ここからは新しい **PowerShell 7** を使います。保存例では、試験用の引数と管理先を別のプロセスにだけ渡す機能を使うためです。Windows PowerShell 5.1 ではここで終え、[取り除く](#取り除く)に進めます。現在の版は `$PSVersionTable.PSVersion` で確認できます。
+新しい PowerShell 7 で、ブロック全体を実行します。`$kk` に開発版の実行ファイルの絶対パスを指定しても試せます。
 
 ```powershell
-Set-Location -LiteralPath "$env:LOCALAPPDATA\KakikakePreview\v0.1.0-preview.1"
+$kk = (Get-Command kakikake -CommandType Application -ErrorAction Stop).Source
+$trial = Join-Path ([IO.Path]::GetTempPath()) ("kk-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $trial -ErrorAction Stop | Out-Null
+$trial
+$notes = Join-Path $trial "notes"
+New-Item -ItemType Directory -Path $notes -ErrorAction Stop | Out-Null
+$file = Join-Path $notes "plan.txt"
+$previous = $env:KAKIKAKE_HOME
+try {
+    $env:KAKIKAKE_HOME = Join-Path $trial "history"
+    [IO.File]::WriteAllLines($file, [string[]]@("予定", "集合は北口"))
+    & $kk vault init $notes --device Windows --include-existing
+    if ($LASTEXITCODE -ne 0) { throw "登録に失敗しました" }
+    [IO.File]::WriteAllLines($file, [string[]]@("予定", "集合は南口"))
+    & $kk --vault $notes scan
+    if ($LASTEXITCODE -ne 0) { throw "記録に失敗しました" }
+    & $kk --vault $notes log
+    $result = & $kk --vault $notes search "北口" --history --json | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or !$result.items[0].ref) { throw "以前の版が見つかりません" }
+    & $kk --vault $notes show $result.items[0].ref --lines 2-2
+} finally {
+    $env:KAKIKAKE_HOME = $previous
+}
 ```
 
-[Windows の手順](./live-watch-windows.md)の **1〜3** を同じウィンドウで順に実行します。同期先を設定せず、`散歩.md` に「川沿いを歩いた」と書いてから「橋のそばで白い鳥を見た」を追記します。常駐を止めた後、一行と二行を別々に読め、最後に「常駐は停止し、最後の記録と原本が一致しました」と出れば成功です。保存や停止を確認できない場合は同じ手順の「困ったとき」を使います。Windows M3 の常駐は試しません。
+### Mac・WSL Ubuntu
 
-### Mac・Ubuntu
+bash または zsh で、外側のかっこも含めて実行します。`kk` には開発版の絶対パスも指定できます。履歴を扱う管理キーはこの利用者が読めるファイルです。
 
 ```sh
-cd "$HOME/.kakikake-preview/v0.1.0-preview.1"
+(
+  set -eu
+  umask 077
+  kk=kakikake
+  trial=$(mktemp -d)
+  trial=$(cd "$trial" && pwd -P)
+  printf '%s\n' "$trial"
+  export KAKIKAKE_HOME="$trial/history"
+  notes="$trial/notes"
+  mkdir "$notes"
+  printf '予定\n集合は北口\n' > "$notes/plan.txt"
+  "$kk" vault init "$notes" --device "$(uname -s)" --include-existing
+  printf '予定\n集合は南口\n' > "$notes/plan.txt"
+  "$kk" --vault "$notes" scan
+  "$kk" --vault "$notes" log
+  result=$("$kk" --vault "$notes" search "北口" --history --json)
+  ref=$(printf '%s' "$result" | python3 -c 'import json,sys; print(json.load(sys.stdin)["items"][0]["ref"])')
+  "$kk" --vault "$notes" show "$ref" --lines 2-2
+)
 ```
 
-[Mac・Ubuntu の手順](./live-unix.md#一つの端末で保存上書き追記を確かめる)の **一つの端末で保存・上書き・追記を確かめる** のブロックだけをかっこごと実行します。以前の版で「昨日の案はスープ」、最後の `献立.md` で「今日はパンを焼く」と「次はくるみを試す」の二行を読め、最後に常駐の停止を確認できれば成功です。管理キーはこの利用者が読めるファイルです。複数のアプリからの同時書き込みは避けてください。
+### 記録と同期を使い分ける
+
+- `log` は記録済みの変更、`status --path plan.txt` は手元のファイルと記録の一致を確認します。`show <版ID> --compare current` は指定した版と現在の版を比較します。
+- この例では実行後に `KAKIKAKE_HOME` が元に戻ります。同じ記録を再度開くときは、表示された試験場所の `history` を `KAKIKAKE_HOME` に、`notes` を `--vault` に指定します。
+- 保存後の自動記録には `watch start` を使います。[Windows の常駐例](./live-watch-windows.md)と[Mac・Ubuntu の常駐例](./live-unix.md#一つの端末で保存上書き追記を確かめる)は別の試験場所を作ります。開発版なら `watch logs -f` で[常駐の動作](./live-vault.md#常駐の動作ログ)を追えます。
+- 複数端末の[暗号化同期](./live-vault.md#githubで同期する)を試す場合は、新しい作業場所で最初の `vault init` 時に同期先と鍵の控えを指定します。別の端末は `vault join` で参加します。
 
 この試用で戻れるのは安定して読み取れた版です。保存前に消した入力、照合までに何度も上書きした途中の全ての状態は回収できません。履歴の整理・隔離の解除や破棄などは古い版で開けなくなる場合があり、共有整理は後から接続する端末にも影響します。上記の例には含めていません。
 
 ## 取り除く
 
-**先に同梱手順で常駐の停止を確認し、案内やファイルを開いているアプリを閉じます。** 停止が不明なら試験を行ったターミナルで[Windows](./live-watch-windows.md#困ったとき)または[Mac・Ubuntu](./live-unix.md)の案内に従ってください。撤去のためにプロセスを強制終了する必要はありません。新しいターミナルを導入先の外で開き、該当する1行を実行します。
+**常駐を開始した場合は同梱手順で停止を確認し、案内やファイルを開いているアプリを閉じます。** 停止が不明なら試験を行ったターミナルで[Windows](./live-watch-windows.md#困ったとき)または[Mac・Ubuntu](./live-unix.md)の案内に従ってください。撤去のためにプロセスを強制終了する必要はありません。新しいターミナルを導入先の外で開き、該当する1行を実行します。
 
 **Windows x64 の Windows PowerShell 5.1 または PowerShell 7（64ビット版）**
 

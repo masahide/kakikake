@@ -1,72 +1,23 @@
 Kakikake  作業フォルダの変更を記録し、前の版を開く
 
-Windows はローカル NTFS、WSL Ubuntu は Linux 側、macOS はローカルの専用領域を使います。
-作業ファイルは平文です。履歴の本文と送信内容を暗号化します。復元用キーの控えは別に保管してください。
-Ubuntu・macOS の管理キーは所有者専用ファイルで、OSによる暗号化はありません。
-Unix のロックは協調式です。他のアプリで保存中は追記・同期しないでください。
-追加機能は新しい専用の管理領域・作業フォルダ・同期先で、架空のメモだけを使って試してください。
-履歴整理、隔離の解除・破棄、配布停止後の改名を記録した台帳は旧版では開けません。
-共有履歴を整理すると、ほかの端末にも次の接続から対応版が必要です。
+使い方  kakikake [--vault <フォルダ>] <コマンド> [--json]
 
-最初の設定
-  kakikake vault init <フォルダ> --device <PC名> [--default <相対パス>]
-  kakikake vault init <フォルダ> --device <PC名> --git <GitHub URL> --private --key-file <新しい控え>
-  kakikake vault join <フォルダ> --device <PC名> --git <同じURL> --private --key-file <控え>
-  GitHub は空の専用リポジトリを非公開で用意し、公開範囲を確認して --private を付けます。
-  専用の試験では URL 末尾に #trial-<小文字16進32桁> を付けると別ブランチを使います。
-  参加にも同じ末尾が必要です。指定を外すと通常の同期先を指します。
-  --private は利用者による確認です。過去のコミットは残ります。
-  ローカルのベアリポジトリは絶対パスを指定します。GCS は --gcs gs://bucket/prefix です。
-  最初からあるファイルも対象にする場合は --include-existing を付けます。
-  除外は --exclude <相対パス> で指定します。控えは作業フォルダの外に置きます。
+はじめに
+  vault init <フォルダ> --device <端末名>  この端末で記録を始める
+  vault join                              別の端末から同期に参加する
+  既存のファイルを取り込む場合や GitHub を使う場合は kakikake vault --help
 
-対象が複数あるときは --vault <フォルダ> を指定します。すべての操作に --json を付けられます。
-  kakikake watch start | watch status | watch stop
-  kakikake watch [--interval-ms 15000] [--sync-interval-secs 30]  前景で実行
-  kakikake watch logs [-n 件数] [-f]  この端末の常駐の動作ログ（直近50件、最大10000件）
-  kakikake watch logs -f           新しいログを追いかける。Ctrl+C で表示のみ終了
-    -n 0 -f で新着のみ。--lines と --follow も使えます。-f --json は1件ずつ1行で出力します。
-  kakikake scan                   今すぐ保存内容を記録
-  kakikake log [today|yesterday|YYYY-MM-DD] [--path <フォルダ>] [--file <ID>]
-  kakikake search <語> [--history] [--path <フォルダ>]
-  kakikake show <ID> [--lines 2-5 | --compare current]
-  kakikake add --new <相対パス> <本文>
-  kakikake add --to <ID> --stdin [--request-id <ID>]
-  kakikake add --to <ID> --stdin --preview
-  kakikake add --to <ID> --stdin --confirm <確認ID> --request-id <ID>
-  kakikake status [<ID> | --path <相対パス>]
-  kakikake sync [pause | resume]
-  kakikake sync resolve <保留ID> (--use <版ID> | --stdin | --keep-local | --same | --separate | --delete)
-  kakikake sync resolve <保留ID> --as <空いている相対パス>   同名で未反映の版を別名で保存
-  kakikake sync resolve <保留ID> --cancel   ファイルがない未完了の書き込みを取り消す
-  kakikake vault scope [--default <相対パス>] [--exclude <相対パス>] [--include <相対パス>]
-  kakikake vault scope --send-current <版ID>  除外していた現在の版だけを送信対象に戻す
-  kakikake vault retry            中断した初期設定を再確認
-  kakikake vault purge --file <版ID>   配布停止の登録。完全消去は未完了
-  画像とPDFで検査できるのは名前と一部の平文だけです。画像中の文字や圧縮された本文は読めません。
+記録と同期
+  scan                今すぐ保存内容を記録する
+  status              記録や同期の状況を確認する
+  sync                今すぐ同期する
+  watch start         自動記録・同期を始める（状態確認は watch status、停止は watch stop）
+  watch logs -f       この端末の動作ログを追う（Ctrl+C で表示を終了）
 
-取り出し・復元
-  kakikake restore <版ID> --to <新規ファイル>
-  kakikake vault export --to <新規フォルダ> [--history] [--deleted] --preview
-  kakikake backup create --to <新規フォルダ> --key-file <新規の控え> [--history] [--deleted] --preview
-  kakikake backup verify --from <バックアップ> --key-file <対応する控え>
-  kakikake restore --from <バックアップ> --key-file <対応する控え> --to <新規フォルダ>
-  kakikake restore --from cloud --git <ローカルbare絶対パス> --key-file <同期用の控え> --to <新規フォルダ> [--history] [--deleted]
-  同期先からの復元はローカルbare、または --gcs <URI> --gcs-emulator 127.0.0.1:<ポート> だけです。
-  出力先は作業・管理・同期領域の外の新しい絶対パスです。空でも既存先は使いません。
-  対象は記録済みの版です。保存後に scan し、complete と omissions を確認してください。
-  backup create --history は通常削除済みの履歴も含みます。平文の export で含めるには --deleted が必要です。
-  作成後は対応する控えで backup verify を実行してください。控えだけで完了とは判断できません。
-  .Kakikake-出力未完了.txt が残っていればその出力は未完了です。原本を残し、新しい先で再実行してください。
-  Unix では中断した単一版の出力も残り得ます。完了が不明なときは新しい先に再度取り出して照合します。
+履歴を調べる
+  log                 最近の変更と版IDを見る
+  search <語>         メモを探す（過去の版も探すには --history）
+  show <版ID>         その版の内容を見る
 
-隔離・履歴整理
-  kakikake sync resolve <隔離ID> --preview | --defer
-  kakikake sync resolve <隔離ID> (--rescue <新規フォルダ> | --release <救出先> | --discard) --preview
-  救出先は平文です。全件照合後に解除できます。破棄すると選んだ隔離IDの非表示分も失います。
-  kakikake vault prune [--text-days 180] [--attachment-days 30] [--shared] --preview
-  同期する場合は --shared が必要です。整理すると対象の本文は戻せず、旧版では同期できなくなります。
-  一覧が変わった場合は sync で照合し、同じ日数で --shared --preview をやり直します。
-  履歴整理や隔離処理後の台帳は対応版で開いてください。原本・旧世代・別の控えは消去されません。
-  保留解決、範囲変更、配布停止、取り出し、バックアップ作成、整理は --preview を
-  --confirm <確認ID> に置き換え、同じ条件で確定します。計画が変わったら再確認してください。
+追記は add、バックアップは backup、取り出しは restore を使います。
+詳しい使い方は kakikake <コマンド> --help で確認できます。

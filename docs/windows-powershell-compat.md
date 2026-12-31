@@ -1,6 +1,6 @@
 # Windows PowerShell 5.1 の導入と撤去の修正
 
-[導入とデモ](../README.md#初めての方へ) ／ [取り除く](./first-use.md#取り除く) ／ [判断と試験記録](../tasks/outer/030-windows-powershell-compat.md) ／ [旧版の配布記録](./release-validation.md)
+[導入と起動確認](../README.md#初めての方へ) ／ [取り除く](./first-use.md#取り除く) ／ [判断と試験記録](../tasks/outer/030-windows-powershell-compat.md) ／ [旧版の配布記録](./release-validation.md)
 
 ## 適用範囲
 

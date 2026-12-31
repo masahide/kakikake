@@ -702,7 +702,7 @@ namespace KakikakePreview {
             }
         }
         Set-CommandPath
-        'Run kakikake --demo show r2 --lines 2-2 here. Restart other terminals to refresh PATH.'
+        'Run kakikake --help here. Restart other terminals to refresh PATH.'
     }
 
     $created = $null

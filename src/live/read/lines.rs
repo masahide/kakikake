@@ -1,36 +1,13 @@
 use super::*;
-use kakikake::{
-    history::Version,
-    policy::ScanState,
-    query::{Body, Change, FileId, Reader, Record, Source},
-};
 
-fn reader(text: &str) -> Reader {
-    let mut reader = Reader::default();
-    let version = Version {
-        id: demo::id(0),
-        parents: Default::default(),
-        policy: ScanState::Allowed,
-    };
-    let record = Record {
-        file: FileId([0; 16]),
-        source: Source {
-            path: "行番号.md".into(),
-            device: "自宅".into(),
-            recorded_at: demo::morning().timestamp(),
-            saved_at: None,
-            received_at: None,
-        },
-        change: Change::Created,
-        body: Body::Text(text.into()),
-        attachments: vec![],
-    };
-    reader.insert(version, record).unwrap();
-    reader
+fn reader(text: &str) -> Fixture {
+    let mut f = Fixture::new();
+    f.push(1, 10, &[], text);
+    f
 }
 
 fn check_view(
-    reader: &Reader,
+    reader: &Fixture,
     range: Option<(usize, usize)>,
     lines: &[&str],
     raw: &str,
@@ -38,11 +15,15 @@ fn check_view(
 ) {
     let start = range.map_or(1, |(start, _)| start);
     let render = |json| {
-        let query = match range {
-            None => Show::One(demo::id(0)),
-            Some((first, last)) => Show::Lines(demo::id(0), first..=last),
-        };
-        let out = output::show(reader.show(query), false, json);
+        let reference = id(1);
+        let out = match range {
+            None => reader.run(&["show", &reference], json),
+            Some((first, last)) => reader.run(
+                &["show", &reference, "--lines", &format!("{first}-{last}")],
+                json,
+            ),
+        }
+        .unwrap();
         assert_eq!(out.code, 0);
         assert!(out.stderr.is_empty());
         out.stdout

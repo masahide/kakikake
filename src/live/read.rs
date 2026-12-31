@@ -1,10 +1,10 @@
 //! Read a consistent, already-open ledger. No working file or link is opened.
-use super::super::{Command, LogFilters, Output, SearchFilters, output::DisplayMode};
+use super::super::{Command, LogFilters, Output, SearchFilters, output::Display};
 use super::{Error, Result, crypto::Key, fs, ledger::Vault, model};
 use jiff::{Timestamp, tz::TimeZone};
 use kakikake::{
     history::VersionId,
-    query::{Compare, LogQuery, SearchQuery, Show},
+    query::{Compare, Day, LogQuery, SearchQuery, Show},
 };
 use std::collections::BTreeSet;
 
@@ -66,13 +66,25 @@ fn folder(value: Option<&str>) -> Result<Option<String>> {
 }
 
 fn log_query(filters: &LogFilters) -> Result<LogQuery> {
-    // Use the CLI's common date and limit validation, replacing demo lookups
-    // with strict, full-length Vault references before the query reaches Reader.
-    let mut query = filters.query().map_err(|_| Error::Invalid)?;
-    query.file = filters.file.as_deref().map(version_id).transpose()?;
-    query.before = filters.before.as_deref().map(version_id).transpose()?;
-    query.path = folder(filters.path.as_deref())?;
-    Ok(query)
+    let day = match filters.day.as_deref() {
+        None if filters.last_active_day => Day::LastActiveDay,
+        None => Day::Recent,
+        Some("today") => Day::Today,
+        Some("yesterday") => Day::Yesterday,
+        Some(date) if date.len() == 10 => Day::Date(date.parse().map_err(|_| Error::Invalid)?),
+        _ => return Err(Error::Invalid),
+    };
+    if filters.limit == 0 || filters.device.as_deref() == Some("") {
+        return Err(Error::Invalid);
+    }
+    Ok(LogQuery {
+        day,
+        limit: filters.limit,
+        file: filters.file.as_deref().map(version_id).transpose()?,
+        before: filters.before.as_deref().map(version_id).transpose()?,
+        device: filters.device.clone(),
+        path: folder(filters.path.as_deref())?,
+    })
 }
 
 fn log(
@@ -105,7 +117,7 @@ fn log(
     }
     let mut report = reader.log(&query, &now, cursor);
     page.snapshot.coverage(&mut report);
-    let display = DisplayMode::Live {
+    let display = Display {
         zone,
         paused: page.snapshot.paused,
         merged: &merged,
@@ -147,7 +159,7 @@ fn search(
     }
     let mut report = reader.search(&query, cursor);
     page.snapshot.coverage(&mut report);
-    let display = DisplayMode::Live {
+    let display = Display {
         zone,
         paused: page.snapshot.paused,
         merged: &merged,
@@ -196,7 +208,7 @@ fn show(
         .collect();
     let snapshot = Snapshot::new(state);
     let view = View::load(v, &snapshot, Some(&files))?;
-    let display = DisplayMode::Live {
+    let display = Display {
         zone,
         paused: snapshot.paused,
         merged: &view.merged,

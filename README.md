@@ -6,7 +6,9 @@
 
 ## 初めての方へ
 
-**架空メモ専用の試用版です。** [導入スクリプト](./docs/first-use.md#先に確認すること)は GitHub Releases から本体を取得し、本人用の PATH にコマンドの場所を加えます。旧版を既定の場所に導入済みなら、下の新しい1行を実行してください。本体はそのまま、どのフォルダでも `kakikake` と打てるようになります。`KAKIKAKE_INSTALL_DIR` で[別の場所を指定した場合](./docs/first-use.md#別の場所に導入済みの場合)は PATH を変更しません。
+**まずは[テスト用のファイルを作って、上書き前の一行を開く](./docs/first-use.md#実ファイルで履歴を確かめる)ところまで試せます。** 同期先や GitHub へのログインは不要です。新しい専用フォルダを使い、普段のメモと分けてください。
+
+以下の[導入スクリプト](./docs/first-use.md#先に確認すること)は公開済みの本体 `v0.1.0-preview.1` を取得し、本人用の PATH にコマンドの場所を加えます。`KAKIKAKE_INSTALL_DIR` で[別の場所を指定した場合](./docs/first-use.md#別の場所に導入済みの場合)は PATH を変更しません。短いヘルプや `watch logs -f` は[ソースからビルドした開発版](#開発用にソースからビルドする場合)で使えます。
 
 ### Windows x64
 
@@ -19,7 +21,7 @@ irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1
 成功したら、今のウィンドウでそのまま実行できます。
 
 ```powershell
-kakikake --demo show r2 --lines 2-2
+kakikake --help
 ```
 
 <details>
@@ -48,7 +50,7 @@ irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1
 ```
 
 ```sh
-kakikake --demo show r2 --lines 2-2
+kakikake --help
 ```
 
 <details>
@@ -62,9 +64,9 @@ kakikake --demo show r2 --lines 2-2
 
 </details>
 
-**「スマホで値段が見えない。商品名を短くしてみよう」** と表示されれば、上書き前の一行を開けました。ここまででメモの記録・常駐・同期は始まりません。Rust や GitHub へのログインも不要です。
+使い方が表示されれば起動確認は完了です。ここまでで記録・常駐・同期は始まりません。
 
-[架空のメモを保存する](./docs/first-use.md#架空のメモを保存する) ／ [設定の変更点と取り除き方](./docs/first-use.md#取り除く) ／ [スクリプト v0.1.0-preview.3](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.3) ／ [本体 v0.1.0-preview.1](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1)
+[実ファイルで履歴を確かめる](./docs/first-use.md#実ファイルで履歴を確かめる) ／ [設定の変更点と取り除き方](./docs/first-use.md#取り除く) ／ [スクリプト v0.1.0-preview.3](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.3) ／ [本体 v0.1.0-preview.1](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1)
 
 仕事のフォルダや過去の試用先には使わないでください。
 
@@ -125,23 +127,19 @@ $trial
 
 **複数のPCで使う場合は最初の `vault init` で同期先を指定します。** [実ファイル版の使い方](./docs/live-vault.md)に、GitHub の専用非公開リポジトリ、ローカルの bare Git、Google Cloud Storage の設定と2台目の参加手順をまとめました。作業フォルダには通常の原本が残ります。同期用キーの控えは別に保管してください。
 
-## 開発用ビルドでデモを試す
+### 保存したファイルを読み返す
 
-**答えを知らずに試すには、[昨日の続きを探す課題](./docs/practice.md)を開いてください。** このページの例とは別の記録を用意しました。仕事の名前を思い出せない朝を想定し、原文をたどって次の一手を選べます。
-
-**RustのCLIで、上書き前の一行を探せます。** [読み取りデモ](./docs/read-demo.md)は、架空の1,026件の変更を使います。ファイル名を思い出せないところから、昨日の変更、17時台の候補、原文の順にたどれます。
+上の例と同じ PowerShell で、最初に書いた一行と現在の内容を比較できます。`log` は変更履歴、`watch logs` は自動記録や同期の動作ログです。
 
 ```powershell
-rtk proxy cargo run --locked -- --demo log yesterday
-rtk proxy cargo run --locked -- --demo log yesterday --before v25 --limit 25
-rtk proxy cargo run --locked -- --demo show r2 --lines 2-2
+$records = & $kk --vault $notes log --json | ConvertFrom-Json
+$first = $records.items[0].ref
+& $kk --vault $notes show $first --lines 1-1
+& $kk --vault $notes show $first --compare current
+& $kk --vault $notes status --path "調査.md"
 ```
 
-[言葉だけを覚えているとき](./docs/read-demo.md#言葉を思い出したとき)は `--demo search 商品名 --history` で過去の版を探せます。`--demo=missing` では当時の一行がこのPCにない場合を試せます。各コマンドに `--json` を付けると、同じ結果を出典付きのJSONで取得できます。
-
-[保存した内容がどこまで届いたか](./docs/read-demo.md#いまの内容はどこまで届いたか)は `status` で確認できます。前の版が送信済みでも、新しい変更は未記録かもしれません。記録、クラウドへの送信、別のPCでの受信を分けて確かめられます。
-
-デモは実際のファイルの記録・変更やクラウドとの通信を行いません。
+上書きで消えた言葉は `search <語> --history` で探せます。[Windows・Mac・WSL の例](./docs/first-use.md#実ファイルで履歴を確かめる)ではエディタでの保存と同じようにファイルを書き換え、版IDを使って以前の内容を開きます。
 
 [Pythonによる技術検証](./docs/verification.md)と[Windowsでの初期検証](./docs/live-validation.md)に続き、[M3の実機試験](./docs/live-maintenance-validation.md)では Windows と Mac の2台で架空メモを往復させました。Windows と同居する WSL での追記も、別の Mac で開けました。仕事を再開しやすくなるかは未確認です。
 

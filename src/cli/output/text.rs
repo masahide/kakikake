@@ -35,26 +35,15 @@ pub(super) fn render(reply: &Reply<'_>) -> Output {
         stderr: String::new(),
         code: reply.exit,
     };
-    if let Some(help) = reply.usage {
-        out.stdout.push_str(help);
-        return out;
-    }
-    let banner = "【架空のデモ】日本時間（UTC+09:00）\n";
     if let Some(error) = &reply.error {
         // 一部失敗では表示できる項目が0件でも、除外理由と未確認の範囲を伝える。
         let only_error = reply.items.is_empty() && error.code != "partial_result";
-        if reply.demo && only_error {
-            out.stderr.push_str(banner);
-        }
         writeln!(out.stderr, "{}  {}", error.code, error.message).unwrap();
         if only_error {
             return out;
         }
     }
     let text = &mut out.stdout;
-    if reply.demo {
-        text.push_str(banner);
-    }
     if let Some(period) = &reply.range {
         writeln!(text, "対象日  {}", &period.from[..10]).unwrap();
     }
@@ -64,7 +53,7 @@ pub(super) fn render(reply: &Reply<'_>) -> Output {
             "クラウドの最終確認  {} {}{}",
             &time[..10],
             &time[11..16],
-            offset(reply.demo, time)
+            offset(time)
         )
         .unwrap();
     }
@@ -99,7 +88,7 @@ pub(super) fn render(reply: &Reply<'_>) -> Output {
                 text,
                 "{}時台{}  {}件",
                 &hour.hour[11..13],
-                offset(reply.demo, &hour.hour),
+                offset(&hour.hour),
                 hour.count
             )
             .unwrap();
@@ -124,7 +113,7 @@ pub(super) fn render(reply: &Reply<'_>) -> Output {
         writeln!(text, "\n検索結果  {}件（新しい順）", reply.items.len()).unwrap();
     }
     for row in &reply.items {
-        render_row(text, row, reply.demo);
+        render_row(text, row);
     }
     if let Some(token) = &reply.next_cursor {
         let more = if reply.command == "log" {
@@ -141,15 +130,11 @@ pub(super) fn render(reply: &Reply<'_>) -> Output {
     out
 }
 
-fn offset(demo: bool, time: &str) -> String {
-    if demo {
-        String::new()
-    } else {
-        format!(" (UTC{})", &time[19..])
-    }
+fn offset(time: &str) -> String {
+    format!(" (UTC{})", &time[19..])
 }
 
-fn render_row(text: &mut String, row: &Row<'_>, demo: bool) {
+fn render_row(text: &mut String, row: &Row<'_>) {
     let (time, basis) = match &row.saved_at {
         Some(stamp) => (stamp, "保存時刻"),
         None => (&row.recorded_at, "記録時刻"),
@@ -173,7 +158,7 @@ fn render_row(text: &mut String, row: &Row<'_>, demo: bool) {
         "{} {}{}  {basis}  {}  {}  {}  {change}{kind}",
         &time[..10],
         &time[11..19],
-        offset(demo, time),
+        offset(time),
         safe(row.device),
         row.id,
         safe(row.path)

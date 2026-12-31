@@ -189,7 +189,10 @@ fn divergent_offline_edits_require_an_explicit_merge() {
     assert_eq!(a.run(&["sync"])["conflicts"], 1);
     a.assert_text(NOTE, &left, "起点\n東");
     b.assert_text(NOTE, &right, "起点\n西");
-    assert_eq!(a.ids(), BTreeSet::from([base, left.clone(), right.clone()]));
+    assert_eq!(
+        a.ids(),
+        BTreeSet::from([base.clone(), left.clone(), right.clone()])
+    );
     assert_eq!(a.ids(), b.ids());
     a.fails(
         &["add", "--to", &left, "--stdin"],
@@ -203,6 +206,18 @@ fn divergent_offline_edits_require_an_explicit_merge() {
     let mut refs = [left.clone(), right];
     refs.sort();
     assert_eq!(conflict["current_refs"], json!(refs));
+    let hits = a.run(&["search", "起点"]);
+    let comparison = a.run(&["show", &base, "--compare", "current"]);
+    for (result, field) in [(&hits, "ref"), (&comparison, "compare_ref")] {
+        let rows = result["items"].as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        let mut found: Vec<_> = rows
+            .iter()
+            .map(|row| row[field].as_str().unwrap())
+            .collect();
+        found.sort_unstable();
+        assert_eq!(found, refs);
+    }
     let merged = "起点\n東と西を巡る";
     let preview = a.input(&["sync", "resolve", id, "--stdin", "--preview"], merged);
     assert_eq!(preview["heads"], json!(refs));
@@ -490,7 +505,7 @@ fn corrupted_cache_stops_before_writing_or_acknowledging_and_can_retry() {
 fn held_revision_never_reaches_a_peer_and_git_objects_contain_no_cleartext() {
     let f = Fixture::new();
     let a = f.init();
-    let public = "最初の架空メモをここに保存";
+    let public = "最初のメモをここに保存";
     let first = a.create(NOTE, public);
     a.run(&["sync"]);
     let before = f.tip();

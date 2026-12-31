@@ -4,6 +4,8 @@
 
 ## いま決めていること
 
+開発版の起動確認は `kakikake --help`、記録の確認は[一時フォルダに保存したファイル](./first-use.md#実ファイルで履歴を確かめる)で行う。エディタの置換保存が同名の別ファイルとして保留される場合は [Issue #2](https://github.com/masahide/kakikake/issues/2) で扱う。以下は配布済みの各版で確認した範囲。
+
 | 対象 | 確認できたこと・制約 | 未確認点と参照先 |
 | --- | --- | --- |
 | 仕事の再開 | 本人が仕事に戻りやすくなったかは**未判定**。架空の課題で原文に戻れた事例はある | いつもの道具で詰まった後、当時の原文を読んで次の行動が変わった実例。断念や誤認も含める |
@@ -15,7 +17,7 @@
 
 ## 配布した試用版
 
-- [試用版 v0.1.0-preview.1](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1) で本体を配布した。[導入・デモ・取り除き方](./first-use.md)と[配布確認](./release-validation.md)を参照。導入だけでは常駐や同期を開始しない。署名・公証なし。同期試験先は非公開。
+- [試用版 v0.1.0-preview.1](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1) で本体を配布した。[導入・実ファイルでの確認・取り除き方](./first-use.md)と[配布確認](./release-validation.md)を参照。導入だけでは常駐や同期を開始しない。署名・公証なし。同期試験先は非公開。
 - [preview.2](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.2) で [Windows PowerShell 5.1 への対応](../tasks/outer/030-windows-powershell-compat.md)を行った。[公開後の試験](../tasks/inner/036-powershell-public-qa.md)は Windows x64 の64ビット版 5.1 と 7 で実施した。
 - [preview.3](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.3) の導入・撤去スクリプトは利用者の PATH に対応した。[Windows](../tasks/inner/043-published-windows-path.md)・[Mac と WSL Ubuntu](../tasks/inner/042-published-unix-path.md)での確認条件と結果は[配布記録](../tasks/outer/032-command-path.md)にある。
 

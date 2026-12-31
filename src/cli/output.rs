@@ -1,6 +1,5 @@
 //! 閲覧判定を通った結果だけを通常表示とJSONで共有する。
 use super::Output;
-use crate::demo::{label, local};
 use jiff::{Timestamp, tz::TimeZone};
 use kakikake::history::VersionId;
 use kakikake::query::{
@@ -11,78 +10,28 @@ use serde::Serialize;
 use similar::TextDiff;
 use std::collections::BTreeSet;
 
-pub(super) mod status;
 mod text;
 
-const HELP: &str = "Kakikake  作業ファイルの記録と振り返り
-
-登録したVaultの履歴をこのPCの時刻で表示します。log や search のIDを show に渡すと原文を読めます。
---demo は架空の記録だけを使います。デモの基準日は2026年12月29日（日本時間）です。
-
-日常の操作をデモで試す
-  kakikake --demo log yesterday
-  kakikake --demo log yesterday --limit 20 --json
-  kakikake --demo log yesterday --cursor <続きの値>
-  kakikake --demo log --file <ID>
-  kakikake --demo search <語> [<語> ...] [--path <フォルダ>] [--history] [--deleted]
-  kakikake --demo show <ID> [<ID> ...]
-  kakikake --demo show <ID> --lines 2-5
-  kakikake --demo show <ID> --compare <IDまたはcurrent>
-  kakikake --demo status
-  kakikake --demo status <ID>
-  kakikake --demo status --path <ファイル>
-
-log は today、yesterday、YYYY-MM-DD、--last-active-day のいずれかを指定できます。
-日付を省くと直近の変更を表示します。--before <ID>、--device <PC名>、
---path <フォルダ> で絞り込めます。
-search は同じ版のファイル名と本文から全語を探します。既定は現在の版です。
---history で過去の版、--deleted で削除直前の内容も対象にします。
-log と search は --limit <件数> で表示件数を変えられます。続きは同じ条件に
---cursor <続きの値> を追加します。--json はコマンドの前後で使えます。
-status は引数なしで記録済みの状況、IDでその版の送受信を示します。
---path では相対パス1件だけを、作業ファイルと照合します。
-
-試験用のシナリオを選ぶ
-  初見で試すには --demo=practice を指定します。
-  kakikake --demo=history search <語> --history --limit 1
-  kakikake --demo=missing log yesterday
-  kakikake --demo=withheld log --json
-  kakikake --demo=unrecorded status --path パン屋/調査メモ.md
-  kakikake --demo=recorded status --path パン屋/調査メモ.md --json
-このほかに pending（判定待ち）、partial（一部失敗）、unverified（同期未確認）、
-locked（ロック中）、conflict（競合中）、quota（クラウド容量不足）を --demo=<名前> で指定できます。
-";
-
 #[derive(Clone, Copy)]
-pub(super) enum DisplayMode<'a> {
-    Demo,
-    Live {
-        zone: &'a TimeZone,
-        paused: bool,
-        merged: &'a BTreeSet<VersionId>,
-    },
+pub(super) struct Display<'a> {
+    pub(super) zone: &'a TimeZone,
+    pub(super) paused: bool,
+    pub(super) merged: &'a BTreeSet<VersionId>,
 }
 
-impl DisplayMode<'_> {
-    fn label(self, id: VersionId) -> String {
-        match self {
-            Self::Demo => label(id),
-            Self::Live { .. } => format!("{:032x}", u128::from_be_bytes(id.0)),
-        }
-    }
+fn label(id: VersionId) -> String {
+    format!("{:032x}", u128::from_be_bytes(id.0))
+}
 
-    fn labels(self, ids: &[VersionId]) -> Vec<String> {
-        ids.iter().map(|&id| self.label(id)).collect()
-    }
+fn labels(ids: &[VersionId]) -> Vec<String> {
+    ids.iter().copied().map(label).collect()
+}
 
+impl Display<'_> {
     fn stamp(self, time: Timestamp) -> String {
-        match self {
-            Self::Demo => stamp(time),
-            Self::Live { zone, .. } => time
-                .to_zoned(zone.clone())
-                .strftime("%Y-%m-%dT%H:%M:%S%:z")
-                .to_string(),
-        }
+        time.to_zoned(self.zone.clone())
+            .strftime("%Y-%m-%dT%H:%M:%S%:z")
+            .to_string()
     }
 }
 
@@ -100,8 +49,6 @@ struct Reply<'a> {
     next_cursor: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<Failure>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    usage: Option<&'static str>,
     #[serde(skip)]
     exit: u8,
 }
@@ -236,10 +183,6 @@ fn availability(location: &Location) -> Availability<'_> {
     Availability { state, local_path }
 }
 
-fn stamp(time: Timestamp) -> String {
-    local(time).strftime("%Y-%m-%dT%H:%M:%S%:z").to_string()
-}
-
 fn reason(code: Reason) -> &'static str {
     match code {
         Reason::ContentWithheld => "content_withheld",
@@ -276,14 +219,8 @@ fn failure_info(error: QueryError) -> Failure {
     Failure { code, message }
 }
 
-impl From<&Coverage> for Scope {
-    fn from(coverage: &Coverage) -> Self {
-        Self::new(coverage, DisplayMode::Demo)
-    }
-}
-
 impl Scope {
-    fn new(coverage: &Coverage, mode: DisplayMode<'_>) -> Self {
+    fn new(coverage: &Coverage, mode: Display<'_>) -> Self {
         let Coverage {
             last_cloud_check,
             exclusions,
@@ -299,12 +236,10 @@ impl Scope {
                     code: reason(issue.code),
                     request_index: issue.request_index,
                 })
-                .chain(
-                    matches!(mode, DisplayMode::Live { paused: true, .. }).then_some(Issue {
-                        code: "sync_paused",
-                        request_index: None,
-                    }),
-                )
+                .chain(mode.paused.then_some(Issue {
+                    code: "sync_paused",
+                    request_index: None,
+                }))
                 .collect(),
         }
     }
@@ -321,11 +256,11 @@ fn json_reply(reply: &impl Serialize, code: u8) -> Output {
 }
 
 impl Reply<'_> {
-    fn new<T>(command: &'static str, mode: DisplayMode<'_>, report: &Report<T>) -> Self {
+    fn new<T>(command: &'static str, mode: Display<'_>, report: &Report<T>) -> Self {
         Self {
             schema_version: 1,
             command,
-            demo: matches!(mode, DisplayMode::Demo),
+            demo: false,
             exit: report.exit_code(),
             coverage: Scope::new(&report.coverage, mode),
             range: None,
@@ -333,7 +268,6 @@ impl Reply<'_> {
             items: Vec::new(),
             next_cursor: None,
             error: report.error.map(failure_info),
-            usage: None,
         }
     }
 
@@ -346,14 +280,10 @@ impl Reply<'_> {
     }
 }
 
-fn labels(ids: &[VersionId]) -> Vec<String> {
-    DisplayMode::Demo.labels(ids)
-}
-
-fn row<'a>(mode: DisplayMode<'_>, item: &Item<'a>, detail: Detail<'a>) -> Row<'a> {
+fn row<'a>(mode: Display<'_>, item: &Item<'a>, detail: Detail<'a>) -> Row<'a> {
     let source = item.source;
     Row {
-        id: mode.label(item.id),
+        id: label(item.id),
         path: &source.path,
         device: &source.device,
         saved_at: source.saved_at.map(|t| mode.stamp(t)),
@@ -366,9 +296,7 @@ fn row<'a>(mode: DisplayMode<'_>, item: &Item<'a>, detail: Detail<'a>) -> Row<'a
         },
         change: match item.change {
             Change::Created => "created",
-            Change::Modified if matches!(mode, DisplayMode::Live { merged, .. } if merged.contains(&item.id)) => {
-                "merged"
-            }
+            Change::Modified if mode.merged.contains(&item.id) => "merged",
             Change::Modified => "modified",
             Change::Appended => "appended",
             Change::Deleted => "deleted",
@@ -380,47 +308,13 @@ fn row<'a>(mode: DisplayMode<'_>, item: &Item<'a>, detail: Detail<'a>) -> Row<'a
             Kind::Pdf => "pdf",
             Kind::Deleted => "deleted",
         },
-        current_refs: mode.labels(&item.current_refs),
+        current_refs: labels(&item.current_refs),
         conflicted: item.conflicted,
         detail,
     }
 }
 
-pub(super) fn help(demo: bool, json: bool) -> Output {
-    let mut reply = Reply::new("help", DisplayMode::Demo, &Report::<()>::default());
-    reply.demo = demo;
-    reply.usage = Some(HELP);
-    reply.render(json)
-}
-
-pub(super) fn failure(command: &'static str, demo: bool, json: bool, error: QueryError) -> Output {
-    let report = Report::<()> {
-        error: Some(error),
-        ..Default::default()
-    };
-    let mut reply = Reply::new(command, DisplayMode::Demo, &report);
-    reply.demo = demo;
-    reply.render(json)
-}
-
-pub(super) fn log(report: Report<LogPage<'_>>, next: Option<String>, json: bool) -> Output {
-    DisplayMode::Demo.log(report, next, json)
-}
-
-pub(super) fn search(
-    report: Report<SearchPage<'_>>,
-    history: bool,
-    next: Option<String>,
-    json: bool,
-) -> Output {
-    DisplayMode::Demo.search(report, history, next, json)
-}
-
-pub(super) fn show(report: Report<Vec<ShowItem<'_>>>, comparing: bool, json: bool) -> Output {
-    DisplayMode::Demo.show(report, comparing, json)
-}
-
-impl DisplayMode<'_> {
+impl Display<'_> {
     pub(super) fn log(
         self,
         report: Report<LogPage<'_>>,
@@ -442,7 +336,7 @@ impl DisplayMode<'_> {
                         .samples
                         .into_iter()
                         .map(|s| Sample {
-                            id: self.label(s.id),
+                            id: label(s.id),
                             path: s.path,
                         })
                         .collect(),
@@ -501,7 +395,7 @@ impl DisplayMode<'_> {
                         is_current: hit.item.is_current(),
                         is_deleted: hit.is_deleted,
                         history: history.then(|| Group {
-                            first_ref: self.label(hit.first_ref),
+                            first_ref: label(hit.first_ref),
                             version_count: hit.version_count,
                         }),
                     },
@@ -541,7 +435,7 @@ impl DisplayMode<'_> {
             let diff = TextDiff::from_lines(base.text?, t.text?);
             Some(
                 diff.unified_diff()
-                    .header(&self.label(base.item.id), &self.label(t.item.id))
+                    .header(&label(base.item.id), &label(t.item.id))
                     .to_string(),
             )
         });
@@ -553,8 +447,8 @@ impl DisplayMode<'_> {
                 start_line: base.start_line,
                 next_line: base.next_line,
                 text: base.text,
-                previous_refs: self.labels(&base.previous_refs),
-                next_refs: self.labels(&base.next_refs),
+                previous_refs: labels(&base.previous_refs),
+                next_refs: labels(&base.next_refs),
                 attachments: base
                     .attachments
                     .iter()
@@ -564,7 +458,7 @@ impl DisplayMode<'_> {
                     })
                     .collect(),
                 location: base.location.map(availability),
-                compare_ref: target.map(|t| self.label(t.item.id)),
+                compare_ref: target.map(|t| label(t.item.id)),
                 diff,
             },
         )

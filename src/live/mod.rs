@@ -1,9 +1,10 @@
-//! 明示的に初期化した実ファイルのVault。デモの履歴や短いIDとは共有しない。
+//! 作業フォルダに紐付いた Vault の登録、記録、同期と閲覧。
 mod add;
 mod crypto;
 mod destination;
 mod error;
 mod fs;
+mod help;
 mod ipc;
 mod ledger;
 mod model;
@@ -35,20 +36,13 @@ use std::{
 };
 
 pub fn help(command: &str, json: bool) -> Output {
-    let usage = include_str!("help.txt");
-    let mut out = super::output::help(false, json);
-    if json {
-        let mut data: serde_json::Value = serde_json::from_str(&out.stdout).expect("JSON help");
-        data["usage"] = json!(format!(
-            "{usage}\n{}",
-            data["usage"].as_str().unwrap_or_default()
-        ));
-        data["topic"] = json!(command);
-        out.stdout = format!("{data}\n");
-    } else {
-        out.stdout = format!("{usage}\n{}", out.stdout);
-    }
-    out
+    let usage = help::usage(command);
+    success(
+        "help",
+        json,
+        json!({"topic":command, "usage":usage, "next_cursor":null}),
+        usage.to_owned(),
+    )
 }
 
 pub(super) fn run(

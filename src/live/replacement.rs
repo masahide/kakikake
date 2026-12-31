@@ -67,31 +67,10 @@ struct Target {
 }
 
 #[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct Rule {
     path: String,
     folder: bool,
-}
-
-// 開発ビルドで保存した旧形式の「許可」を、逆の意味の「保留」に読み替えない。
-pub fn read_holds<'de, D: serde::Deserializer<'de>>(
-    d: D,
-) -> std::result::Result<Vec<Rule>, D::Error> {
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Stored {
-        Hold(Rule),
-        Approval {
-            #[serde(rename = "parent_id")]
-            _parent: String,
-        },
-    }
-    Ok(Vec::<Stored>::deserialize(d)?
-        .into_iter()
-        .filter_map(|r| match r {
-            Stored::Hold(rule) => Some(rule),
-            Stored::Approval { .. } => None,
-        })
-        .collect())
 }
 
 impl Rule {
@@ -200,12 +179,7 @@ impl Vault {
                 stats.replacement_blocked.insert(Blocked::ChangedAgain);
                 continue;
             }
-            // 以前のバージョンでも Vault 自体の ID は既知。サブフォルダで未確認なら保留する。
-            let parent = b
-                .parent_id
-                .as_ref()
-                .or_else(|| (!b.path.contains('/')).then_some(&s.root_id));
-            if parent != Some(&current.parent_id) {
+            if b.parent_id != current.parent_id {
                 stats.replacement_blocked.insert(Blocked::ParentChanged);
                 continue;
             }
@@ -213,7 +187,6 @@ impl Vault {
                 stats.replacement_blocked.insert(Blocked::ObservationGap);
                 continue;
             }
-            b.parent_id = Some(current.parent_id);
             self.state.candidates.remove(&file);
             self.state.bindings.insert(file, b);
             stats.held -= 1;

@@ -265,7 +265,7 @@ pub(super) fn snapshot(s: &State) -> Result<Report> {
     let last = s.sync.last_success.map(stamp);
     let unknown = json!({"used_bytes":null,"history_bytes":null,"available_bytes":null,"reclaimable_bytes":null});
     let mut report = Report::new(json!({
-        "management_format":s.format, "requires_updated_reader":s.format==2 || !s.replacement_holds.is_empty(),
+        "management_format":s.format,
         "scope":scope, "scope_at":null, "last_sync_success":last, "sync_stop":null,
         "holds":[], "quarantines":[], "recording_failures":[], "scan_failed":false,
         "storage":{"local":unknown,"cloud":unknown}
@@ -273,11 +273,6 @@ pub(super) fn snapshot(s: &State) -> Result<Report> {
     report
         .text
         .push_str("記録済みの情報を表示しています。作業ファイルは再スキャンしていません。\n");
-    if s.format == 2 {
-        report.text.push_str(
-            "この履歴データベースを開くには、履歴の整理と隔離に対応したバージョンが必要です。\n",
-        );
-    }
     if !s.replacement_holds.is_empty() {
         report.text.push_str(
             "置換保存を毎回保留する設定があります。対象は kakikake replacement list で確認できます。\n",

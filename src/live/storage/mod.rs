@@ -32,9 +32,12 @@ pub enum Remote {
     },
 }
 
+// 公開予定の見出し列のハッシュをキーに、保存先と収録するバージョンを記録する。
 #[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Reservation {
     pub name: String,
+    pub ids: Vec<String>,
     pub generation: Option<String>,
     pub written: Option<String>,
 }

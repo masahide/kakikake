@@ -131,7 +131,9 @@ classDiagram
 
 作業フォルダは本人が選んだものをそのまま使う。KakikakeのDBと、更新を記録するWALファイル、Gitのキャッシュは作業フォルダの外の本人専用領域に置く。バックアップもフォルダ同期の対象から外す。DBはPCとVaultの組ごとに一つ作る。別PCへDBをコピーしてPC IDを引き継がない。
 
-次の二つのER図は[試作用の SQLite スキーマ](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/ledger.sql)の9テーブルを示す。現在のテーブル定義は [`ledger.rs`](../../src/live/ledger.rs) にある。`PK` は主キー、`FK` は外部キー、`UK` は一意な値を表す。図にある `files` はどちらも同じテーブルを指す。
+現在のテーブル定義は [`ledger.rs`](../../src/live/ledger.rs) にある。暗号化して格納する [`State`](../../src/live/model.rs) は初期化時から形式3を使う。GCS の送信予約はパックごとに保存し、履歴本文は引き続きバージョンごとに保存する。
+
+次の二つのER図は[試作用の SQLite スキーマ](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/ledger.sql)の9テーブルを示す。`PK` は主キー、`FK` は外部キー、`UK` は一意な値を表す。図にある `files` はどちらも同じテーブルを指す。
 
 ### ファイルとバージョンの関係
 
@@ -234,20 +236,27 @@ erDiagram
 flowchart TB
     root["head　Vaultの一覧"]
     root --> meta["形式・通番・参加PC"]
-    root --> files["files　配布する履歴"]
-    root --> deleted["purges　完全削除の記録"]
+    root --> files["entries　配布する履歴"]
+    root --> deleted["retired　配布停止したファイル"]
     files --> item["f1 のバージョン r4"]
-    deleted --> wait["削除ID・確認待ちのPC"]
     item --> relation["親 r2・比較の可否"]
     item --> ack["受信を確認したPC"]
-    item --> loc["原文の参照"]
+    item --> part["パック番号・開始位置・長さ・ハッシュ"]
+    part --> loc["packs　保存先・圧縮方式・展開後サイズ・件数"]
     loc --> gcs["GCS　場所と世代"]
     loc --> git["Git　パスと oid"]
 ```
 
-GCSでは `<Vault ID>/head` と `<Vault ID>/data/<ファイルID>/<ランダム値>` を別々に保存する。Gitでは[専用ブランチのツリー](./github-storage.md#保存するもの)に `head` と暗号化した原文を含める。Gitの一覧には直前のコミットIDも記録する。
+GCS では専用プレフィックスの下に、Git では[専用ブランチのツリー](./github-storage.md#保存するもの)に `head` と本体を置く。本体の名前はランダムな16進数2桁のディレクトリと32桁のファイル名からなる。直前の Git コミット ID または GCS の一覧の世代を `parent` に記録する。
 
-`files[f1][r4]` に記録するのは、原文の場所 `slot`、親の配列 `parents`、比較できない区間の有無 `gap`、受信したPCの一覧 `received` だ。GCSでは `generation`、Gitでは `oid` で読み出す原文を特定する。各バージョンに原文全体を保存し、前のバージョンがなくても復元できるようにする。
+| 復号した一覧 | 実ファイル版の意味 |
+| --- | --- |
+| `entries[].h`、`sent` | 親が先に並ぶバージョンの見出しと送信時刻。`h.parents` の値は直接比較の可否。`h.size` は原文のバイト長、`h.digest` は SHA-256 |
+| `entries[].body` | パックの添字 `pack` と展開後の開始バイト `offset`。いずれも0始まり。整理済みなら `null` |
+| `packs[]` | ランダムな保存名 `name`、Git オブジェクト ID または GCS 世代 `oid`、圧縮方式 `codec`、展開後の `size`、収録件数 `count` |
+| `receipts`、`pruned`、`retired` | バージョンIDごとの端末別受信確認、本文を整理したバージョンID、配布停止したファイル ID |
+
+同期先の一覧は形式2を使い、空でも `packs` と `pruned` を必ず記録する。各[パック](./sync-protocol.md#同期パック)には一覧順に全文を収録し、整理済みの見出しを飛ばして先頭から末尾まで隙間なく区切る。1件なら `raw`、複数件なら `zlib` を使う。本文の参照を持たないバージョンの集合は `pruned` と一致する。
 
 ## 非表示の親を含む履歴
 

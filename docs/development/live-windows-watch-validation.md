@@ -74,7 +74,7 @@ Windows x64、Rust 1.101.0 で [検証用ビルドの作成](../../probes/window
 | `README-ja.md` | `3cbd8c2fa3a31d1f5993b628257fbb092d56d009d5583afd9fca6fadd7bf82cf` |
 | `files.sha256`（入力121件） | `16c72bad2b49bd01b61a0c3a6a342a81cb8ed7ad52de2c154521a41638f0949a` |
 
-[以前のバージョンの扱いと未送信分](../../probes/live_compatibility.py)を確認し、M3 と比較した整理23組・隔離18組で空き容量を除くJSONが一致した。GCS の[ローカル試験](../../probes/live_gcs.py)と[容量不足や応答喪失からの再開](../../probes/live_gcs_recovery.py)が通過した。実クラウドは使っていない。
+[以前のバージョンの扱いと未送信分](https://github.com/masahide/kakikake/blob/04dc4217baf222743fa1f7e1eebb69145aa79313/probes/live_compatibility.py)を確認し、M3 と比較した整理23組・隔離18組で空き容量を除くJSONが一致した。GCS の[ローカル試験](../../probes/live_gcs.py)と[容量不足や応答喪失からの再開](../../probes/live_gcs_recovery.py)が通過した。実クラウドは使っていない。
 
 中断の試験には、同じ製品入力106件に試験専用の停止点を追加した複製を使用。入力一覧の SHA-256 は `29aaee1210e7cf0e1d788a98e73f3552f601d67ae564f62b16544ca22e86f93a`。[原本・履歴データベースの中断](../../probes/windows_recovery/recovery.py)は96条件、[出力中断](../../probes/windows_recovery/output_interruption.py)は100条件を確認した。固定ZIP自体に停止点はない。
 

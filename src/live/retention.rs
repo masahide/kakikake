@@ -76,7 +76,7 @@ fn protected(s: &State) -> BTreeSet<&str> {
             || e.private
             || !s.in_scope(&h.path)
             || (!s.sync.pruned.contains(&h.id) && !acknowledged(s, e))
-            || s.sync.reservations.contains_key(&h.id)
+            || (e.sent.is_none() && s.sync.reserved(&h.id))
         {
             blocked.insert(h.file.as_str());
         }
@@ -316,12 +316,10 @@ pub fn run(root: &Path, args: Prune, json: bool) -> Result<Output> {
         "text_days":args.text_days,"attachment_days":args.attachment_days,
         "devices":s.devices.values().collect::<Vec<_>>(),"cloud_reclaimable_bytes":null,
         "physical_reclaimable_bytes":null,"pruned":0,
-        "shared":args.shared,"older_clients_can_sync":if args.shared && !items.is_empty() {Some(false)} else {None},
+        "shared":args.shared,
         "sync_on_other_devices":if args.shared {Some("next_connection")} else {None},
         "known_at":s.sync.last_check.map(stamp),
-        "older_storage_may_remain":true,"reclaimable_scope":"eligible_plaintext",
-        "management_format_after":if items.is_empty() {s.format} else {2},
-        "requires_updated_reader":!items.is_empty() || s.format==2});
+        "older_storage_may_remain":true,"reclaimable_scope":"eligible_plaintext"});
     let mut message = format!(
         "整理対象のバージョン数 {}  データサイズ {bytes} バイト　空き容量の増加は未確認です。\n",
         items.len()
@@ -338,7 +336,7 @@ pub fn run(root: &Path, args: Prune, json: bool) -> Result<Output> {
         .unwrap();
     }
     if !ids.is_empty() {
-        message.push_str("削除したバージョンの内容は履歴から復元できません。先にバックアップを確認してください。処理後は以前のバージョンで履歴データベースを開けなくなります。\n");
+        message.push_str("削除したバージョンの内容は履歴から復元できません。先にバックアップを確認してください。\n");
     }
     if args.shared {
         let devices = s
@@ -354,7 +352,7 @@ pub fn run(root: &Path, args: Prune, json: bool) -> Result<Output> {
         )
         .unwrap();
         if !ids.is_empty() {
-            message.push_str("確定すると以前のバージョンでは同期できなくなります。ほかの端末でも次の接続後は、以前のバージョンで履歴データベースを開けません。すべての端末で対応バージョンを使ってください。\n");
+            message.push_str("ほかの端末にも次の接続時に整理結果が反映されます。\n");
         }
         message.push_str("過去のコミット、同期先の旧世代、別に保存したバックアップは残ります。\n");
     }
@@ -390,24 +388,7 @@ pub fn run(root: &Path, args: Prune, json: bool) -> Result<Output> {
         }
         let mut c = Catalog::decode(&state.vault, &key, &head)?;
         c.verify(&mut b, &head, Some(&state))?;
-        let files = state
-            .versions
-            .iter()
-            .filter(|e| ids.contains(&e.h.id))
-            .map(|e| e.h.file.as_str())
-            .collect::<BTreeSet<_>>();
-        for obj in &c.entries {
-            if files.contains(obj.h.file.as_str())
-                && !ids.contains(&obj.h.id)
-                && !c.pruned.contains(&obj.h.id)
-            {
-                let encrypted = b.read(&obj.name, &obj.oid)?;
-                let ctx = sync::catalog::context(&c.vault, &obj.h, &obj.name);
-                if !obj.h.matches(&key.open(&ctx, &encrypted)?) {
-                    return Err(Error::Corrupt);
-                }
-            }
-        }
+        sync::rewrite(root, &mut b, &key, &head, &mut c, &ids)?;
         v = Vault::open(root)?;
         let current = select(&v.state, args.text_days, args.attachment_days, now());
         if v.state.vault != state.vault || fingerprint(&v.state, &args, &current)? != binding {

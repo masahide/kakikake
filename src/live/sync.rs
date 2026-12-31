@@ -1,5 +1,6 @@
 mod apply;
 pub(super) mod catalog;
+mod pack;
 mod transfer;
 use super::{
     super::Output,
@@ -14,6 +15,7 @@ use super::{
 use catalog::Catalog;
 use serde_json::json;
 use std::{path::Path, sync::atomic::AtomicBool, time::Duration};
+pub(super) use transfer::rewrite;
 
 #[derive(clap::Args)]
 pub struct Sync {
@@ -38,14 +40,12 @@ pub(super) struct Stats {
     applied: usize,
     conflicts: usize,
     pub(super) incomplete: bool,
-    // 以前のバージョンの sync_finished には内訳がない。未集計を 0 件として表示しない。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    unsent: Option<Unsent>,
+    unsent: Unsent,
 }
 
 // 照合で新たに検出した件数とは別に、送受信後も残る保留を数える。
 // 同じ文書で複数の理由が併存し得るため、合計は出さない。
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Unsent {
     identity_unknown: usize,
     identity_conflict: usize,
@@ -96,11 +96,7 @@ impl Unsent {
 
 impl Stats {
     pub(super) fn next_step(&self) -> Option<&'static str> {
-        self.unsent
-            .as_ref()?
-            .reasons()
-            .next()
-            .map(|_| "kakikake status")
+        self.unsent.reasons().next().map(|_| "kakikake status")
     }
 
     pub(super) fn summary(&self) -> String {
@@ -108,7 +104,7 @@ impl Stats {
             "送信 {}件　受信 {}件　反映 {}件　競合 {}件",
             self.sent, self.received, self.applied, self.conflicts
         );
-        if let Some(held) = self.unsent.as_ref().and_then(Unsent::summary) {
+        if let Some(held) = self.unsent.summary() {
             msg.push_str(&format!("　{held}　kakikake status で確認してください"));
         }
         msg
@@ -301,7 +297,7 @@ impl Cycle<'_> {
             changed = false;
         }
         if let Some(ref head) = current {
-            stats.received += transfer::receive(root, self.backend, &c, head)?;
+            transfer::receive(root, self.backend, &c, head, &mut stats.received)?;
         }
         {
             let v = Vault::open(root)?;
@@ -314,14 +310,10 @@ impl Cycle<'_> {
         let sent = transfer::send(root, self.backend, &mut c, current.as_ref())?;
         if changed || sent != 0 {
             {
-                let v = Vault::open(root)?;
+                let mut v = Vault::open(root)?;
                 v.check_root()?;
-                for o in c.entries.iter().rev().take(sent) {
-                    let e = v.state.entry(&o.h.id).ok_or(Error::Corrupt)?;
-                    if !transfer::eligible(&v.state, e) {
-                        return Err(Error::Raced);
-                    }
-                }
+                transfer::recheck(&v, &c, sent)?;
+                v.reserve_shared(1)?;
             }
             let next = publish(self.backend, &mut c, self.key, current.as_ref())?;
             stats.sent += sent;
@@ -335,7 +327,7 @@ impl Cycle<'_> {
         v.recover()?;
         apply::run(&mut v, stats)?;
         super::retention::apply_pending(&mut v)?;
-        stats.unsent = Some(Unsent::from_state(&v.state));
+        stats.unsent = Unsent::from_state(&v.state);
         v.state.initializing = None;
         v.state.sync.last_success = Some(now());
         v.state.sync.failed = None;
@@ -462,10 +454,9 @@ pub fn purge(
             json!({"file_id":file,"versions":count,"confirmation_id":token,"erased":false,
             "visible_refs":visible,"devices":devices,"backend":remote.kind(),"device_acks":null,
             "erasure":super::status::erasure_details(&v.state,true),
-            "may_require_updated_reader":true,"upgrade_on":["stopped_file_renamed","quarantine_resolved"],
             "action":"stop_distribution","deletes_working_files":false}),
             format!(
-                "このファイルの同期済みバージョン（{count}件）の配布を停止します。各PCの作業ファイルと履歴データベースは残ります。\n表示できるバージョン  {}\n登録端末  {}\n{why}\n配布停止後のファイル名変更を記録した端末や、隔離を解除・破棄した端末では、以前のバージョンで履歴データベースを開けなくなります。\n確認ID  {token}\n",
+                "このファイルの同期済みバージョン（{count}件）の配布を停止します。各PCの作業ファイルと履歴データベースは残ります。\n表示できるバージョン  {}\n登録端末  {}\n{why}\n確認ID  {token}\n",
                 visible
                     .iter()
                     .map(|s| s.as_str())
@@ -485,6 +476,13 @@ pub fn purge(
     v.state.epoch = id()?;
     v.reserve_shared(1)?;
     drop(v);
+    let removed = c
+        .entries
+        .iter()
+        .filter(|o| o.h.file == file)
+        .map(|o| o.h.id.clone())
+        .collect();
+    rewrite(root, &mut b, &key, &head, &mut c, &removed)?;
     c.retired.insert(file.clone());
     c.entries.retain(|o| {
         if o.h.file == file {

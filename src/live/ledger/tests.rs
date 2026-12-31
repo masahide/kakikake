@@ -227,42 +227,17 @@ fn failed_state_update_rolls_back_insertions_and_removals_together_with_state() 
 }
 
 #[test]
-fn older_bindings_use_the_known_root_and_learn_subfolders_only_from_originals() {
+fn bindings_require_parent_ids_and_the_recorded_replacement_policy() {
     isolated(|root| {
-        let mut v = Vault::open(root).unwrap();
-        disk::create_dir(root.join("sub")).unwrap();
-        disk::write(root.join("sub/known.md"), "初稿").unwrap();
-        disk::write(root.join("sub/unknown.md"), "初稿").unwrap();
-        assert_eq!(v.scan().unwrap().captured, 2);
-        // 以前の履歴データベースには親 ID がなく、開発ビルドでは許可だけを保存していた。
-        let mut old = serde_json::to_value(&v.state).unwrap();
-        for binding in old["bindings"].as_object_mut().unwrap().values_mut() {
+        let v = Vault::open(root).unwrap();
+        let mut state = serde_json::to_value(&v.state).unwrap();
+        let mut missing = state.clone();
+        for binding in missing["bindings"].as_object_mut().unwrap().values_mut() {
             binding.as_object_mut().unwrap().remove("parent_id");
         }
-        old["replacements"] =
-            serde_json::json!([{"path":"sub","file":null,"parent_id":"previous"}]);
-        v.state = serde_json::from_value(old).unwrap();
-        v.state.reindex().unwrap();
-        assert!(v.state.replacement_holds.is_empty());
-        for path in ["メモ.md", "sub/unknown.md"] {
-            disk::write(root.join(path).with_extension("tmp"), "次稿").unwrap();
-        }
-        for path in ["メモ.md", "sub/unknown.md"] {
-            disk::rename(root.join(path).with_extension("tmp"), root.join(path)).unwrap();
-        }
-        let stats = v.scan().unwrap();
-        assert_eq!(stats.captured, 1);
-        assert_eq!(stats.identity_unknown, 1);
-        assert_eq!(
-            v.state.candidates.values().next().unwrap()[0].path,
-            "sub/unknown.md"
-        );
-        drop(v);
-        let mut v = Vault::open(root).unwrap();
-        disk::write(root.join("sub/save.tmp"), "次稿").unwrap();
-        disk::rename(root.join("sub/save.tmp"), root.join("sub/known.md")).unwrap();
-        assert_eq!(v.scan().unwrap().captured, 1);
-        assert_eq!(v.scan().unwrap().identity_unknown, 1);
+        assert!(serde_json::from_value::<State>(missing).is_err());
+        state.as_object_mut().unwrap().remove("replacement_holds");
+        assert!(serde_json::from_value::<State>(state).is_err());
     });
 }
 

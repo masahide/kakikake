@@ -4,9 +4,15 @@ use super::super::{
     ledger::Vault,
     model::*,
     scan,
-    storage::{Backend, Fault, Head, Objects, Reservation},
+    storage::{Backend, Head, Objects},
 };
-use super::catalog::{self, Catalog, Object};
+use super::{
+    catalog::{self, Catalog, Version},
+    pack::{self, Group, Pack},
+};
+mod rewrite;
+mod upload;
+pub use rewrite::rewrite;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
@@ -28,35 +34,91 @@ fn end_batch<T>(items: &[T], size: impl Fn(&T) -> usize) -> usize {
         })
         .count()
 }
-pub fn receive(root: &Path, backend: &mut Backend, c: &Catalog, expected: &Head) -> Result<usize> {
-    let (todo, generation) = {
-        let v = Vault::open(root)?;
-        (c.downloads(&v.state), v.state.settings.generation)
-    };
-    if todo.is_empty() {
-        return Ok(0);
+struct Download<'a> {
+    group: Group<'a>,
+    wanted: Vec<&'a Version>,
+}
+
+impl<'a> Download<'a> {
+    fn object(&self) -> Option<&'a Pack> {
+        self.group
+            .object
+            .filter(|_| self.wanted.iter().any(|v| v.body.is_some()))
     }
+}
+
+pub fn receive(
+    root: &Path,
+    backend: &mut Backend,
+    c: &Catalog,
+    expected: &Head,
+    received_count: &mut usize,
+) -> Result<()> {
+    let (wanted, generation) = {
+        let v = Vault::open(root)?;
+        let ids = c
+            .downloads(&v.state)
+            .into_iter()
+            .map(|o| o.h.id.as_str())
+            .collect::<BTreeSet<_>>();
+        (ids, v.state.settings.generation)
+    };
+    if wanted.is_empty() {
+        return Ok(());
+    }
+    let todo = c
+        .groups()?
+        .into_iter()
+        .filter_map(|group| {
+            let wanted = group
+                .versions
+                .iter()
+                .filter(|o| wanted.contains(o.h.id.as_str()))
+                .collect::<Vec<_>>();
+            (!wanted.is_empty()).then_some(Download { group, wanted })
+        })
+        .collect::<Vec<_>>();
     let mut i = 0;
-    let mut bodies = 0;
     while i < todo.len() {
-        let n = end_batch(&todo[i..], |o| o.h.size);
+        let mut count = 0;
+        let mut bytes = 0;
+        let n = todo[i..]
+            .iter()
+            .take_while(|d| {
+                count += d.wanted.len();
+                if d.object().is_some() {
+                    // 除外したバージョンも展開時の上限には含める。
+                    bytes += d.group.members().map(|v| v.h.size).sum::<usize>() + 32;
+                }
+                count <= 256 && bytes <= BATCH
+            })
+            .count();
         if n == 0 {
             return Err(Error::Limit);
         }
         let batch = &todo[i..i + n];
         let objects: Objects = batch
             .iter()
-            .filter(|o| !c.pruned.contains(&o.h.id))
-            .map(|o| (o.name.clone(), o.oid.clone()))
+            .filter_map(Download::object)
+            .map(|o| (o.name.to_owned(), o.oid.to_owned()))
             .collect();
-        bodies += objects.len();
         let received = match backend {
             _ if objects.is_empty() => BTreeMap::new(),
             Backend::Git(g) => g.read_many(&objects)?,
-            Backend::Gcs(_) => objects
-                .into_iter()
-                .map(|(name, oid)| Ok((name.clone(), backend.read(&name, &oid)?)))
-                .collect::<Result<BTreeMap<_, _>>>()?,
+            Backend::Gcs(_) => {
+                // 一覧の展開後サイズにかかわらず、認証前の暗号文合計も Git と同様に制限。
+                let mut total = 0;
+                let mut blobs = BTreeMap::new();
+                for (name, oid) in objects {
+                    let data = backend.read(&name, &oid)?;
+                    total += data.len();
+                    if total > 2 * BATCH {
+                        return Err(Error::Corrupt);
+                    }
+                    blobs.insert(name, data);
+                }
+                blobs
+            }
         };
         // 受信中に削除・一覧変更があった場合は、公開や反映をせずに新しい一覧からやり直す。
         let latest = backend.head()?.ok_or(Error::Corrupt)?;
@@ -71,26 +133,26 @@ pub fn receive(root: &Path, backend: &mut Backend, c: &Catalog, expected: &Head)
         if v.state.vault != c.vault || v.state.sync.revision.as_ref() != Some(&expected.revision) {
             return Err(Error::Raced);
         }
-        accept_batch(&mut v, batch, generation, received)?;
+        // 後続バッチで一覧が変わり再試行する場合も、確定済みのバージョンを一度だけ数える。
+        *received_count += accept_batch(&mut v, batch, generation, received)?;
         i += n;
     }
-    Ok(bodies)
+    Ok(())
 }
 
 fn accept_batch(
     v: &mut Vault,
-    batch: &[&Object],
+    batch: &[Download<'_>],
     generation: u64,
     mut received: BTreeMap<String, Vec<u8>>,
-) -> Result<()> {
+) -> Result<usize> {
     // 範囲の変更は sync.lock と排他。復号直前にも、親の揃った対象内のバージョンだけに絞る。
     let s = &v.state;
     if s.settings.generation != generation || s.settings.paused {
         return Err(Error::Raced);
     }
     let mut parents = BTreeSet::new();
-    let mut data = Vec::with_capacity(batch.len());
-    for obj in batch {
+    for obj in batch.iter().flat_map(|d| &d.wanted) {
         let h = &obj.h;
         if !s.in_scope(&h.path)
             || s.sync.retired.contains(&h.file)
@@ -101,22 +163,30 @@ fn accept_batch(
         {
             return Err(Error::Raced);
         }
-        if s.sync.pruned.contains(&h.id) {
-            parents.insert(&h.id);
-            data.push((h, None, obj.sent, None));
-            continue;
-        }
-        let sealed = received.remove(&obj.name).ok_or(Error::Corrupt)?;
-        let ctx = catalog::context(&s.vault, h, &obj.name);
-        let b = Zeroizing::new(v.shared.open(&ctx, &sealed)?);
-        if !h.matches(&b) {
-            return Err(Error::Corrupt);
-        }
-        let detection = scan::detect(&h.path, &b);
         parents.insert(&h.id);
-        data.push((h, Some(b), obj.sent, detection));
     }
-
+    let mut data = Vec::new();
+    let mut bodies = 0;
+    for download in batch {
+        let plain = download
+            .object()
+            .map(|obj| {
+                let sealed = received.remove(&obj.name).ok_or(Error::Corrupt)?;
+                download.group.open(&s.vault, &v.shared, &sealed)
+            })
+            .transpose()?;
+        for obj in &download.wanted {
+            let h = &obj.h;
+            if s.sync.pruned.contains(&h.id) {
+                data.push((h, None, obj.sent, None));
+                continue;
+            }
+            let bytes = obj.slice(plain.as_deref().ok_or(Error::Corrupt)?)?;
+            let detection = scan::detect(&h.path, bytes);
+            data.push((h, Some(Zeroizing::new(bytes.to_vec())), obj.sent, detection));
+            bodies += 1;
+        }
+    }
     // 保存だけ完了した場合も awaiting のまま。再開時は既存の暗号文を上書きせず、
     // 同じ一覧から再取得した原文と読み戻し結果を照合してから受信を確定する。
     let mut blocks = Vec::new();
@@ -147,7 +217,8 @@ fn accept_batch(
         })?;
         v.state.sync.awaiting.remove(&h.id);
     }
-    v.save()
+    v.save()?;
+    Ok(bodies)
 }
 
 pub fn eligible(s: &State, e: &Entry) -> bool {
@@ -162,6 +233,30 @@ pub fn eligible(s: &State, e: &Entry) -> bool {
         && !s.pending(&e.h.file)
         && !s.candidates.contains_key(&e.h.file)
         && !s.waiting(&e.h.file)
+}
+
+// ステージ後に保留・除外等へ変わったバージョンがあれば、一覧を公開せず再計画する。
+pub fn recheck(v: &Vault, c: &Catalog, sent: usize) -> Result<()> {
+    if v.state.vault != c.vault || v.state.settings.paused {
+        return Err(Error::Raced);
+    }
+    let (known, new) = c.entries.split_at(c.entries.len() - sent);
+    let mut public = known
+        .iter()
+        .map(|o| o.h.id.clone())
+        .collect::<BTreeSet<_>>();
+    for o in new {
+        let e = v.state.entry(&o.h.id).ok_or(Error::Corrupt)?;
+        if !eligible(&v.state, e) || catalog::projected(&v.state, &e.h, &public)? != o.h {
+            return Err(Error::Raced);
+        }
+        let bytes = Zeroizing::new(v.bytes(&e.h)?);
+        if scan::detect(&e.h.path, &bytes).is_some() {
+            return Err(Error::Withheld);
+        }
+        public.insert(o.h.id.clone());
+    }
+    Ok(())
 }
 
 pub fn collect_receipts(v: &Vault, c: &mut Catalog) -> Result<bool> {
@@ -200,16 +295,13 @@ pub fn send(
     expected: Option<&Head>,
 ) -> Result<usize> {
     let send = {
-        let mut v = Vault::open(root)?;
-        let todo = v
-            .state
+        let v = Vault::open(root)?;
+        v.state
             .versions
             .iter()
             .filter(|e| eligible(&v.state, e))
             .map(|e| e.h.clone())
-            .collect::<Vec<_>>();
-        v.reserve_shared(todo.len() as u64 + 1)?;
-        todo
+            .collect::<Vec<_>>()
     };
     let mut public: BTreeSet<_> = c.entries.iter().map(|o| o.h.id.clone()).collect();
     let mut i = 0;
@@ -218,184 +310,65 @@ pub fn send(
         if n == 0 {
             return Err(Error::Limit);
         }
-        let batch = &send[i..i + n];
-        let mut planned = vec![];
-        let mut sealed = vec![];
+        let mut batch = &send[i..i + n];
+        let mut planned = Vec::new();
         {
-            let mut v = Vault::open(root)?;
-            let mut reserve = false;
-            for h in batch {
-                let original = v.state.entry(&h.id).ok_or(Error::Corrupt)?;
-                if !eligible(&v.state, original) {
-                    return Err(Error::Raced);
-                }
-                let bytes = v.bytes(h)?;
-                if scan::detect(&h.path, &bytes).is_some() {
-                    return Err(Error::Withheld);
-                }
-                let public_header = catalog::projected(&v.state, h, &public)?;
-                let name = if matches!(backend, Backend::Gcs(_)) {
-                    if let Some(r) = v.state.sync.reservations.get(&h.id) {
-                        r.name.clone()
-                    } else {
-                        let name = catalog::object_name()?;
-                        v.state.sync.reservations.insert(
-                            h.id.clone(),
-                            Reservation {
-                                name: name.clone(),
-                                generation: None,
-                                written: None,
-                            },
-                        );
-                        reserve = true;
-                        name
+            let v = Vault::open(root)?;
+            while !batch.is_empty() {
+                let count = pack_len(batch);
+                let mut headers = Vec::with_capacity(count);
+                let mut plain = Zeroizing::new(Vec::with_capacity(
+                    batch[..count].iter().map(|h| h.size).sum(),
+                ));
+                for h in &batch[..count] {
+                    let original = v.state.entry(&h.id).ok_or(Error::Corrupt)?;
+                    if !eligible(&v.state, original) || original.h != *h {
+                        return Err(Error::Raced);
                     }
-                } else {
-                    catalog::object_name()?
-                };
-                let data = v
-                    .shared
-                    .seal(&catalog::context(&c.vault, h, &name), &bytes)?;
-                public.insert(h.id.clone());
-                sealed.push((name, data));
-                planned.push(public_header);
-            }
-            if reserve {
-                v.save()?;
+                    let bytes = Zeroizing::new(v.bytes(h)?);
+                    if scan::detect(&h.path, &bytes).is_some() {
+                        return Err(Error::Withheld);
+                    }
+                    headers.push(catalog::projected(&v.state, h, &public)?);
+                    public.insert(h.id.clone());
+                    plain.extend_from_slice(&bytes);
+                }
+                planned.push(upload::Payload { headers, plain });
+                batch = &batch[count..];
             }
         }
-        let ids = match backend {
-            Backend::Git(g) => g.put_many(&sealed)?,
-            Backend::Gcs(_) => {
-                let mut out = Objects::new();
-                for (h, (name, data)) in planned.iter().zip(&sealed) {
-                    let generation = upload(root, backend, h, name, data, expected)?;
-                    out.insert(name.clone(), generation);
-                }
-                out
-            }
-        };
-        for (h, (name, _)) in planned.into_iter().zip(sealed) {
-            let oid = ids.get(&name).ok_or(Error::Corrupt)?.clone();
-            c.entries.push(Object {
-                h,
-                name,
-                oid,
-                sent: now(),
-            });
+        let saved = upload::store(root, backend, &c.vault, &planned, expected)?;
+        for (payload, saved) in planned.into_iter().zip(saved) {
+            let bodies = saved.place(&mut c.packs, &payload.headers);
+            let sent = now();
+            c.entries.extend(
+                payload
+                    .headers
+                    .into_iter()
+                    .zip(bodies)
+                    .map(|(h, body)| Version {
+                        h,
+                        body: Some(body),
+                        sent,
+                    }),
+            );
         }
         i += n;
     }
     Ok(i)
 }
 
-fn upload(
-    root: &Path,
-    backend: &mut Backend,
-    h: &Header,
-    name: &str,
-    data: &[u8],
-    expected: Option<&Head>,
-) -> Result<String> {
-    let Backend::Gcs(g) = backend else {
-        return Err(Error::Corrupt);
-    };
-    let res = Vault::open(root)?
-        .state
-        .sync
-        .reservations
-        .get(&h.id)
-        .ok_or(Error::Corrupt)?
-        .clone();
-    let reserved = match g.latest(name)? {
-        None if res.generation.is_some() || res.written.is_some() => return Err(Error::Corrupt),
-        None => g.put(name, None, &[])?,
-        Some(e) if e.data.is_empty() => {
-            if res.written.is_some() || res.generation.as_ref().is_some_and(|r| r != &e.revision) {
-                return Err(Error::Corrupt);
-            }
-            e.revision
-        }
-        Some(e) => {
-            if res.written.as_ref().is_some_and(|r| r != &e.revision) {
-                return Err(Error::Corrupt);
-            }
-            let mut v = Vault::open(root)?;
-            let ctx = catalog::context(&v.state.vault, h, name);
-            if v.shared.open(&ctx, &e.data)? != v.bytes(h)? {
-                return Err(Error::Corrupt);
-            }
-            v.state
-                .sync
-                .reservations
-                .get_mut(&h.id)
-                .ok_or(Error::Corrupt)?
-                .written = Some(e.revision.clone());
-            v.save()?;
-            return Ok(e.revision);
-        }
-    };
-    {
-        let mut v = Vault::open(root)?;
-        v.state
-            .sync
-            .reservations
-            .get_mut(&h.id)
-            .ok_or(Error::Corrupt)?
-            .generation = Some(reserved.clone());
-        v.save()?;
-    }
-    let latest = g.head()?;
-    if latest.as_ref().map(|x| &x.revision) != expected.map(|x| &x.revision) {
-        return Err(Error::Raced);
-    }
-    let generation = g.put(name, Some(&reserved), data)?;
-    if g.read(name, &generation)? != data {
-        return Err(Error::Corrupt);
-    }
-    let mut v = Vault::open(root)?;
-    v.state
-        .sync
-        .reservations
-        .get_mut(&h.id)
-        .ok_or(Error::Corrupt)?
-        .written = Some(generation.clone());
-    v.save()?;
-    Ok(generation)
+fn pack_len(headers: &[Header]) -> usize {
+    let mut total = 0;
+    headers
+        .iter()
+        .take(pack::MAX_COUNT)
+        .take_while(|h| {
+            total += h.size;
+            h.size <= pack::MAX_MEMBER && total <= pack::MAX_PLAIN
+        })
+        .count()
+        .max(1)
 }
 
-// 一覧の条件付き更新で古い公開要求を失効させてから、未公開の予約だけを世代指定で取り消す。
-pub fn cancel_unused(root: &Path, backend: &mut Backend, c: &Catalog) -> Result<()> {
-    let Backend::Gcs(g) = backend else {
-        return Ok(());
-    };
-    let to_cancel = Vault::open(root)?.state.sync.reservations;
-    for (id, r) in to_cancel {
-        if c.entries.iter().any(|o| o.name == r.name) {
-            return Err(Error::Corrupt);
-        }
-        if let Some(live) = g.latest(&r.name)? {
-            if r.written.as_ref().is_some_and(|t| t != &live.revision) {
-                return Err(Error::Corrupt);
-            }
-            if !live.data.is_empty() {
-                let v = Vault::open(root)?;
-                let h = &v.state.entry(&id).ok_or(Error::Corrupt)?.h;
-                let bytes = v
-                    .shared
-                    .open(&catalog::context(&v.state.vault, h, &r.name), &live.data)?;
-                if !h.matches(&bytes) {
-                    return Err(Error::Corrupt);
-                }
-            }
-            match g.delete(&r.name, &live.revision) {
-                Ok(()) | Err(Fault::Missing) => {}
-                Err(e) => return Err(e.into()),
-            }
-        }
-        let mut v = Vault::open(root)?;
-        v.state.sync.reservations.remove(&id);
-        v.save()?;
-    }
-    Ok(())
-}
+pub use upload::cancel_unused;

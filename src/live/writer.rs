@@ -232,7 +232,7 @@ impl Vault {
             Binding {
                 path: h.path,
                 identity: w.identity.ok_or(Error::Corrupt)?,
-                parent_id: Some(parent_id),
+                parent_id,
                 bases,
                 absent: false,
             },

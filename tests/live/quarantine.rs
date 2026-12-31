@@ -19,7 +19,7 @@ fn later_saves_require_new_confirmation_and_only_new_material_is_reopened() {
     let b = f.join("試験B");
     b.append(&initial, "追記");
     let preview = a.run(&["vault", "purge", "--file", &initial, "--preview"]);
-    assert_eq!(preview["may_require_updated_reader"], true);
+    assert_eq!(preview["deletes_working_files"], false);
     assert_eq!(preview["erasure"]["erased"], false);
     assert!(
         preview["erasure"]["reasons"]
@@ -210,7 +210,7 @@ fn offline_edits_survive_a_stopped_distribution_and_are_rescued_but_not_resent()
     assert_eq!(bytes, "初稿\n未送信".as_bytes());
     let release = ["sync", "resolve", &q1, "--release", dir];
     let preview = b.run(&[&release[..], &["--preview"]].concat());
-    assert_eq!(preview["requires_updated_reader"], true);
+    assert_eq!(preview["original_unchanged"], true);
     let notice = dest.join(".Kakikake-出力未完了.txt");
     fs::write(&notice, "試験用の未完了表示").unwrap();
     b.fails(
@@ -239,7 +239,7 @@ fn offline_edits_survive_a_stopped_distribution_and_are_rescued_but_not_resent()
     assert!(quarantine(&b, &q1));
     fs::write(&copy, bytes).unwrap();
     assert_eq!(b.confirm(&release)["resolved"], true);
-    assert_eq!(b.run(&["status"])["management_format"], 2);
+    assert_eq!(b.run(&["status"])["management_format"], 3);
     assert!(!quarantine(&b, &q1) && quarantine(&b, &q2));
     assert_eq!(
         b.confirm(&["sync", "resolve", &q2, "--discard"])["erased"],

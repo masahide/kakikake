@@ -12,7 +12,7 @@ const BYTES: &[u8] = b"original";
 
 fn fixture() -> State {
     let mut state = State {
-        format: 1,
+        format: State::FORMAT,
         vault: "a".repeat(32),
         initializing: None,
         root: String::new(),
@@ -68,7 +68,7 @@ fn fixture() -> State {
     state.bindings.insert(
         FILE.into(),
         Binding {
-            parent_id: None,
+            parent_id: "parent".into(),
             path: PATH.into(),
             identity: "first".into(),
             bases: vec![ID.into()],
@@ -192,6 +192,7 @@ fn an_unconfirmed_upload_is_not_a_verified_delivery() {
         ID.into(),
         Reservation {
             name: String::new(),
+            ids: vec![ID.into()],
             generation: Some("1".into()),
             written: Some("2".into()),
         },

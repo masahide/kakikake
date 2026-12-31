@@ -85,15 +85,13 @@ pub struct Entry {
 pub struct Binding {
     pub path: String,
     pub identity: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub parent_id: Option<String>,
+    pub parent_id: String,
     pub bases: Vec<String>,
     pub absent: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Candidate {
-    #[serde(default)]
     pub private: bool,
     pub id: String,
     pub path: String,
@@ -114,11 +112,8 @@ pub enum Step {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Write {
-    #[serde(default)]
     pub generation: u64,
-    #[serde(default)]
     pub private: bool,
-    #[serde(default)]
     pub observed_identity: Option<String>,
     pub step: Step,
     pub request: String,
@@ -141,6 +136,7 @@ pub struct Settings {
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Transfer {
     pub revision: Option<String>,
     pub sequence: u64,
@@ -152,16 +148,20 @@ pub struct Transfer {
     pub receipts: BTreeMap<String, BTreeMap<String, i64>>,
     pub retired: BTreeSet<String>,
     /// 救出確認または破棄した本文のID。同じ原本への後の保存は別の判断になる。
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub quarantine_resolved: BTreeSet<String>,
     /// 配布停止後に同一の実体を見た別名。後から置換保存されても新規公開しない。
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub quarantine_aliases: BTreeMap<String, String>,
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub pruned: BTreeSet<String>,
-    #[serde(default)]
     pub stopping: BTreeSet<String>,
     pub reservations: BTreeMap<String, super::storage::Reservation>,
+}
+
+impl Transfer {
+    pub fn reserved(&self, id: &str) -> bool {
+        self.reservations
+            .values()
+            .any(|r| r.ids.iter().any(|member| member == id))
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -180,15 +180,8 @@ pub struct State {
     pub writes: BTreeMap<String, Write>,
     pub candidates: BTreeMap<String, Vec<Candidate>>,
     // 置換保存の保留設定は端末ごと。同期や復元では移さない。
-    #[serde(
-        default,
-        alias = "replacements",
-        skip_serializing_if = "Vec::is_empty",
-        deserialize_with = "super::replacement::read_holds"
-    )]
     pub replacement_holds: Vec<super::replacement::Rule>,
     // 保留を取り下げた実体は別名で再発見しても初回の公開を自動で行わない。
-    #[serde(default)]
     pub withdrawn: BTreeSet<String>,
     pub missing: BTreeSet<String>,
     pub holds: BTreeMap<String, String>,
@@ -209,6 +202,8 @@ pub struct Protection {
 }
 
 impl State {
+    pub const FORMAT: u32 = 3;
+
     /// この端末でまだ隔離の処理を待っているファイルIDだけを返す。
     pub fn quarantines(&self) -> BTreeSet<&str> {
         let open = |id: &str| !self.sync.quarantine_resolved.contains(id);
@@ -251,7 +246,7 @@ impl State {
         by_digest
     }
     pub fn reindex(&mut self) -> Result<()> {
-        if !matches!(self.format, 1 | 2)
+        if self.format != Self::FORMAT
             || !valid_id(&self.vault)
             || !self.devices.contains_key(&self.device)
         {

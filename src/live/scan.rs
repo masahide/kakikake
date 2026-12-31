@@ -373,13 +373,6 @@ impl Vault {
                         && prev.h.digest == hash
                         && self.bytes(&prev.h)? == snapshot.bytes
                     {
-                        // 以前のバージョンの記録は、元の実体を確認できた時点で親の ID を補う。
-                        if let Some(b) = self.state.bindings.get_mut(&file)
-                            && b.parent_id.is_none()
-                        {
-                            b.parent_id = Some(snapshot.parent_id);
-                            changed = true;
-                        }
                         continue;
                     }
                 }
@@ -423,7 +416,7 @@ impl Vault {
                     Binding {
                         path,
                         identity: snapshot.identity,
-                        parent_id: Some(snapshot.parent_id),
+                        parent_id: snapshot.parent_id,
                         bases: vec![key.clone()],
                         absent: false,
                     },

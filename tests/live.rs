@@ -7,6 +7,8 @@ mod git;
 mod local;
 #[path = "live/output_boundaries.rs"]
 mod output_boundaries;
+#[path = "live/packs.rs"]
+mod packs;
 #[path = "live/quarantine.rs"]
 mod quarantine;
 #[path = "live/read.rs"]

@@ -317,12 +317,14 @@ pub(super) fn show(dir: &Path, opts: Options, json: bool) -> Result<Output> {
 }
 
 #[test]
-fn old_sync_log_does_not_claim_that_nothing_was_held() {
-    let entry: Entry = serde_json::from_value(json!({
+fn sync_log_requires_unsent_counts() {
+    let mut data = json!({
         "at":0, "event":"sync_finished", "sent":0, "received":0,
         "applied":0, "conflicts":0, "incomplete":false
-    }))
-    .unwrap();
-    assert!(!entry.event.message().contains("未送信"));
-    assert!(json!(entry.event).get("unsent").is_none());
+    });
+    assert!(serde_json::from_value::<Entry>(data.clone()).is_err());
+    data["unsent"] = json!({"identity_unknown":1, "identity_conflict":0, "content_withheld":0});
+    let entry: Entry = serde_json::from_value(data).unwrap();
+    assert!(entry.event.message().contains("未送信"));
+    assert_eq!(json!(entry.event)["unsent"]["identity_unknown"], 1);
 }

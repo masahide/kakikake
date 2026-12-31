@@ -540,6 +540,7 @@ dependencies = [
  "aes",
  "aes-gcm",
  "clap",
+ "flate2",
  "getrandom 0.4.4",
  "jiff",
  "notify",

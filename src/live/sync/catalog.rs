@@ -5,18 +5,29 @@ use super::super::{
     model::*,
     storage::{Backend, Head, Objects},
 };
+use super::pack::{Group, Pack};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
+const FORMAT: u32 = 2;
+const CONTEXT: &str = "catalog-v2";
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Object {
+pub struct Version {
     pub h: Header,
-    pub name: String,
-    pub oid: String,
     pub sent: i64,
+    pub body: Option<Part>,
 }
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Part {
+    pub pack: usize,
+    pub offset: usize,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Catalog {
@@ -25,37 +36,37 @@ pub struct Catalog {
     pub sequence: u64,
     pub parent: Option<String>,
     pub devices: BTreeMap<String, String>,
-    pub entries: Vec<Object>,
+    pub entries: Vec<Version>,
+    pub(super) packs: Vec<Pack>,
     pub receipts: BTreeMap<String, BTreeMap<String, i64>>,
     pub retired: BTreeSet<String>,
-    /// 本文を整理しても ID と親子関係は残す。未対応の読取側は未知フィールドで停止する。
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    /// 本文を整理しても ID と親子関係は残す。本文参照がない項目と一致させる。
     pub pruned: BTreeSet<String>,
 }
 impl Catalog {
     pub fn empty(vault: String) -> Self {
         Self {
-            format: 1,
+            format: FORMAT,
             vault,
             sequence: 0,
             parent: None,
             devices: Default::default(),
             entries: vec![],
+            packs: vec![],
             receipts: Default::default(),
             retired: Default::default(),
             pruned: Default::default(),
         }
     }
     pub fn objects(&self) -> Objects {
-        self.entries
+        self.packs
             .iter()
-            .filter(|o| !self.pruned.contains(&o.h.id))
-            .map(|o| (o.name.clone(), o.oid.clone()))
+            .map(|p| (p.name.clone(), p.oid.clone()))
             .collect()
     }
     // awaiting には対象外のヘッダも残す。取得は検証済みの一覧の親子順で行い、
     // 未取得の親が対象外なら、その親が必要な子孫も再度対象になるまで保留する。
-    pub fn downloads(&self, state: &State) -> Vec<&Object> {
+    pub fn downloads(&self, state: &State) -> Vec<&Version> {
         let blocked = state.blocked_downloads();
         self.entries
             .iter()
@@ -68,11 +79,11 @@ impl Catalog {
         if bytes.len() + 32 > 32 * 1024 * 1024 {
             return Err(Error::Limit);
         }
-        Ok(key.seal(&["catalog-v1", &self.vault], &bytes)?)
+        Ok(key.seal(&[CONTEXT, &self.vault], &bytes)?)
     }
     pub fn decode(vault: &str, key: &Key, head: &Head) -> Result<Self> {
         let data = Zeroizing::new(
-            key.open(&["catalog-v1", vault], &head.data)
+            key.open(&[CONTEXT, vault], &head.data)
                 .map_err(|_| Error::Corrupt)?,
         );
         let c: Self = serde_json::from_slice(&data)?;
@@ -83,7 +94,7 @@ impl Catalog {
         Ok(c)
     }
     fn validate(&self) -> Result<()> {
-        if self.format != 1
+        if self.format != FORMAT
             || self.sequence == 0
             || self.sequence > (1 << 53)
             || (self.sequence == 1) != self.parent.is_none()
@@ -97,18 +108,13 @@ impl Catalog {
         {
             return Err(Error::Corrupt);
         }
-        let mut names = BTreeSet::new();
         let mut ids = BTreeMap::new();
         for obj in &self.entries {
             let h = &obj.h;
             h.validate()?;
-            if self.retired.contains(&h.file)
+            if obj.body.is_none() != self.pruned.contains(&h.id)
+                || self.retired.contains(&h.file)
                 || !self.devices.contains_key(&h.author)
-                || !valid_name(&obj.name)
-                || !names.insert(&obj.name)
-                || obj.oid.is_empty()
-                || obj.oid.len() > 64
-                || !is_hex(&obj.oid)
                 || h.parents.keys().any(|p| ids.get(p) != Some(&&h.file))
                 || ids.insert(&h.id, &h.file).is_some()
                 || jiff::Timestamp::from_millisecond(obj.sent).is_err()
@@ -116,6 +122,7 @@ impl Catalog {
                 return Err(Error::Corrupt);
             }
         }
+        self.groups()?;
         for (id, acks) in &self.receipts {
             if !ids.contains_key(id)
                 || acks.iter().any(|(device, when)| {
@@ -211,10 +218,58 @@ impl Catalog {
             } else {
                 state.sync.awaiting.insert(obj.h.id.clone(), obj.h.clone());
             }
-            state.sync.reservations.remove(&obj.h.id);
+        }
+        if !state.sync.reservations.is_empty() {
+            let objects = self.objects();
+            for r in state.sync.reservations.values() {
+                if let Some(oid) = objects.get(&r.name)
+                    && r.written.as_ref().is_some_and(|g| g != oid)
+                {
+                    return Err(Error::Corrupt);
+                }
+            }
+            state
+                .sync
+                .reservations
+                .retain(|_, r| !objects.contains_key(&r.name));
         }
         Ok(())
     }
+    // パックは一覧順。途中に残せるのは整理済みの見出しだけ。
+    // 受信時もこの境界を使い、1個のパックを複数バッチで取得しない。
+    pub fn groups(&self) -> Result<Vec<Group<'_>>> {
+        let mut names = BTreeSet::new();
+        let mut groups = Vec::new();
+        let mut rest = self.entries.as_slice();
+        let mut index = 0;
+        while let Some(first) = rest.first() {
+            let group = if first.body.is_some() {
+                let p = self.packs.get(index).ok_or(Error::Corrupt)?;
+                validate_object(&mut names, &p.name, &p.oid)?;
+                let group = p.group(rest, index)?;
+                index += 1;
+                group
+            } else {
+                Group {
+                    versions: &rest[..1],
+                    object: None,
+                }
+            };
+            rest = &rest[group.versions.len()..];
+            groups.push(group);
+        }
+        if index != self.packs.len() {
+            return Err(Error::Corrupt);
+        }
+        Ok(groups)
+    }
+}
+fn validate_object<'a>(names: &mut BTreeSet<&'a str>, name: &'a str, oid: &str) -> Result<()> {
+    if !valid_name(name) || !names.insert(name) || oid.is_empty() || oid.len() > 64 || !is_hex(oid)
+    {
+        return Err(Error::Corrupt);
+    }
+    Ok(())
 }
 fn valid_name(s: &str) -> bool {
     s.split_once('/')
@@ -224,9 +279,6 @@ fn valid_name(s: &str) -> bool {
 pub fn object_name() -> Result<String> {
     let r = id()?;
     Ok(format!("{}/{}", &r[..2], id()?))
-}
-pub fn context<'a>(vault: &'a str, h: &'a Header, name: &'a str) -> [&'a str; 5] {
-    ["object-v1", vault, &h.file, &h.id, name]
 }
 
 // 隠したバージョンそのものも、そのIDも送らない。公開できる直近の祖先まで進み、比較不可にする。

@@ -399,15 +399,6 @@ impl Vault {
         self.store(&[], ids)
     }
     fn store(&mut self, blocks: &[(&str, &[u8])], remove: &[&str]) -> Result<()> {
-        // 旧バージョンは Transfer の未知フィールドを無視して上書きする。整理済み本文と
-        // 配布停止後の別名・判断を忘れないよう、利用時だけ履歴データベースの読取条件を更新する。
-        let sync = &self.state.sync;
-        if !sync.pruned.is_empty()
-            || !sync.quarantine_resolved.is_empty()
-            || !sync.quarantine_aliases.is_empty()
-        {
-            self.state.format = 2;
-        }
         self.state.local_seals += blocks.len() as u64 + 1;
         if self.state.local_seals > MAX_SEALS {
             return Err(Error::Limit);

@@ -1,8 +1,5 @@
 //! 同期先の読み取り専用復元。登録・受信確認・配布を行わず、一覧が変われば止める。
-use super::super::{
-    storage::Remote,
-    sync::catalog::{self, Catalog},
-};
+use super::super::{storage::Remote, sync::catalog::Catalog};
 use super::*;
 use std::{collections::BTreeMap, time::Duration};
 
@@ -43,10 +40,8 @@ pub(super) fn recover(
     let cat = Catalog::decode(&vault, &key, &head)?;
     cat.verify(&mut backend, &head, None)?;
     let mut files = BTreeMap::<&str, Vec<&Header>>::new();
-    let mut objects = BTreeMap::new();
     for object in &cat.entries {
         files.entry(&object.h.file).or_default().push(&object.h);
-        objects.insert(object.h.id.as_str(), object);
     }
     let mut plan = Plan {
         include,
@@ -59,20 +54,43 @@ pub(super) fn recover(
     }
     plan.separate_collisions();
     dest.write_tree(|out| {
-        for item in std::mem::take(&mut plan.items) {
-            let object = objects.get(item.id.as_str()).ok_or(Error::Corrupt)?;
-            let encrypted = backend.read(&object.name, &object.oid)?;
-            let context = catalog::context(&vault, &object.h, &object.name);
-            let bytes = Zeroizing::new(key.open(&context, &encrypted)?);
-            match item.check(&bytes) {
-                Err(Error::Withheld) => {
-                    plan.issue("content_withheld");
-                    continue;
-                }
-                other => other?,
+        let mut selected = plan
+            .items
+            .iter()
+            .map(|item| (item.id.as_str(), item))
+            .collect::<BTreeMap<_, _>>();
+        let mut withheld = std::collections::BTreeSet::new();
+        for group in cat.groups()? {
+            if !group
+                .members()
+                .any(|v| selected.contains_key(v.h.id.as_str()))
+            {
+                continue;
             }
-            out.write(&item.output, &bytes)?;
-            plan.items.push(item);
+            let object = group.object.ok_or(Error::Corrupt)?;
+            let encrypted = backend.read(&object.name, &object.oid)?;
+            let plain = group.open(&vault, &key, &encrypted)?;
+            for v in group.members() {
+                let Some(item) = selected.remove(v.h.id.as_str()) else {
+                    continue;
+                };
+                let bytes = v.slice(&plain)?;
+                match item.check(bytes) {
+                    Err(Error::Withheld) => {
+                        withheld.insert(&v.h.id);
+                        continue;
+                    }
+                    other => other?,
+                }
+                out.write(&item.output, bytes)?;
+            }
+        }
+        if !selected.is_empty() {
+            return Err(Error::Corrupt);
+        }
+        plan.items.retain(|item| !withheld.contains(&item.id));
+        for _ in withheld {
+            plan.issue("content_withheld");
         }
         write_index(out, &plan)?;
         let latest = backend.head()?.ok_or(Error::Raced)?;

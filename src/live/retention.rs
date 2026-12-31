@@ -76,7 +76,7 @@ fn protected(s: &State) -> BTreeSet<&str> {
             || e.private
             || !s.in_scope(&h.path)
             || (!s.sync.pruned.contains(&h.id) && !acknowledged(s, e))
-            || s.sync.reservations.contains_key(&h.id)
+            || (e.sent.is_none() && s.sync.reserved(&h.id))
         {
             blocked.insert(h.file.as_str());
         }
@@ -390,24 +390,7 @@ pub fn run(root: &Path, args: Prune, json: bool) -> Result<Output> {
         }
         let mut c = Catalog::decode(&state.vault, &key, &head)?;
         c.verify(&mut b, &head, Some(&state))?;
-        let files = state
-            .versions
-            .iter()
-            .filter(|e| ids.contains(&e.h.id))
-            .map(|e| e.h.file.as_str())
-            .collect::<BTreeSet<_>>();
-        for obj in &c.entries {
-            if files.contains(obj.h.file.as_str())
-                && !ids.contains(&obj.h.id)
-                && !c.pruned.contains(&obj.h.id)
-            {
-                let encrypted = b.read(&obj.name, &obj.oid)?;
-                let ctx = sync::catalog::context(&c.vault, &obj.h, &obj.name);
-                if !obj.h.matches(&key.open(&ctx, &encrypted)?) {
-                    return Err(Error::Corrupt);
-                }
-            }
-        }
+        sync::rewrite(root, &mut b, &key, &head, &mut c, &ids)?;
         v = Vault::open(root)?;
         let current = select(&v.state, args.text_days, args.attachment_days, now());
         if v.state.vault != state.vault || fingerprint(&v.state, &args, &current)? != binding {

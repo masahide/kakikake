@@ -34,9 +34,38 @@ pub enum Remote {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Reservation {
-    pub name: String,
+    #[serde(flatten)]
+    pub target: Target,
     pub generation: Option<String>,
     pub written: Option<String>,
+}
+
+// 以前の予約はバージョンIDがキー。新しい予約は公開予定の見出し列のハッシュが
+// キーで、再梱包を行う PC が全てのバージョンを取得しているとは限らない。
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum Target {
+    Legacy {
+        name: String,
+    },
+    Single {
+        object: String,
+        file: String,
+        id: String,
+    },
+    Packed {
+        object: String,
+        ids: Vec<String>,
+    },
+}
+
+impl Reservation {
+    pub fn name(&self) -> &str {
+        match &self.target {
+            Target::Legacy { name } => name,
+            Target::Single { object, .. } | Target::Packed { object, .. } => object,
+        }
+    }
 }
 
 impl Remote {

@@ -157,7 +157,7 @@ fn cloud(state: &State, e: &Entry) -> &'static str {
     } else if e.sent.is_some() {
         // 後で同期対象から外しても、確認済みの公開実績は残る。
         "sent"
-    } else if state.sync.reservations.contains_key(&e.h.id) || e.received.is_some() {
+    } else if state.sync.reserved(&e.h.id) || e.received.is_some() {
         "unconfirmed"
     } else if state.settings.remote.is_none() {
         "local_only"

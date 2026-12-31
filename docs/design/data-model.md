@@ -234,20 +234,31 @@ erDiagram
 flowchart TB
     root["head　Vaultの一覧"]
     root --> meta["形式・通番・参加PC"]
-    root --> files["files　配布する履歴"]
-    root --> deleted["purges　完全削除の記録"]
+    root --> files["entries　配布する履歴"]
+    root --> deleted["retired　配布停止したファイル"]
     files --> item["f1 のバージョン r4"]
-    deleted --> wait["削除ID・確認待ちのPC"]
     item --> relation["親 r2・比較の可否"]
     item --> ack["受信を確認したPC"]
-    item --> loc["原文の参照"]
+    item --> loc["個別保存の参照"]
+    item --> part["パック番号・開始位置・長さ・ハッシュ"]
+    part --> loc2["packs　保存先・圧縮方式・展開後サイズ・件数"]
+    loc2 --> gcs
+    loc2 --> git
     loc --> gcs["GCS　場所と世代"]
     loc --> git["Git　パスと oid"]
 ```
 
-GCSでは `<Vault ID>/head` と `<Vault ID>/data/<ファイルID>/<ランダム値>` を別々に保存する。Gitでは[専用ブランチのツリー](./github-storage.md#保存するもの)に `head` と暗号化した原文を含める。Gitの一覧には直前のコミットIDも記録する。
+GCS では専用プレフィックスの下に、Git では[専用ブランチのツリー](./github-storage.md#保存するもの)に `head` と本体を置く。本体の名前はランダムな16進数2桁のディレクトリと32桁のファイル名からなる。直前の Git コミット ID または GCS の一覧の世代を `parent` に記録する。
 
-`files[f1][r4]` に記録するのは、原文の場所 `slot`、親の配列 `parents`、比較できない区間の有無 `gap`、受信したPCの一覧 `received` だ。GCSでは `generation`、Gitでは `oid` で読み出す原文を特定する。各バージョンに原文全体を保存し、前のバージョンがなくても復元できるようにする。
+| 復号した一覧 | 実ファイル版の意味 |
+| --- | --- |
+| `entries[].h`、`sent` | 親が先に並ぶバージョンの見出しと送信時刻。`h.parents` の値は直接比較の可否。`h.size` は原文のバイト長、`h.digest` は SHA-256 |
+| `entries[].name`、`oid` | 個別保存の場所と Git オブジェクト ID または GCS 世代。形式1の記録もそのまま参照する |
+| `entries[].pack`、`offset` | 形式2のパックの添字と展開後の開始バイト。いずれも0始まり |
+| `packs[]` | 形式2で使う物理オブジェクトの配列。各要素は `name`、`oid`、`codec`（`zlib`）、展開後の `size`、収録件数 `count` を持つ |
+| `receipts`、`pruned`、`retired` | バージョンIDごとの端末別受信確認、本文を整理したバージョンID、配布停止したファイル ID |
+
+各バージョンは全文で復元できる。[パック](./sync-protocol.md#同期パック)は一覧順に収録し、整理済み見出しを飛ばして先頭から末尾まで隙間なく区切る。整理済みのバージョンの保存先は参照しない。既存の個別保存の見出しには以前の `name` と `oid` が残り得る。パックから外したバージョンの見出しには `pack` と `offset` を残さない。
 
 ## 非表示の親を含む履歴
 

@@ -162,6 +162,17 @@ pub struct Transfer {
     pub reservations: BTreeMap<String, super::storage::Reservation>,
 }
 
+impl Transfer {
+    pub fn reserved(&self, id: &str) -> bool {
+        use super::storage::Target;
+        self.reservations.iter().any(|(key, r)| match &r.target {
+            Target::Legacy { .. } => key == id,
+            Target::Single { id: member, .. } => member == id,
+            Target::Packed { ids, .. } => ids.iter().any(|member| member == id),
+        })
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct State {

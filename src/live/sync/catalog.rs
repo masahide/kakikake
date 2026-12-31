@@ -5,17 +5,25 @@ use super::super::{
     model::*,
     storage::{Backend, Head, Objects},
 };
+use super::pack::{Group, Pack};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
 #[derive(Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Object {
+pub struct Version {
     pub h: Header,
-    pub name: String,
-    pub oid: String,
     pub sent: i64,
+    // 単独保存は format 1 の name, oid と同じ JSON にする。
+    #[serde(flatten)]
+    pub body: Body,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum Body {
+    Single { name: String, oid: String },
+    Packed { pack: usize, offset: usize },
+    Pruned {},
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -25,7 +33,9 @@ pub struct Catalog {
     pub sequence: u64,
     pub parent: Option<String>,
     pub devices: BTreeMap<String, String>,
-    pub entries: Vec<Object>,
+    pub entries: Vec<Version>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) packs: Vec<Pack>,
     pub receipts: BTreeMap<String, BTreeMap<String, i64>>,
     pub retired: BTreeSet<String>,
     /// 本文を整理しても ID と親子関係は残す。未対応の読取側は未知フィールドで停止する。
@@ -41,28 +51,32 @@ impl Catalog {
             parent: None,
             devices: Default::default(),
             entries: vec![],
+            packs: vec![],
             receipts: Default::default(),
             retired: Default::default(),
             pruned: Default::default(),
         }
     }
-    pub fn objects(&self) -> Objects {
-        self.entries
-            .iter()
-            .filter(|o| !self.pruned.contains(&o.h.id))
-            .map(|o| (o.name.clone(), o.oid.clone()))
-            .collect()
+    pub fn objects(&self) -> Result<Objects> {
+        Ok(self
+            .groups()?
+            .into_iter()
+            .filter_map(|g| g.object.map(|o| (o.name.to_owned(), o.oid.to_owned())))
+            .collect())
     }
     // awaiting には対象外のヘッダも残す。取得は検証済みの一覧の親子順で行い、
     // 未取得の親が対象外なら、その親が必要な子孫も再度対象になるまで保留する。
-    pub fn downloads(&self, state: &State) -> Vec<&Object> {
+    pub fn downloads(&self, state: &State) -> Vec<&Version> {
         let blocked = state.blocked_downloads();
         self.entries
             .iter()
             .filter(|o| state.sync.awaiting.contains_key(&o.h.id) && !blocked.contains(&o.h.id))
             .collect()
     }
-    pub fn encode(&self, key: &Key) -> Result<Vec<u8>> {
+    pub fn encode(&mut self, key: &Key) -> Result<Vec<u8>> {
+        if !self.packs.is_empty() {
+            self.format = 2;
+        }
         self.validate()?;
         let bytes = Zeroizing::new(serde_json::to_vec(self)?);
         if bytes.len() + 32 > 32 * 1024 * 1024 {
@@ -83,7 +97,8 @@ impl Catalog {
         Ok(c)
     }
     fn validate(&self) -> Result<()> {
-        if self.format != 1
+        if !matches!(self.format, 1 | 2)
+            || (self.format == 1 && !self.packs.is_empty())
             || self.sequence == 0
             || self.sequence > (1 << 53)
             || (self.sequence == 1) != self.parent.is_none()
@@ -97,18 +112,12 @@ impl Catalog {
         {
             return Err(Error::Corrupt);
         }
-        let mut names = BTreeSet::new();
         let mut ids = BTreeMap::new();
         for obj in &self.entries {
             let h = &obj.h;
             h.validate()?;
             if self.retired.contains(&h.file)
                 || !self.devices.contains_key(&h.author)
-                || !valid_name(&obj.name)
-                || !names.insert(&obj.name)
-                || obj.oid.is_empty()
-                || obj.oid.len() > 64
-                || !is_hex(&obj.oid)
                 || h.parents.keys().any(|p| ids.get(p) != Some(&&h.file))
                 || ids.insert(&h.id, &h.file).is_some()
                 || jiff::Timestamp::from_millisecond(obj.sent).is_err()
@@ -116,6 +125,7 @@ impl Catalog {
                 return Err(Error::Corrupt);
             }
         }
+        self.groups()?;
         for (id, acks) in &self.receipts {
             if !ids.contains_key(id)
                 || acks.iter().any(|(device, when)| {
@@ -189,7 +199,7 @@ impl Catalog {
                 }
             }
         }
-        b.verify(&head.revision, self.parent.as_deref(), &self.objects())
+        b.verify(&head.revision, self.parent.as_deref(), &self.objects()?)
     }
     pub fn note(&self, state: &mut State, head: &Head) -> Result<()> {
         state.devices.extend(self.devices.clone());
@@ -211,10 +221,62 @@ impl Catalog {
             } else {
                 state.sync.awaiting.insert(obj.h.id.clone(), obj.h.clone());
             }
-            state.sync.reservations.remove(&obj.h.id);
+        }
+        if !state.sync.reservations.is_empty() {
+            let objects = self.objects()?;
+            for r in state.sync.reservations.values() {
+                if let Some(oid) = objects.get(r.name())
+                    && r.written.as_ref().is_some_and(|g| g != oid)
+                {
+                    return Err(Error::Corrupt);
+                }
+            }
+            state
+                .sync
+                .reservations
+                .retain(|_, r| !objects.contains_key(r.name()));
         }
         Ok(())
     }
+    // パックは一覧順。途中に残せるのは整理済みの見出しだけ。
+    // 受信時もこの境界を使い、1個のパックを複数バッチで取得しない。
+    pub fn groups(&self) -> Result<Vec<Group<'_>>> {
+        let mut names = BTreeSet::new();
+        let mut groups = Vec::new();
+        let mut rest = self.entries.as_slice();
+        let mut index = 0;
+        while let Some(first) = rest.first() {
+            let pruned = self.pruned.contains(&first.h.id);
+            let group = match &first.body {
+                Body::Single { name, oid } => {
+                    validate_object(&mut names, name, oid)?;
+                    Group::single(first, name, oid, pruned)
+                }
+                Body::Pruned {} if self.format == 2 && pruned => Group::pruned(first),
+                Body::Packed { pack, .. } if *pack == index => {
+                    let p = self.packs.get(index).ok_or(Error::Corrupt)?;
+                    validate_object(&mut names, &p.name, &p.oid)?;
+                    let group = p.group(rest, index, &self.pruned)?;
+                    index += 1;
+                    group
+                }
+                _ => return Err(Error::Corrupt),
+            };
+            rest = &rest[group.versions.len()..];
+            groups.push(group);
+        }
+        if index != self.packs.len() {
+            return Err(Error::Corrupt);
+        }
+        Ok(groups)
+    }
+}
+fn validate_object<'a>(names: &mut BTreeSet<&'a str>, name: &'a str, oid: &str) -> Result<()> {
+    if !valid_name(name) || !names.insert(name) || oid.is_empty() || oid.len() > 64 || !is_hex(oid)
+    {
+        return Err(Error::Corrupt);
+    }
+    Ok(())
 }
 fn valid_name(s: &str) -> bool {
     s.split_once('/')

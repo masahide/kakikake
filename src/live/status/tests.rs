@@ -189,7 +189,9 @@ fn an_unconfirmed_upload_is_not_a_verified_delivery() {
     s.sync.reservations.insert(
         ID.into(),
         Reservation {
-            name: String::new(),
+            target: super::super::storage::Target::Legacy {
+                name: String::new(),
+            },
             generation: Some("1".into()),
             written: Some("2".into()),
         },

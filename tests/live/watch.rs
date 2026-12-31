@@ -281,6 +281,29 @@ fn stop_reports_a_busy_file_and_a_later_scan_can_record_it() {
 }
 
 #[test]
+fn watch_packs_queued_versions_and_reports_the_logical_count() {
+    let f = Fixture::new();
+    let a = f.init();
+    let b = f.join("試験端末B");
+    let first = a.create("一.md", "初稿");
+    let next = a.append(&first, "追記");
+    let other = a.create("二.md", "別の原本");
+    let _watch = Watch::start(&a);
+    eventually(|| {
+        a.run(&["watch", "logs"])["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["event"] == "sync_finished" && i["sent"] == 3)
+    });
+    assert_eq!(f.paths().len(), 2);
+    assert_eq!(b.run(&["sync"])["received"], 3);
+    b.assert_text("一.md", &next, "初稿\n追記");
+    b.assert_text("二.md", &other, "別の原本");
+    assert_eq!(b.run(&["show", &first])["items"][0]["text"], "初稿");
+}
+
+#[test]
 fn two_background_services_exchange_external_saves_and_appends_without_manual_sync() {
     let f = Fixture::new();
     let a = f.init();

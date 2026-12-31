@@ -1,5 +1,6 @@
+use super::super::super::crypto::Key;
 #[cfg(windows)]
-use super::super::super::{crypto::Key, fs, ledger};
+use super::super::super::{fs, ledger};
 use super::*;
 
 const TEXT: &[u8] = b"memo";
@@ -8,8 +9,8 @@ fn num(n: usize) -> String {
     format!("{n:032x}")
 }
 
-fn object(n: usize, file: usize, path: &str, parents: &[usize]) -> Object {
-    Object {
+fn object(n: usize, file: usize, path: &str, parents: &[usize]) -> Version {
+    Version {
         h: Header {
             id: num(n),
             file: num(file),
@@ -25,8 +26,10 @@ fn object(n: usize, file: usize, path: &str, parents: &[usize]) -> Object {
             size: TEXT.len(),
             digest: digest(TEXT),
         },
-        name: format!("ab/{}", num(n + 500)),
-        oid: "1".into(),
+        body: catalog::Body::Single {
+            name: format!("ab/{}", num(n + 500)),
+            oid: "1".into(),
+        },
         sent: 1,
     }
 }
@@ -120,19 +123,43 @@ fn ambiguous_identity_and_stopping_block_uploads_but_path_collision_does_not() {
 }
 
 #[cfg(windows)]
-fn sealed(v: &Vault, batch: &[&Object]) -> BTreeMap<String, Vec<u8>> {
+fn accept_batch(
+    v: &mut Vault,
+    batch: &[&Version],
+    generation: u64,
+    received: BTreeMap<String, Vec<u8>>,
+) -> Result<usize> {
+    let downloads = batch
+        .iter()
+        .map(|&obj| {
+            let catalog::Body::Single { name, oid } = &obj.body else {
+                unreachable!()
+            };
+            Download {
+                group: Group::single(obj, name, oid, false),
+                wanted: vec![obj],
+            }
+        })
+        .collect::<Vec<_>>();
+    super::accept_batch(v, &downloads, generation, received)
+}
+
+#[cfg(windows)]
+fn sealed(v: &Vault, batch: &[&Version]) -> BTreeMap<String, Vec<u8>> {
     batch
         .iter()
         .map(|o| {
-            let ctx = catalog::context(&v.state.vault, &o.h, &o.name);
-            (o.name.clone(), v.shared.seal(&ctx, TEXT).unwrap())
+            let catalog::Body::Single { name, .. } = &o.body else {
+                unreachable!()
+            };
+            let ctx = catalog::context(&v.state.vault, &o.h, name);
+            (name.clone(), v.shared.seal(&ctx, TEXT).unwrap())
         })
         .collect()
 }
 
 #[cfg(windows)]
-#[test]
-fn resume_verifies_staged_bytes_before_visibility_and_receipts() {
+fn isolated_fixture() -> Option<(std::path::PathBuf, State, Catalog)> {
     use std::{env, process::Command};
     // データフォルダを一時ディレクトリに限定し、並行テストの環境変数を変更しない。
     if env::var_os("KAKIKAKE_TEST_TRANSFER_CHILD").is_none() {
@@ -146,7 +173,7 @@ fn resume_verifies_staged_bytes_before_visibility_and_receipts() {
             .status()
             .unwrap();
         assert!(result.success());
-        return;
+        return None;
     }
     let base = env::current_dir().unwrap();
     let home = base.join("managed");
@@ -156,9 +183,67 @@ fn resume_verifies_staged_bytes_before_visibility_and_receipts() {
     let work = base.join("work");
     std::fs::create_dir(&work).unwrap();
     let root = fs::root(&work).unwrap();
-    let (mut s, mut c) = fixture();
+    let (mut s, c) = fixture();
     s.root = root.to_str().unwrap().into();
     s.root_id = fs::root_identity(&root).unwrap();
+    Some((root, s, c))
+}
+
+#[cfg(windows)]
+#[test]
+fn shared_seals_count_objects_and_publications_and_leave_noop_available_at_limit() {
+    use super::super::super::storage::Remote;
+    let Some((root, mut s, _)) = isolated_fixture() else {
+        return;
+    };
+    let remote = std::env::current_dir().unwrap().join("remote.git");
+    let init = std::process::Command::new("git.exe")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "NUL")
+        .args([
+            "init",
+            "--quiet",
+            "--bare",
+            "--template=",
+            "--object-format=sha1",
+        ])
+        .arg(&remote)
+        .status()
+        .unwrap();
+    assert!(init.success());
+    s.sync = Transfer::default();
+    s.settings.remote = Some(Remote::Git(remote.to_str().unwrap().into()));
+    s.initializing = Some(false);
+    s.shared_seals = ledger::MAX_SEALS - 2;
+    drop(Vault::create(root.clone(), s, Key::generate().unwrap()).unwrap());
+    for i in 0..3 {
+        std::fs::write(root.join(format!("{i}.md")), TEXT).unwrap();
+    }
+    super::super::start(&root).unwrap();
+    let sync = || super::super::background(&root, |_| {});
+    assert_eq!(sync().unwrap().sent, 0);
+    let state = Vault::open(&root).unwrap().state;
+    assert_eq!(state.shared_seals, ledger::MAX_SEALS);
+    assert_eq!(
+        state.versions.iter().filter(|e| e.sent.is_some()).count(),
+        3
+    );
+    std::fs::write(root.join("new.md"), TEXT).unwrap();
+    assert!(matches!(sync(), Err(Error::Limit)));
+    let after = Vault::open(&root).unwrap().state;
+    assert_eq!(after.sync.revision, state.sync.revision);
+    assert_eq!(
+        after.versions.iter().filter(|e| e.sent.is_none()).count(),
+        1
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn resume_verifies_staged_bytes_before_visibility_and_receipts() {
+    let Some((root, s, mut c)) = isolated_fixture() else {
+        return;
+    };
     let mut v = Vault::create(root.clone(), s, Key::generate().unwrap()).unwrap();
 
     // 対象外のバージョンや未取得の親を持つ子は、本文の取得結果を見る前に拒む。
@@ -234,4 +319,152 @@ fn resume_verifies_staged_bytes_before_visibility_and_receipts() {
     v.state.settings.excluded.clear();
     assert_eq!(collect_receipts(&v, &mut c), Err(Error::Corrupt));
     assert!(!c.receipts.contains_key(&num(1)));
+}
+
+fn packed_fixture() -> (Catalog, Key, Vec<u8>) {
+    let (_, mut c) = fixture();
+    let key = Key::generate().unwrap();
+    let name = catalog::object_name().unwrap();
+    let headers = c.entries.iter().map(|v| v.h.clone()).collect::<Vec<_>>();
+    let binding = pack::manifest(&headers).unwrap();
+    let plain = TEXT.repeat(headers.len());
+    let data = key
+        .seal(
+            &pack::context(&c.vault, &name, &binding),
+            &pack::compress(&plain).unwrap(),
+        )
+        .unwrap();
+    c.packs.push(pack::Pack::new(name, "1".into(), &headers));
+    for (i, v) in c.entries.iter_mut().enumerate() {
+        v.body = catalog::Body::Packed {
+            pack: 0,
+            offset: i * TEXT.len(),
+        };
+    }
+    let head = Head {
+        revision: "1".into(),
+        data: c.encode(&key).unwrap(),
+    };
+    (Catalog::decode(&c.vault, &key, &head).unwrap(), key, data)
+}
+
+#[test]
+fn packed_layout_is_exact_and_legacy_fields_cannot_shadow_a_slice() {
+    let (c, key, _) = packed_fixture();
+    assert_eq!(c.objects().unwrap().len(), 1);
+    let json = serde_json::to_value(&c).unwrap();
+    assert_eq!(json["format"], 2);
+    for (path, value) in [
+        ("/format", 1),
+        ("/format", 3),
+        ("/entries/1/pack", 1),
+        ("/entries/1/offset", 0),
+        ("/entries/1/offset", 5),
+        ("/entries/1/offset", u64::MAX),
+        ("/packs/0/size", 15),
+        ("/packs/0/size", 17),
+        ("/packs/0/size", pack::MAX_PLAIN as u64 + 1),
+        ("/packs/0/count", 3),
+        ("/packs/0/count", 5),
+        ("/packs/0/count", 257),
+    ] {
+        let mut changed = json.clone();
+        *changed.pointer_mut(path).unwrap() = value.into();
+        let head = Head {
+            revision: "1".into(),
+            data: key
+                .seal(
+                    &["catalog-v1", &c.vault],
+                    &serde_json::to_vec(&changed).unwrap(),
+                )
+                .unwrap(),
+        };
+        assert!(
+            matches!(Catalog::decode(&c.vault, &key, &head), Err(Error::Corrupt)),
+            "{path}: {value}"
+        );
+    }
+    let mut conflict = json.clone();
+    conflict["entries"][0]["name"] = catalog::object_name().unwrap().into();
+    conflict["entries"][0]["oid"] = "123".into();
+    assert!(serde_json::from_value::<Catalog>(conflict).is_err());
+    let mut codec = json;
+    codec["packs"][0]["codec"] = "unknown".into();
+    assert!(serde_json::from_value::<Catalog>(codec).is_err());
+    let mut missing = c.clone();
+    missing.entries.pop();
+    assert!(matches!(missing.objects(), Err(Error::Corrupt)));
+    let mut extra = c.clone();
+    extra.packs.push(c.packs[0].clone());
+    assert!(matches!(extra.objects(), Err(Error::Corrupt)));
+    let mut duplicate = c.clone();
+    duplicate.entries[1].h.id = duplicate.entries[0].h.id.clone();
+    assert_eq!(duplicate.encode(&key), Err(Error::Corrupt));
+}
+
+#[test]
+fn pack_authenticates_vault_name_and_ordered_headers_and_checks_all_bodies() {
+    let (c, key, data) = packed_fixture();
+    let open = |catalog: &Catalog, data: &[u8]| {
+        catalog.groups().unwrap()[0].open(&catalog.vault, &key, data)
+    };
+    assert_eq!(*open(&c, &data).unwrap(), TEXT.repeat(4));
+    let mut other = c.clone();
+    other.vault = num(101);
+    assert_eq!(open(&other, &data), Err(Error::Corrupt));
+    let mut other = c.clone();
+    other.packs[0].name = catalog::object_name().unwrap();
+    assert_eq!(open(&other, &data), Err(Error::Corrupt));
+    let mut other = c.clone();
+    other.entries[0].h.id = num(102);
+    assert_eq!(open(&other, &data), Err(Error::Corrupt));
+    let mut damaged = data;
+    damaged[18] ^= 1;
+    assert_eq!(open(&c, &damaged), Err(Error::Corrupt));
+    // AAD とサイズが正しくても、対象外のバージョンの内容不一致で全体を止める。
+    let binding = pack::manifest(&c.entries.iter().map(|v| &v.h).collect::<Vec<_>>()).unwrap();
+    let mut wrong = TEXT.repeat(4);
+    wrong[0] ^= 1;
+    let bad = key
+        .seal(
+            &pack::context(&c.vault, &c.packs[0].name, &binding),
+            &pack::compress(&wrong).unwrap(),
+        )
+        .unwrap();
+    assert_eq!(open(&c, &bad), Err(Error::Corrupt));
+}
+
+#[test]
+fn zlib_requires_one_complete_stream_with_exact_bounded_output() {
+    for plain in [vec![], vec![42; pack::MAX_PLAIN]] {
+        let compressed = pack::compress(&plain).unwrap();
+        assert_eq!(*pack::inflate(&compressed, plain.len()).unwrap(), plain);
+        assert_eq!(
+            pack::inflate(&compressed, plain.len() + 1),
+            Err(Error::Corrupt)
+        );
+        assert_eq!(
+            pack::inflate(&compressed[..compressed.len() - 1], plain.len()),
+            Err(Error::Corrupt)
+        );
+        assert_eq!(
+            pack::inflate(&compressed.repeat(2), plain.len()),
+            Err(Error::Corrupt)
+        );
+        if !plain.is_empty() {
+            assert_eq!(pack::inflate(&compressed, 10), Err(Error::Corrupt));
+        }
+    }
+}
+
+#[test]
+fn packs_stop_at_size_count_and_single_version_boundaries() {
+    let mut h = object(1, 10, "doc.md", &[]).h;
+    assert_eq!(pack_len(&vec![h.clone(); 257]), 256);
+    h.size = pack::MAX_MEMBER;
+    assert_eq!(pack_len(&vec![h.clone(); 9]), 8);
+    let mut large = h.clone();
+    large.size += 1;
+    assert_eq!(pack_len(&[h.clone(), large.clone()]), 1);
+    assert_eq!(pack_len(&[large, h]), 1);
 }

@@ -123,7 +123,7 @@ fn parts(v: &Vault, file: &str) -> Result<Vec<Part>> {
         if !valid_id(block)
             || !scan::supported(path)
             || fs::relative(path)? != path
-            || s.sync.reservations.contains_key(block)
+            || s.sync.reserved(block)
         {
             return Err(Error::InDoubt);
         }

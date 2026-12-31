@@ -1,5 +1,6 @@
 mod apply;
 pub(super) mod catalog;
+mod pack;
 mod transfer;
 use super::{
     super::Output,
@@ -14,6 +15,7 @@ use super::{
 use catalog::Catalog;
 use serde_json::json;
 use std::{path::Path, time::Duration};
+pub(super) use transfer::rewrite;
 
 #[derive(clap::Args)]
 pub struct Sync {
@@ -216,7 +218,7 @@ impl Cycle<'_> {
             changed = false;
         }
         if let Some(ref head) = current {
-            stats.received += transfer::receive(root, self.backend, &c, head)?;
+            transfer::receive(root, self.backend, &c, head, &mut stats.received)?;
         }
         {
             let v = Vault::open(root)?;
@@ -229,14 +231,10 @@ impl Cycle<'_> {
         let sent = transfer::send(root, self.backend, &mut c, current.as_ref())?;
         if changed || sent != 0 {
             {
-                let v = Vault::open(root)?;
+                let mut v = Vault::open(root)?;
                 v.check_root()?;
-                for o in c.entries.iter().rev().take(sent) {
-                    let e = v.state.entry(&o.h.id).ok_or(Error::Corrupt)?;
-                    if !transfer::eligible(&v.state, e) {
-                        return Err(Error::Raced);
-                    }
-                }
+                transfer::recheck(&v, &c, sent)?;
+                v.reserve_shared(1)?;
             }
             let next = publish(self.backend, &mut c, self.key, current.as_ref())?;
             stats.sent += sent;
@@ -266,7 +264,7 @@ pub(super) fn publish(
     c.sequence += 1;
     c.parent = base.map(|h| h.revision.clone());
     let data = c.encode(key)?;
-    let revision = backend.publish(c.parent.as_deref(), &data, &c.objects())?;
+    let revision = backend.publish(c.parent.as_deref(), &data, &c.objects()?)?;
     if let Backend::Gcs(g) = backend {
         let stored = g.read("head", &revision)?;
         if data != stored {
@@ -399,6 +397,13 @@ pub fn purge(
     v.state.epoch = id()?;
     v.reserve_shared(1)?;
     drop(v);
+    let removed = c
+        .entries
+        .iter()
+        .filter(|o| o.h.file == file)
+        .map(|o| o.h.id.clone())
+        .collect();
+    rewrite(root, &mut b, &key, &head, &mut c, &removed)?;
     c.retired.insert(file.clone());
     c.entries.retain(|o| {
         if o.h.file == file {

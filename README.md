@@ -46,3 +46,5 @@ curl -qfsS https://raw.githubusercontent.com/masahide/kakikake/main/uninstall.sh
 ---
 
 [ユーザーガイド](./docs/guide/README.md) ／ [設計](./docs/design/README.md) ／ [開発記録](./docs/development/README.md) ／ [ソースからビルドする](./docs/development/build.md)
+
+既存の同期先で開発版を使う場合は、手動・自動での同期を始める前に[全端末の移行手順](./docs/guide/sync.md#パック対応版への移行)を確認してください。

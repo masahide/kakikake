@@ -15,7 +15,7 @@ use std::{
     io::{self, Read, Seek, Write},
     os::unix::fs::MetadataExt,
     path::{Component, Path, PathBuf},
-    time::UNIX_EPOCH,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 fn changed() -> io::Error {
@@ -267,8 +267,11 @@ pub fn read(root: &Path, rel: &str) -> io::Result<Snapshot> {
 }
 
 // 協調ロックを使わない保存では、切り詰めから本文の書き込みまで空に見える。
-// 直近の空ファイルだけ通知の静止時間と同じだけ待ち、待つ間はロックを解放する。
 pub fn observe(root: &Path, rel: &str) -> io::Result<Snapshot> {
+    observe_with_wait(root, rel, std::thread::sleep)
+}
+
+fn observe_with_wait(root: &Path, rel: &str, wait: impl FnOnce(Duration)) -> io::Result<Snapshot> {
     let mut guard = pin_read(root, rel)?;
     let snapshot = guard.snapshot()?;
     if snapshot.bytes.is_empty() {
@@ -276,16 +279,15 @@ pub fn observe(root: &Path, rel: &str) -> io::Result<Snapshot> {
         if before.len != 0 {
             return Err(changed());
         }
-        let age = guard
-            .file
-            .metadata()?
-            .modified()?
-            .elapsed()
-            .unwrap_or_default();
-        let wait = super::SAVE_QUIET_TIME.saturating_sub(age);
-        if !wait.is_zero() {
+        // エディタが更新日時を戻すこともあるため、属性変更時刻も見る。
+        // 秒単位の時刻でも直近の変更を拾い、待ち時間は観測時点から丸ごと取る。
+        // 古い空ファイルが多いフォルダでは毎回1件ずつ待たない。
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| changed())?;
+        if before.mtime.0.max(before.ctime.0) >= now.as_secs() as i64 - 1 {
             drop(guard);
-            std::thread::sleep(wait);
+            wait(super::SAVE_QUIET_TIME);
             let after = pin_read(root, rel)?;
             if after.id != snapshot.identity || after.state()? != before {
                 return Err(changed());

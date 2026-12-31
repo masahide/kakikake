@@ -106,9 +106,14 @@ fn recovery_round_trip() {
             .write(true)
             .mode(0o600)
             .open(&copy)
+            .unwrap()
+            .write_all(&data)
             .unwrap();
     }
-    fs::write(&copy, &*data).unwrap();
+    // 転送先でも所有者を本人に限定する。管理者権限の Windows では
+    // 通常のファイル作成で所有者が Administrators になる場合がある。
+    #[cfg(windows)]
+    write_key(&copy, Kind::Recovery, &data).unwrap();
     let (_, transferred) = Key::import(&copy).unwrap();
     assert!(transferred.0 == key.0);
     assert!(Key::load(&copy, "vault-1").is_err());

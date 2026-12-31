@@ -16,7 +16,7 @@ pub(super) fn needs_scan(plan: &Plan) -> bool {
 }
 
 fn targets(v: &Vault) -> Result<fs::Listing> {
-    let mut listing = fs::list(&v.root)?;
+    let mut listing = v.state.ignore.list(&v.root)?;
     listing.paths.retain(|path| scan::supported(path));
     Ok(listing)
 }
@@ -25,7 +25,7 @@ pub(super) fn inspect(v: &Vault, plan: &mut Plan) -> Result<[u8; 32]> {
     let state = &v.state;
     let mut expected = BTreeMap::new();
     for (file, binding) in &state.bindings {
-        if !binding.absent {
+        if !binding.absent && !state.ignore.ignored(&binding.path) {
             expected.insert(binding.path.as_str(), (file, binding));
         }
     }

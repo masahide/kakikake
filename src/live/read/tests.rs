@@ -26,6 +26,7 @@ impl Fixture {
             root_id: String::new(),
             device: id(101),
             devices: [(id(101), "手元".into())].into(),
+            ignore: Default::default(),
             settings: Settings {
                 remote: None,
                 default_path: None,

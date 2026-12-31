@@ -210,7 +210,7 @@ pub fn publish_directory(stage: &Path, expected: &str, leaf: &str) -> io::Result
     handle::rename_new(&dir, leaf)
 }
 
-pub fn list(root: &Path) -> io::Result<Listing> {
+pub fn list_filtered(root: &Path, skip: impl Fn(&str, bool) -> bool) -> io::Result<Listing> {
     let mut parents = Parents::walk(root, Purpose::Observe)?;
     let base = parents.path.clone();
     let mut stack = vec![walk::names(parents.current()?)?];
@@ -232,8 +232,14 @@ pub fn list(root: &Path) -> io::Result<Listing> {
             if internal(name) {
                 return Ok(());
             }
-            component(name)?;
+            let path = parents.path.join(name);
+            let rel = path.strip_prefix(&base).map_err(|_| denied())?;
+            let path = relative(rel.to_str().ok_or_else(invalid)?)?;
+            let ignored = skip(&path, item.directory);
             if item.directory {
+                if ignored {
+                    return Ok(());
+                }
                 parents.enter(name, false)?;
                 match walk::names(parents.current()?) {
                     Ok(entries) => stack.push(entries),
@@ -243,16 +249,14 @@ pub fn list(root: &Path) -> io::Result<Listing> {
                     }
                 }
             } else {
-                let path = parents.path.join(name);
-                item.inspect(parents.current()?)?;
-                let rel = path.strip_prefix(&base).map_err(|_| denied())?;
-                let path = relative(rel.to_str().ok_or_else(invalid)?)?;
-                // ローカル NTFS に限定済み。列挙した番号は inspect でも照合する。
-                listing.numbers.insert(
-                    path.clone(),
-                    format!("{volume}:{:032x}", item.file_id as u64),
-                );
-                listing.paths.push(path);
+                if !ignored {
+                    item.inspect(parents.current()?)?;
+                    listing.paths.push(path.clone());
+                }
+                // 無視したファイルは開かず、列挙時の番号を置換の保留判定にだけ使う。
+                listing
+                    .numbers
+                    .insert(path, format!("{volume}:{:032x}", item.file_id as u64));
             }
             Ok(())
         });

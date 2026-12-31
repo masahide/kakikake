@@ -4,6 +4,13 @@ pub(super) fn usage(command: &str) -> &'static str {
         "vault" => {
             r#"Kakikake  作業フォルダの登録と管理
 
+  kakikake vault list     この端末で登録したフォルダの一覧
+  kakikake vault current  選択中のフォルダを表示
+
+--vault <登録済みフォルダ> を優先します。省略すると現在地から親をたどって選びます。
+登録先の外では、登録が1件ならそれを使い、複数なら指定が必要です。
+メモの相対パスは登録フォルダが基準です。
+
   kakikake vault init <フォルダ> --device <端末名> [--default <相対パス>]
   kakikake vault init <フォルダ> --device <端末名> --git <GitHub URL> --private --key-file <同期キーの保存先>
   kakikake vault join <フォルダ> --device <端末名> --git <同じURL> --private --key-file <同期キーのファイル>
@@ -11,6 +18,8 @@ pub(super) fn usage(command: &str) -> &'static str {
 
 最初の端末で init を実行します。既存のファイルも取り込む場合は --include-existing、
 同期から外す場合は --exclude <相対パス> を付けます。別の端末では join を使います。
+記録も同期も不要な場合は、登録フォルダ直下の .kakikakeignore に UTF-8 で1行ずつ
+build/ や *.generated.json などを書きます。設定は端末ごとで、以前の履歴は残ります。
 GitHub は空の専用リポジトリを非公開で用意し、設定を確認して --private を付けます。
 --private は利用者による確認です。Git の過去のコミットには暗号文が残ります。
 試験用に URL 末尾に #trial-<小文字16進32桁> を付けたら、参加時も同じ末尾が必要です。
@@ -114,6 +123,7 @@ Unix のロックは協調式です。他のアプリで保存中は追記・同
   kakikake [--vault <フォルダ>] scan
 
 保存が終わってから実行します。記録された内容は kakikake log で確認できます。
+ドットで始まる名前、node_modules などと .kakikakeignore に一致する項目は記録しません。
 自動記録は kakikake watch start、同期は kakikake sync で行います。
 "#
         }
@@ -124,7 +134,7 @@ Unix のロックは協調式です。他のアプリで保存中は追記・同
   kakikake status --path <相対パス>   作業ファイルと記録を比較
   kakikake status <バージョンID>      指定したバージョンの状態を確認
 
-対象が複数あるときは kakikake --vault <フォルダ> status を使います。
+登録先とその配下では自動で選びます。指定するには kakikake --vault <フォルダ> status を使います。
 自動記録の状態は kakikake watch status で確認できます。
 "#
         }

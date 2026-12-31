@@ -18,6 +18,7 @@ fn history(path: &str, shared: bool, deleted: bool) -> State {
         root_id: String::new(),
         device: device.clone(),
         devices: [(device.clone(), "A".into())].into(),
+        ignore: Default::default(),
         settings: Settings {
             remote: shared.then(|| Remote::Git("unused".into())),
             default_path: None,

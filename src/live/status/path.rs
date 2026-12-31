@@ -19,6 +19,7 @@ pub(super) fn check(v: &Vault, path: &str) -> Result<Report> {
     if !scan::supported(path) {
         return Err(Error::Invalid);
     }
+    v.state.ignore.require_tracked(path)?;
     let s = &v.state;
     let files = files_at(s, path)?;
     if files.len() > 1 {

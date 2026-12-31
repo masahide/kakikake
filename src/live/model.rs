@@ -179,6 +179,9 @@ pub struct State {
     pub device: String,
     pub devices: BTreeMap<String, String>,
     pub settings: Settings,
+    // 端末上のルールを開くたびに再評価する。以前の記録の形式や検証条件は変えない。
+    #[serde(skip)]
+    pub ignore: super::ignore::Rules,
     pub versions: Vec<Entry>,
     pub bindings: BTreeMap<String, Binding>,
     pub writes: BTreeMap<String, Write>,
@@ -366,7 +369,7 @@ impl State {
         self.sync.retired.contains(file) && self.quarantines().contains(file)
     }
     pub fn in_scope(&self, path: &str) -> bool {
-        self.settings.in_scope(path)
+        !self.ignore.ignored(path) && self.settings.in_scope(path)
     }
     pub fn device_name(&self) -> &str {
         &self.devices[&self.device]

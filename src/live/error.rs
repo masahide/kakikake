@@ -39,6 +39,9 @@ pub enum Error {
     InvalidRoot,
     NotReady,
     NoVault,
+    AmbiguousVault,
+    IgnoreFile,
+    Ignored,
 }
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -84,6 +87,21 @@ impl Error {
                 2,
                 "invalid_argument",
                 "vault init または vault join で準備し、--vault で対象を指定してください。",
+            ),
+            Self::AmbiguousVault => (
+                5,
+                "needs_input",
+                "登録が複数あります。kakikake vault list で確認し、登録フォルダに移動するか --vault で指定してください。",
+            ),
+            Self::IgnoreFile => (
+                1,
+                "io_error",
+                "作業フォルダ直下の .kakikakeignore を読み取れないか、書式が正しくありません。UTF-8 の通常ファイルとルールを確認してください。",
+            ),
+            Self::Ignored => (
+                2,
+                "invalid_argument",
+                "指定先は記録対象外です。標準の無視設定と .kakikakeignore を確認してください。",
             ),
             Self::InvalidRoot => (
                 4,
@@ -228,6 +246,12 @@ impl Error {
         let mut error = json!({"code":key,"message":msg});
         if self == Self::ManagementPathTooLong {
             error["reason"] = json!("management_path_too_long");
+        }
+        if self == Self::IgnoreFile {
+            error["reason"] = json!("invalid_ignore_file");
+        }
+        if self == Self::Ignored {
+            error["reason"] = json!("ignored_path");
         }
         if self == Self::SharedPruneChanged {
             error["reason"] = json!("shared_catalog_changed");

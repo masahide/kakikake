@@ -6,7 +6,7 @@ use super::{
     Error, Result,
     crypto::Key,
     error::{safe, success},
-    fs,
+    fs, ignore,
     ledger::{self, Vault},
     model::*,
     op, scan,
@@ -28,6 +28,8 @@ pub struct Setup {
 enum Operation {
     Init(Register),
     Join(Register),
+    List,
+    Current,
     Retry(one_password::Retry),
     KeyUpload(one_password::Upload),
     Export(super::recovery::Export),
@@ -227,7 +229,11 @@ fn register(args: Register, join: bool, json: bool) -> Result<Output> {
         std::fs::create_dir(parent.join(leaf))?;
     }
     let root = fs::root(&p)?;
-    let listing = fs::list(&root)?;
+    let ignore = ignore::Rules::load(&root)?;
+    if let Some(path) = &settings.default_path {
+        ignore.require_tracked(path)?;
+    }
+    let listing = ignore.list(&root)?;
     if listing.incomplete {
         return Err(Error::Io);
     }
@@ -252,6 +258,7 @@ fn register(args: Register, join: bool, json: bool) -> Result<Output> {
         device: device.clone(),
         devices: [(device, args.device)].into(),
         settings,
+        ignore,
         versions: vec![],
         bindings: Default::default(),
         writes: Default::default(),
@@ -304,8 +311,72 @@ fn registered(root: &Path, json: bool) -> Result<Output> {
         ),
     ))
 }
+
+#[derive(serde::Serialize)]
+struct VaultInfo {
+    root: String,
+    vault_id: String,
+    device: String,
+    backend: &'static str,
+}
+
+impl From<&State> for VaultInfo {
+    fn from(s: &State) -> Self {
+        Self {
+            root: safe(&s.root),
+            vault_id: s.vault.clone(),
+            device: safe(s.device_name()),
+            backend: s.settings.remote.as_ref().map_or("local", Remote::kind),
+        }
+    }
+}
+
+fn list(json: bool) -> Result<Output> {
+    let mut items = Vec::new();
+    let mut unreadable = 0;
+    for dir in ledger::registered_dirs()? {
+        match ledger::registered_state(&dir) {
+            Ok(s) => items.push(VaultInfo::from(&s)),
+            Err(_) => unreadable += 1,
+        }
+    }
+    items.sort_by(|a, b| a.root.cmp(&b.root));
+    let mut text = String::new();
+    for item in &items {
+        text.push_str(&item.root);
+        text.push('\n');
+    }
+    if items.is_empty() && unreadable == 0 {
+        text.push_str("登録済みのフォルダはありません。\n");
+    }
+    let mut data = json!({"items":items, "unreadable":unreadable});
+    if unreadable != 0 {
+        data["error"] =
+            json!({"code":"partial_result", "message":"一部の登録を読み取れませんでした。"});
+    }
+    let mut out = success("vault", json, data, text);
+    if unreadable != 0 {
+        out.code = 8;
+        if !json {
+            out.stderr = format!("登録を {unreadable} 件読み取れませんでした。\n");
+        }
+    }
+    Ok(out)
+}
+
 pub fn run(selected: Option<PathBuf>, setup: Setup, json: bool) -> Result<Output> {
     match setup.action {
+        Operation::List if selected.is_none() => list(json),
+        Operation::Current => {
+            let v = Vault::open_history(&ledger::select(selected.as_deref())?)?;
+            let info = VaultInfo::from(&v.state);
+            Ok(success(
+                "vault",
+                json,
+                json!(info),
+                format!("{}\n", info.root),
+            ))
+        }
         Operation::Init(args) if selected.is_none() => register(args, false, json),
         Operation::Join(args) if selected.is_none() => register(args, true, json),
         Operation::Export(args) => super::recovery::export(selected.as_deref(), args, json),
@@ -331,7 +402,9 @@ pub fn run(selected: Option<PathBuf>, setup: Setup, json: bool) -> Result<Output
             }
             let mut next = v.state.settings.clone();
             if let Some(p) = default {
-                next.default_path = Some(default_note(&p)?);
+                let path = default_note(&p)?;
+                v.state.ignore.require_tracked(&path)?;
+                next.default_path = Some(path);
             }
             for e in exclude {
                 let p = permitted(&e)?;
@@ -379,22 +452,31 @@ pub fn run(selected: Option<PathBuf>, setup: Setup, json: bool) -> Result<Output
                     v.save()?;
                 }
             }
-            let message =
-                format!(
-                    "デフォルトのメモ  {}\n同期対象外  {}\n同期対象に戻しても、除外中のバージョンは自動送信しません。現在のバージョンを送るには kakikake vault scope --send-current <バージョンID> --preview を使います。\n{}\n",
-                    safe(next.default_path.as_deref().unwrap_or("未設定")),
-                    safe(&next.excluded.join("、")),
-                    ticket
-                        .as_ref()
-                        .map(|s| format!("確認ID  {s}"))
-                        .unwrap_or_else(
-                            || "除外前に送信したバージョンは同期先に残ります。".to_string()
-                        )
+            let rules = v.state.ignore.custom_count();
+            let excluded = if next.excluded.is_empty() {
+                "指定なし".to_string()
+            } else {
+                safe(&next.excluded.join("、"))
+            };
+            let mut message = format!(
+                "デフォルトのメモ  {}\n標準で記録しない項目  ドットで始まる名前、一時ファイル、{} など\n.kakikakeignore  {rules} 件のルール\n同期だけを除外（--exclude）  {excluded}\n",
+                safe(next.default_path.as_deref().unwrap_or("未設定")),
+                ignore::DIRECTORIES.join("、"),
+            );
+            if next.remote.is_some() {
+                message.push_str(
+                    "--exclude で除外中のバージョンは、対象に戻しても自動送信しません。現在のバージョンを送るには kakikake vault scope --send-current <バージョンID> --preview を使います。\n除外前に送信したバージョンは同期先に残ります。\n",
                 );
+            }
+            if let Some(id) = &ticket {
+                message.push_str(&format!("確認ID  {id}\n"));
+            }
             Ok(success(
                 "vault",
                 json,
-                json!({"default":next.default_path,"excluded":next.excluded,"paused":next.paused,"send_excluded_history":false,"confirmation_id":ticket}),
+                json!({"default":next.default_path,"excluded":next.excluded,"paused":next.paused,
+                    "ignore":{"rules":rules,"default_directories":ignore::DIRECTORIES,"default_files":ignore::FILES,"dot_names":true},
+                    "send_excluded_history":false,"confirmation_id":ticket}),
                 message,
             ))
         }

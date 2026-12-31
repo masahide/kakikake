@@ -178,6 +178,7 @@ impl Vault {
             (path, key)
         };
         scan::check_text(&path, text.as_bytes())?;
+        self.state.ignore.require_tracked(&path)?;
         let (file, heads, before, base) = if let Some(key) = to.as_ref() {
             let h = self.visible_header(key)?;
             let file = h.file.clone();

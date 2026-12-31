@@ -152,18 +152,17 @@ fn regular(meta: &Metadata) -> io::Result<()> {
     Ok(())
 }
 
-fn check_entry(parent: &File, name: &str) -> io::Result<Option<String>> {
-    let stat = statat(parent, name, AtFlags::SYMLINK_NOFOLLOW)?;
-    match FileType::from_raw_mode(stat.st_mode) {
-        FileType::Directory => Ok(None),
-        FileType::RegularFile if stat.st_nlink == 1 && stat.st_uid == geteuid().as_raw() => {
-            Ok(Some(format!("{:x}:{:x}", stat.st_dev, stat.st_ino)))
-        }
-        _ => Err(denied()),
+fn check_file(stat: &rustix::fs::Stat) -> io::Result<()> {
+    if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile
+        || stat.st_nlink != 1
+        || stat.st_uid != geteuid().as_raw()
+    {
+        return Err(denied());
     }
+    Ok(())
 }
 
-pub fn list(root: &Path) -> io::Result<Listing> {
+pub fn list_filtered(root: &Path, skip: impl Fn(&str, bool) -> bool) -> io::Result<Listing> {
     let dir = directory(root)?;
     let id = identity(&dir.metadata()?)?;
     let mut listing = Listing::default();
@@ -181,13 +180,22 @@ pub fn list(root: &Path) -> io::Result<Listing> {
             }
             component(name)?;
             let path = format!("{prefix}{name}");
-            let Some(number) = check_entry(parent, name)? else {
+            let stat = statat(&*parent, name, AtFlags::SYMLINK_NOFOLLOW)?;
+            let kind = FileType::from_raw_mode(stat.st_mode);
+            let ignored = skip(&path, kind == FileType::Directory);
+            if !ignored && kind == FileType::Directory {
                 let dir = child(parent, name, false)?;
                 return Ok(Some((format!("{path}/"), Dir::read_from(&dir)?, dir)));
-            };
-            let path = relative(&path)?;
-            listing.numbers.insert(path.clone(), number);
-            listing.paths.push(path);
+            }
+            if !ignored {
+                check_file(&stat)?;
+                listing.paths.push(relative(&path)?);
+            }
+            if kind == FileType::RegularFile {
+                listing
+                    .numbers
+                    .insert(path, format!("{:x}:{:x}", stat.st_dev, stat.st_ino));
+            }
             Ok(None)
         };
         match step() {
@@ -229,8 +237,8 @@ fn acquire(root: &Path, path: &str, access: Access) -> io::Result<Guard> {
     }
     let parent = PinnedDir::new(here, dir)?;
     parent.check()?;
-    if !new && check_entry(&parent.file, name)?.is_none() {
-        return Err(denied());
+    if !new {
+        check_file(&statat(&parent.file, name, AtFlags::SYMLINK_NOFOLLOW)?)?;
     }
     let flags = OFlags::NOFOLLOW
         | OFlags::CLOEXEC

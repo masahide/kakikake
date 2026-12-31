@@ -170,7 +170,9 @@ class ReleaseTests(unittest.TestCase):
             url = "https://github.com/masahide/kakikake/releases/latest/download/" + name
             with self.subTest(script=name):
                 self.assertNotIn(b"/releases/latest/", self.assets[name])
-                if name.endswith(".sh"):
+                if name == "install.sh":
+                    self.assertIn(f"curl -fsSL {url} | sh", readme.splitlines())
+                elif name.endswith(".sh"):
                     self.assertRegex(readme, rf"curl [^\n]*-\w*L\w* [^\n]*{re.escape(url)} \| sh")
                 else:
                     self.assertIn(f"irm -UseBasicParsing {url} | iex", readme)

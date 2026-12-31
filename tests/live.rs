@@ -3,6 +3,8 @@
 
 #[path = "live/git.rs"]
 mod git;
+#[path = "live/ignore.rs"]
+mod ignore;
 #[path = "live/local.rs"]
 mod local;
 #[path = "live/op.rs"]
@@ -27,6 +29,8 @@ mod resolve;
 mod retention;
 #[path = "live/scope.rs"]
 mod scope;
+#[path = "live/selection.rs"]
+mod selection;
 #[path = "live/support.rs"]
 mod support;
 #[path = "live/watch.rs"]

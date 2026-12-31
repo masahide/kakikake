@@ -49,6 +49,7 @@ fn fixture() -> (State, Catalog) {
         root_id: String::new(),
         device: num(200),
         devices: [(num(200), "受信側".into())].into(),
+        ignore: Default::default(),
         settings: Settings {
             remote: None,
             default_path: None,

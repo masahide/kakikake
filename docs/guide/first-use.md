@@ -6,7 +6,7 @@
 
 ## 先に確認すること
 
-[導入・撤去のスクリプト v0.1.0-preview.3](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.3) は、既定の導入先を本人用の PATH から使えるようにします。[3環境の本体](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1)は引き続き `v0.1.0-preview.1` です。**従来の1行で導入済みなら、新しい導入の1行をもう一度実行するだけです。** 先に撤去する必要はありません。Rust、管理者権限、GitHub へのログインは不要です。
+導入スクリプトは現在、どの環境でも [Kakikake v0.1.0-preview.1](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1) を取得し、既定の導入先を本人用の PATH に追加します。**従来の1行で導入済みなら、新しい導入の1行をもう一度実行するだけです。** 先に撤去する必要はありません。Rust、管理者権限、GitHub へのログインは不要です。
 
 | 確認した環境 | 試用版と取得するファイル | 必要なもの |
 | --- | --- | --- |
@@ -14,7 +14,7 @@
 | WSL Ubuntu 24.04 x86_64 | M3　`kakikake-v0.1.0-preview.1-ubuntu-x86_64.tar.gz` | Linux 側のローカル領域、glibc 2.39 以上、bash または zsh、curl・tar・sha256sum。`/mnt/c` 等の共有ドライブは対象外です |
 | macOS 27.2、Apple Silicon | M3　`kakikake-v0.1.0-preview.1-macos-arm64.tar.gz` | arm64 の bash または zsh、curl・tar・shasum。配布用の署名・公証はしていません。OS が拒否したら保護を解除せずに中止します |
 
-- 一行のコマンドは GitHub の指定版から取得したスクリプトを実行します。実行前に中身を確認できます。Windows は [導入](../../install.ps1) と [撤去](../../uninstall.ps1)、Mac・Ubuntu は [導入](../../install.sh) と [撤去](../../uninstall.sh) です。取得元を信頼できない場合は実行しないでください。
+- コマンドは取得したスクリプトを実行します。Mac・Linux は GitHub の `main` にある [install.sh](../../install.sh) と [uninstall.sh](../../uninstall.sh) を直接読みます。今後の更新も同じ URL に反映されます。Windows は [v0.1.0-preview.3 の公開ファイル](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.3)を使います。実行前に取得元と内容を確認してください。
 - 以下は新しいターミナルで、`KAKIKAKE_INSTALL_DIR` と `KAKIKAKE_INSTALL_ARCHIVE` を設定していない場合の案内です。ユーザー自身が管理するローカルの場所で使います。対象のフォルダは移動せず、リンクや自動同期の対象を避けてください。
 - Mac・Ubuntu の撤去には `lsof` が必要です。`command -v lsof` で確認できます。以前の版IDを取り出す例では別途 Python 3 を使います。2つの試験場所で往復する応用例だけ Git を使います。
 
@@ -28,13 +28,13 @@ irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1
 
 成功したら現在の PowerShell から使えます。既に開いていた別の端末に反映されない場合は、ターミナルアプリを終了して開き直します。実行ポリシーや PowerShell のプロファイルは変更しません。
 
-**Mac・Ubuntu** の bash または zsh で実行します。
+**Mac・Linux** の bash または zsh で実行します。
 
 ```sh
-(set -o pipefail && curl -qfsSL --proto '=https' --proto-redir '=https' https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.3/install.sh | sh)
+curl -qfsS https://raw.githubusercontent.com/masahide/kakikake/main/install.sh | sh
 ```
 
-成功したら新しいターミナルを開くか、今の端末で次の1行を実行します。`curl | sh` で動く子プロセスからは、元のシェルの PATH を変えられないためです。
+`Installed Kakikake` または `already installed` と表示されたら、新しいターミナルを開くか、今の端末で次の1行を実行します。`curl | sh` で動く子プロセスからは、元のシェルの PATH を変えられないためです。
 
 ```sh
 . "$HOME/.kakikake-preview/env"
@@ -175,10 +175,10 @@ test -d "$notes" &&
 irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.3/uninstall.ps1 | iex
 ```
 
-**Mac・Ubuntu の bash または zsh**
+**Mac・Linux の bash または zsh**
 
 ```sh
-(set -o pipefail && curl -qfsSL --proto '=https' --proto-redir '=https' https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.3/uninstall.sh | sh)
+curl -qfsS https://raw.githubusercontent.com/masahide/kakikake/main/uninstall.sh | sh
 ```
 
 - 以前のスクリプトで導入した場合も、この版の撤去手順を使います。元の4点と版別フォルダ、今回の導入が追加したコマンドと PATH の設定が対象です。旧版の撤去手順は新しい設定を認識できません。
@@ -190,6 +190,8 @@ irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1
 - 導入・撤去中は PATH や起動設定を同時に編集しないでください。中断したら完了と見なさず、表示された場所と残存ファイルを確認してください。Mac・Ubuntu では `.kakikake-install.*` に起動設定の一時コピーが、`.kakikake-removing-*` や `.kakikake-path-changing` に作業の途中経過が残る場合があります。設定内容を含み得るため共有しないでください。
 
 ## 取得と照合で止まった場合
+
+Mac・Linux では、導入時に `Installed Kakikake` または `already installed`、撤去時に `Removed Kakikake` が表示されたことを確認してください。通常の `curl | sh` では取得に失敗しても末尾の `sh` が成功を返す場合があります。自動処理で終了コードを使う場合は、同じ bash または zsh で先に `set -o pipefail` を有効にします。
 
 1. [リリース一覧](https://github.com/masahide/kakikake/releases)の版と対象環境を確認します。通信中のエラーや SHA-256 の不一致があれば、途中のファイルを使わず取得元を確かめます。
 2. 直接ダウンロードする場合は、同じリリースの `SHA256SUMS` にあるファイル名と値を照合します。Windows は `Get-FileHash -Algorithm SHA256 -LiteralPath .\ファイル名`、Ubuntu は `sha256sum ファイル名`、Mac は `shasum -a 256 ファイル名` を使えます。ハッシュは内容の一致を確認するための値で、配布者の署名ではありません。

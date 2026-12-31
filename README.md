@@ -14,7 +14,7 @@
 - [手元のファイルのコピーを登録する](./docs/guide/first-use.md#手元のファイルのコピーを登録する)
 - [非公開の GitHub リポジトリで複数端末を同期する](./docs/guide/live-vault.md#githubで同期する)
 
-以下の[導入スクリプト](./docs/guide/first-use.md#先に確認すること)は公開済みの本体 `v0.1.0-preview.1` を取得し、本人用の PATH にコマンドの場所を加えます。`KAKIKAKE_INSTALL_DIR` で[別の場所を指定した場合](./docs/guide/first-use.md#別の場所に導入済みの場合)は PATH を変更しません。短いヘルプや `watch logs -f` は[ソースからビルドした開発版](#開発用にソースからビルドする場合)で使えます。
+以下の[導入スクリプト](./docs/guide/first-use.md#先に確認すること)は現在、公開済みの本体 `v0.1.0-preview.1` を取得し、本人用の PATH にコマンドの場所を加えます。`KAKIKAKE_INSTALL_DIR` で[別の場所を指定した場合](./docs/guide/first-use.md#別の場所に導入済みの場合)は PATH を変更しません。短いヘルプや `watch logs -f` は[ソースからビルドした開発版](#開発用にソースからビルドする場合)で使えます。
 
 ### Windows x64
 
@@ -43,13 +43,13 @@ irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1
 
 ### Apple Silicon Mac と Linux x86_64
 
-確認済みは macOS 27.2 と WSL Ubuntu 24.04 です。Mac はネイティブのターミナル、Ubuntu は Linux 側のローカル領域で、bash または zsh から実行します。
+Mac はネイティブのターミナル、WSL は Ubuntu 側の bash または zsh で実行します。[確認済みの環境と取得元](./docs/guide/first-use.md#先に確認すること)も参照してください。
 
 ```sh
-(set -o pipefail && curl -qfsSL --proto '=https' --proto-redir '=https' https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.3/install.sh | sh)
+curl -qfsS https://raw.githubusercontent.com/masahide/kakikake/main/install.sh | sh
 ```
 
-成功したら、新しいターミナルを開きます。**今のターミナルですぐ使う**には、表示された次の1行を実行してください。
+`Installed Kakikake` または `already installed` と表示されたら、新しいターミナルを開きます。**今のターミナルですぐ使う**には、表示された次の1行を実行してください。
 
 ```sh
 . "$HOME/.kakikake-preview/env"
@@ -60,19 +60,19 @@ kakikake --help
 ```
 
 <details>
-<summary>Mac・Ubuntu の試用版を取り除く</summary>
+<summary>Mac・Linux の試用版を取り除く</summary>
 
 [常駐の停止と注意点](./docs/guide/first-use.md#取り除く)を確認し、導入先の外で実行します。
 
 ```sh
-(set -o pipefail && curl -qfsSL --proto '=https' --proto-redir '=https' https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.3/uninstall.sh | sh)
+curl -qfsS https://raw.githubusercontent.com/masahide/kakikake/main/uninstall.sh | sh
 ```
 
 </details>
 
 使い方が表示されれば起動確認は完了です。ここまでで記録・常駐・同期は始まりません。
 
-[実ファイルで履歴を確かめる](./docs/guide/first-use.md#実ファイルで履歴を確かめる) ／ [設定の変更点と取り除き方](./docs/guide/first-use.md#取り除く) ／ [スクリプト v0.1.0-preview.3](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.3) ／ [本体 v0.1.0-preview.1](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1)
+[実ファイルで履歴を確かめる](./docs/guide/first-use.md#実ファイルで履歴を確かめる) ／ [設定の変更点と取り除き方](./docs/guide/first-use.md#取り除く) ／ [公開済みスクリプト v0.1.0-preview.3](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.3) ／ [本体 v0.1.0-preview.1](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1)
 
 試用中は原本とバックアップを別に残すことをおすすめします。作業ファイルは平文です。同期先を指定すると初回の取り込みから送受信し、Git には暗号化された履歴が残ります。
 

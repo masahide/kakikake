@@ -21,8 +21,8 @@ pub(super) fn reason_name(code: &str) -> &'static str {
         "scan_pending" => "判定待ち",
         "history_pruned" => "履歴を整理済み",
         "unreadable" => "読み取り失敗",
-        "not_downloaded" => "このPCに未取得",
-        "ref_not_found" => "指定の版をこのPCで確認できません",
+        "not_downloaded" => "このPCに未ダウンロード",
+        "ref_not_found" => "指定したバージョンがこのPCに見つかりません",
         "sync_unverified" => "同期を再確認できませんでした",
         "sync_paused" => "同期を停止しています",
         _ => "未確認",
@@ -50,7 +50,7 @@ pub(super) fn render(reply: &Reply<'_>) -> Output {
     if let Some(time) = &reply.coverage.last_cloud_check {
         writeln!(
             text,
-            "クラウドの最終確認  {} {}{}",
+            "同期先の最終確認  {} {}{}",
             &time[..10],
             &time[11..16],
             offset(time)
@@ -181,17 +181,17 @@ fn render_row(text: &mut String, row: &Row<'_>) {
             history,
         } => {
             let state = if *is_deleted {
-                "過去の版（ファイルは削除済み）"
+                "過去のバージョン（ファイルは削除済み）"
             } else if *is_current {
-                "現在の版"
+                "現在のバージョン"
             } else {
-                "過去の版"
+                "過去のバージョン"
             };
             write!(text, "  {state}").unwrap();
             if let Some(group) = history {
                 write!(
                     text,
-                    "  {} → {}（{}版）",
+                    "  {} → {}（バージョン数 {}）",
                     group.first_ref, row.id, group.version_count
                 )
                 .unwrap();
@@ -255,9 +255,9 @@ fn render_row(text: &mut String, row: &Row<'_>) {
                 render_location(text, &attachment.location);
             }
             for (name, refs) in [
-                ("前の版", previous_refs),
-                ("次の版", next_refs),
-                ("現在", &row.current_refs),
+                ("前のバージョン", previous_refs),
+                ("次のバージョン", next_refs),
+                ("現在のバージョン", &row.current_refs),
             ] {
                 if !refs.is_empty() {
                     writeln!(text, "  {name}  {}", refs.join("  ")).unwrap();
@@ -269,9 +269,9 @@ fn render_row(text: &mut String, row: &Row<'_>) {
 
 fn render_location(text: &mut String, location: &Availability<'_>) {
     let state = match location.state {
-        "local" if location.local_path.is_none() => "このPCの台帳に保存済み",
-        "local" => "取得済み",
-        "not_downloaded" => "未取得",
+        "local" if location.local_path.is_none() => "このPCの履歴データベースに保存済み",
+        "local" => "ダウンロード済み",
+        "not_downloaded" => "未ダウンロード",
         "history_pruned" => "整理済み",
         "broken_link" => "リンク切れ",
         _ => "未確認",

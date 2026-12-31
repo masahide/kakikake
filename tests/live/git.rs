@@ -25,24 +25,24 @@ fn pad_cache_path(pc: &mut Pc, length: usize) {
 fn long_git_cache_allows_join_and_round_trip() {
     let f = Fixture::new();
     let a = f.init();
-    let first = a.create(NOTE, "最初の版");
+    let first = a.create(NOTE, "最初のバージョン");
     assert_eq!(a.run(&["sync"])["sent"], 1);
 
     // 既知の失敗例と同じ 205 文字以上にして、pack の絶対パスを MAX_PATH より長くする。
     let mut b = f.pc("試験端末B");
     pad_cache_path(&mut b, 205);
     b.register(&f, "join", &[], 0);
-    b.assert_text(NOTE, &first, "最初の版");
+    b.assert_text(NOTE, &first, "最初のバージョン");
     b.run(&["sync", "pause"]);
     let second = b.append(&first, "参加側の追記");
     assert_eq!(b.run(&["status", &second])["cloud"]["state"], "pending");
     assert_eq!(b.run(&["sync", "resume"])["sent"], 1);
     assert_eq!(a.run(&["sync"])["applied"], 1);
-    a.assert_text(NOTE, &second, "最初の版\n参加側の追記");
+    a.assert_text(NOTE, &second, "最初のバージョン\n参加側の追記");
     let third = a.append(&second, "作成側の返信");
     assert_eq!(a.run(&["sync"])["sent"], 1);
     assert_eq!(b.run(&["sync"])["applied"], 1);
-    b.assert_text(NOTE, &third, "最初の版\n参加側の追記\n作成側の返信");
+    b.assert_text(NOTE, &third, "最初のバージョン\n参加側の追記\n作成側の返信");
     assert_eq!(a.ids(), b.ids());
 }
 
@@ -76,10 +76,10 @@ fn check_path_error(pc: &Pc, f: &Fixture, action: &str) {
     assert_eq!(err["reason"], "management_path_too_long");
     let message = err["message"].as_str().unwrap();
     for word in [
-        "管理領域",
+        "データフォルダ",
         "長すぎ",
-        "原本",
-        "控え",
+        "作業ファイル",
+        "同期キー",
         "未送信",
         "短い",
         "KAKIKAKE_HOME",
@@ -520,7 +520,7 @@ fn held_revision_never_reaches_a_peer_and_git_objects_contain_no_cleartext() {
     a.fails(&["show", hidden], "", 4, "content_withheld");
     assert_eq!(a.run(&["sync"])["sent"], 0);
     assert_eq!(f.tip(), before);
-    let corrected = "安全な内容へ差し替えた別の版";
+    let corrected = "安全な内容へ差し替えた別のバージョン";
     fs::write(file, corrected).unwrap();
     assert_eq!(a.run(&["sync"])["sent"], 1);
     let b = f.join("試験端末B");

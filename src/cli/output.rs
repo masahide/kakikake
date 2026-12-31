@@ -173,7 +173,7 @@ struct Availability<'a> {
 
 fn availability(location: &Location) -> Availability<'_> {
     let (state, local_path) = match location {
-        // 台帳にある原文と、検証していない作業ファイルの場所を区別する。
+        // 履歴データベースにある原文と、検証していない作業ファイルの場所を区別する。
         Location::Local(path) if path.is_empty() => ("local", None),
         Location::Local(path) => ("local", Some(path.as_str())),
         Location::NotDownloaded => ("not_downloaded", None),
@@ -207,11 +207,20 @@ fn failure_info(error: QueryError) -> Failure {
         ),
         QueryError::RefNotFound => (
             "ref_not_found",
-            "このPCの記録では指定した版を確認できません。",
+            "指定したバージョンがこのPCに見つかりません。",
         ),
-        QueryError::NotDownloaded => ("not_downloaded", "指定した版はこのPCに未取得です。"),
-        QueryError::HistoryPruned => ("history_pruned", "指定した版は整理済みです。"),
-        QueryError::ContentWithheld => ("content_withheld", "指定した版の内容を表示できません。"),
+        QueryError::NotDownloaded => (
+            "not_downloaded",
+            "指定したバージョンはこのPCにまだダウンロードされていません。",
+        ),
+        QueryError::HistoryPruned => (
+            "history_pruned",
+            "指定したバージョンの内容は履歴の整理で削除されました。",
+        ),
+        QueryError::ContentWithheld => (
+            "content_withheld",
+            "指定したバージョンの内容を表示できません。",
+        ),
         QueryError::VaultLocked => ("vault_locked", "Vaultはロック中です。"),
         QueryError::PartialResult => ("partial_result", "指定した範囲の一部だけを確認できました。"),
         QueryError::IoError => ("io_error", "読み取りに失敗しました。"),

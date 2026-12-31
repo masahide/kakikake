@@ -158,7 +158,7 @@ fn create(
         ledger::ensure_separate(&dest.path, &k.path)?;
     }
     let mut include = args.include;
-    // 履歴バックアップは通常削除前の保持中の版を含む。
+    // 履歴バックアップは通常削除前の保持中のバージョンを含む。
     // 平文のエクスポートでは --deleted を独立に選んでもらう。
     if key.is_some() && include.history {
         include.deleted = true;
@@ -237,7 +237,7 @@ fn report(command: &str, plan: &Plan, preview: Option<Preview<'_>>, json: bool) 
     }
     writeln!(
         message,
-        "履歴 {}　通常削除済みの記録 {}",
+        "履歴 {}　削除したファイルの記録 {}",
         if plan.include.history {
             "あり"
         } else {
@@ -252,7 +252,7 @@ fn report(command: &str, plan: &Plan, preview: Option<Preview<'_>>, json: bool) 
     .unwrap();
     message.push_str(match command {
         "backup" => "暗号化バックアップの記録を確認します。\n",
-        "vault" => "このPCの記録済みの版が対象です。未記録の保存は含みません。\n",
+        "vault" => "このPCで記録済みのバージョンが対象です。未記録の変更は含みません。\n",
         _ => "復元元にない未送信の編集は戻せません。\n",
     });
     if let Some((ticket, dest, key)) = preview {
@@ -263,8 +263,8 @@ fn report(command: &str, plan: &Plan, preview: Option<Preview<'_>>, json: bool) 
         if let Some(key) = key {
             let file = key.path.to_str().ok_or(Error::Invalid)?;
             data["key_file"] = json!(file);
-            writeln!(message, "新しく作る復元用キーの控え  {}", safe(file)).unwrap();
-            message.push_str("控えだけでは完了を確認できません。作成後は同じ組み合わせで backup verify を実行してください。\n");
+            writeln!(message, "復元キーの保存先  {}", safe(file)).unwrap();
+            message.push_str("作成後はバックアップと復元キーを指定して kakikake backup verify を実行してください。\n");
             data["verify_with_key_file"] = json!(true);
         } else {
             message.push_str("暗号化されていないファイルを出力します。\n");
@@ -274,7 +274,7 @@ fn report(command: &str, plan: &Plan, preview: Option<Preview<'_>>, json: bool) 
     }
     writeln!(
         message,
-        "対象 {}版  原文 {}バイト  同期の開始なし",
+        "対象バージョン数 {}  データサイズ {} バイト  同期は開始しません",
         plan.items.len(),
         plan.bytes()
     )
@@ -293,7 +293,7 @@ fn report(command: &str, plan: &Plan, preview: Option<Preview<'_>>, json: bool) 
         writeln!(message, "確認が必要  {}  {count}件", safe(reason)).unwrap();
     }
     if working::needs_scan(plan) {
-        let step = "出力元に未記録の変更があったか、原本を確認できませんでした。出力は記録済みの版のみです。元のPCで保存を終え、原本を読める状態にしてから scan と status を実行し、--preview で再確認してください。";
+        let step = "未記録の変更があるか、作業ファイルを読み取れませんでした。出力には記録済みのバージョンだけが含まれます。元のPCで保存を終え、ファイルを読める状態にしてから scan と status を実行し、--preview で再確認してください。";
         data["next_step"] = json!(step);
         writeln!(message, "{step}").unwrap();
     }

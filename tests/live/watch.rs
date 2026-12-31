@@ -157,7 +157,7 @@ fn rapid_external_saves_preserve_the_final_bytes_and_only_complete_versions() {
     }
     assert!(seen.contains(&0) && seen.contains(&1000));
     eprintln!(
-        "1000回すべて初回で保存、最長 {max_delay:?}、記録 {}版",
+        "1000回すべて初回で保存、最長 {max_delay:?}、記録したバージョン数 {}",
         ids.len()
     );
 }

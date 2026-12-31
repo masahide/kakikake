@@ -35,7 +35,7 @@ fn missing_candidate_can_be_cancelled_but_never_implies_a_deletion() {
     let first = pc.create(NOTE, "初稿");
     let original = pc.root.join(NOTE);
     let moved = pc.root.join("別名.md");
-    fs::rename(&original, pc.root.join("旧版.tmp")).unwrap();
+    fs::rename(&original, pc.root.join("旧稿.tmp")).unwrap();
     fs::write(&original, "候補").unwrap();
     pc.run(&["scan"]);
     let file = hold(&pc, "identity_unknown");

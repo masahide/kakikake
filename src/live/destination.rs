@@ -4,7 +4,7 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 
 pub const NOTICE: &str = ".Kakikake-出力未完了.txt";
-pub const GUIDANCE: &str = "中断時に .Kakikake-出力未完了.txt があれば未完了です。指定先に平文が残る場合があります。原本を残し、新しい場所でやり直してください。\n";
+pub const GUIDANCE: &str = "中断時に .Kakikake-出力未完了.txt があれば未完了です。指定先に平文が残る場合があります。元のファイルを残し、新しい場所でやり直してください。\n";
 const EXPLANATION: &str = "このフォルダの出力は完了していません。原本と既存の控えを残し、新しい出力先でもう一度実行してください。\r\n";
 
 pub fn ensure_complete(root: &Path) -> Result<()> {

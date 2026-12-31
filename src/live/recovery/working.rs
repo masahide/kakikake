@@ -47,7 +47,7 @@ pub(super) fn inspect(v: &Vault, plan: &mut Plan) -> Result<[u8; 32]> {
         let hash = digest(&Zeroizing::new(snapshot.bytes));
         fingerprint.update(serde_json::to_vec(&(path, &snapshot.identity, &hash))?);
 
-        // 実際に反映した版と照合する。受信しただけの版や時刻・サイズからは推定しない。
+        // 実際に反映したバージョンと照合する。受信しただけのバージョンや時刻・サイズからは推定しない。
         let Some((file, binding)) = bound else {
             plan.issue(CHANGED);
             continue;

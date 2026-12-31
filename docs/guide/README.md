@@ -16,18 +16,18 @@ kakikake log
 kakikake search "北口" --history
 ```
 
-そのときの全文を読むには、一覧でファイル名の左にある32桁の英数字をコピーし、`版ID` と置き換えます。手元のファイルは変わりません。
+ファイル名の左にある32桁の英数字が**バージョンID**です。下の `バージョンID` を読みたい履歴の ID に置き換えると、その時点の全文を表示できます。手元のファイルは変わりません。
 
 ```sh
-kakikake show 版ID
+kakikake show バージョンID
 ```
 
 | やりたいこと | コマンド |
 | --- | --- |
 | 昨日の変更を見る | `kakikake log yesterday` |
-| 一つのファイルの履歴をたどる | `kakikake log --file 版ID` |
-| 現在の内容と比べる | `kakikake show 版ID --compare current` |
-| 2〜5行目だけ読む | `kakikake show 版ID --lines 2-5` |
+| 一つのファイルの履歴をたどる | `kakikake log --file バージョンID` |
+| 現在の内容と比べる | `kakikake show バージョンID --compare current` |
+| 2〜5行目だけ読む | `kakikake show バージョンID --lines 2-5` |
 
 ## 自動記録を管理する
 
@@ -40,9 +40,9 @@ kakikake show 版ID
 
 端末を再起動したら `kakikake watch start` で再開します。同期先を登録している場合は、自動記録中に[同期](./sync.md#自動で同期する)も行います。
 
-### 常駐の動作ログ
+### 自動記録と同期のログ
 
-[開発版](./notes.md#対応環境とバージョン)では、`kakikake watch logs` で直近50件の記録・同期の動作を読めます。新しいログも続けて表示するには次のコマンドを使います。
+[開発ビルド](./notes.md#対応環境とバージョン)では、`kakikake watch logs` で直近50件のログを読めます。新しいログも続けて表示するには次のコマンドを使います。
 
 ```sh
 kakikake watch logs -f

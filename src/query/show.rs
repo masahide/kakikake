@@ -31,7 +31,7 @@ pub struct ShownAttachment<'a> {
 }
 
 impl Reader {
-    /// 比較時は元の版を先頭、比較先をその後に返す。拒否時はどちらの原文も返さない。
+    /// 比較時は元のバージョンを先頭、比較先をその後に返す。拒否時はどちらの原文も返さない。
     pub fn show(&self, query: Show<'_>) -> Report<Vec<ShowItem<'_>>> {
         if self.locked {
             return Report::failure(QueryError::VaultLocked);
@@ -99,7 +99,7 @@ impl Reader {
         id: VersionId,
         coverage: &mut Coverage,
     ) -> Result<Vec<VersionId>, QueryError> {
-        // 名指しした版を読めないときは、そのファイルの情報も展開しない。
+        // 名指ししたバージョンを読めないときは、そのファイルの情報も展開しない。
         let record = self.read(id).map_err(|reason| {
             coverage.issue(reason, Some(0));
             reason.error()

@@ -1,4 +1,4 @@
-//! 本人専用の管理領域と SQLite。暗号化した台帳と個別の原文を同じトランザクションで保存する。
+//! 本人専用のデータフォルダと SQLite。暗号化した履歴情報とファイルの内容を同じトランザクションで保存する。
 use super::crypto::{self, Key};
 use super::model::*;
 use super::{Error, Result, fs};
@@ -155,7 +155,7 @@ fn connect(dir: &Path, new: bool) -> Result<Connection> {
     Ok(db)
 }
 
-// 常駐の診断記録は独立した表だけを使う。追従する間 writer.lock を保持しない。
+// 自動記録のログには専用テーブルを使う。ログの表示中は writer.lock を保持しない。
 pub(super) fn watch_db(dir: &Path, write: bool) -> Result<Connection> {
     crypto::check_private_dir(dir)?;
     if write {
@@ -233,8 +233,8 @@ pub fn select(path: Option<&Path>) -> Result<PathBuf> {
     }
 }
 
-/// watch status / stop / logs 専用。作業フォルダを移動した後でも登録名から本人の管理領域を
-/// 特定できる。ここで得たパスを原本の読み書きや新規の常駐起動には用いない。
+/// watch status / stop / logs 専用。作業フォルダを移動した後でも登録名から本人のデータフォルダを
+/// 特定できる。ここで得たパスを原本の読み書きや自動記録の開始には用いない。
 pub fn select_control(path: Option<&Path>) -> Result<PathBuf> {
     if let Some(path) = path
         && !path.as_os_str().is_empty()
@@ -252,12 +252,12 @@ pub fn select_control(path: Option<&Path>) -> Result<PathBuf> {
     select(path)
 }
 
-// 他の作業領域の内部に管理ファイルや復元用の控えを置かない。
+// 他の作業領域の内部に管理ファイルやキーファイルを置かない。
 pub fn validate_layout(root: &Path, extra: &[&Path]) -> Result<()> {
     validate_locations(root, extra, true)
 }
 
-// 復元先とバックアップの控えは、登録済みの別 Vault の作業領域にも置かない。
+// 復元先と復元キーは、登録済みの別 Vault の作業領域にも置かない。
 pub fn validate_output(path: &Path) -> Result<()> {
     // 登録情報の直下に限らず、本人が管理用に分けた領域全体を出力先から外す。
     ensure_separate(home()?.parent().ok_or(Error::Invalid)?, path)?;
@@ -394,13 +394,13 @@ impl Vault {
     pub fn commit(&mut self, blocks: &[(&str, &[u8])]) -> Result<()> {
         self.store(blocks, &[])
     }
-    // 本文の取り除きと、対応する台帳の遷移を必ず同じトランザクションで行う。
+    // 本文の取り除きと、対応する履歴情報の更新を必ず同じトランザクションで行う。
     pub fn remove_bodies(&mut self, ids: &[&str]) -> Result<()> {
         self.store(&[], ids)
     }
     fn store(&mut self, blocks: &[(&str, &[u8])], remove: &[&str]) -> Result<()> {
-        // 旧版は Transfer の未知フィールドを無視して上書きする。整理済み本文と
-        // 配布停止後の別名・判断を忘れないよう、利用時だけ台帳の読取条件を更新する。
+        // 旧バージョンは Transfer の未知フィールドを無視して上書きする。整理済み本文と
+        // 配布停止後の別名・判断を忘れないよう、利用時だけ履歴データベースの読取条件を更新する。
         let sync = &self.state.sync;
         if !sync.pruned.is_empty()
             || !sync.quarantine_resolved.is_empty()

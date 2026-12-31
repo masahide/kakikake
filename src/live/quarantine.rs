@@ -248,7 +248,7 @@ fn description(items: &[Part], action: &str, location: Option<&Path>, file: &str
         "rescue" => "表示できる分を暗号化せず新規出力します。隔離は継続します。\n",
         _ => "判断を保留します。--rescue <新規フォルダ> で救出し、内容を確認後に --release <救出先> で解除できます。--discard で破棄できます。\n"
     });
-    msg.push_str("原本と配布停止は維持します。後で保存した変更は scan で再び隔離します。完全削除は未完了です。\n");
+    msg.push_str("作業ファイルは変更せず、配布停止も維持します。後で保存した変更は scan で再び隔離します。完全削除は未完了です。\n");
     msg
 }
 
@@ -292,7 +292,7 @@ pub fn run(v: &mut Vault, args: Options, as_json: bool) -> Result<Output> {
         "withheld":held,"destination":location,"original_unchanged":true,"resolved":false,
         "distribution_stopped":true,"erased":false,"preview":args.preview});
     if args.discard || release.is_some() {
-        message.push_str("確定後の台帳は旧版では開けません。\n");
+        message.push_str("確定後は以前のバージョンで履歴データベースを開けなくなります。\n");
         data["requires_updated_reader"] = json!(true);
         data["management_format_after"] = json!(2);
     }
@@ -350,7 +350,7 @@ pub fn run(v: &mut Vault, args: Options, as_json: bool) -> Result<Output> {
                 return Ok(out);
             }
         } else {
-            // 記録本体だけを処理し、旧パス・実体の識別と再配布防止に必要な台帳は残す。
+            // 記録本体だけを処理し、旧パス・実体の識別と再配布防止に必要な履歴データベースは残す。
             v.state
                 .sync
                 .quarantine_resolved

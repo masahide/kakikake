@@ -229,7 +229,7 @@ pub fn context<'a>(vault: &'a str, h: &'a Header, name: &'a str) -> [&'a str; 5]
     ["object-v1", vault, &h.file, &h.id, name]
 }
 
-// 隠した版そのものも、そのIDも送らない。公開できる直近の祖先まで進み、比較不可にする。
+// 隠したバージョンそのものも、そのIDも送らない。公開できる直近の祖先まで進み、比較不可にする。
 pub fn projected(state: &State, h: &Header, public: &BTreeSet<String>) -> Result<Header> {
     let mut out = h.clone();
     out.parents.clear();

@@ -1,4 +1,4 @@
-//! バックアップは毎回独立した保管先IDと専用キーで作る。同期の鍵・端末の鍵は出さない。
+//! バックアップは毎回独立した保管先IDと専用キーで作る。同期キーや端末用キーは出さない。
 use super::super::destination::write_ciphertext;
 use super::*;
 use std::collections::BTreeSet;
@@ -31,7 +31,7 @@ pub(super) fn create(
             }
         }
         write_ciphertext(dir, INDEX, &index)?;
-        // 書き込みが終わってから控えを新規作成し、保存した控えでも読めることを確認する。
+        // 書き込みが終わってから復元キーのファイルを作成し、保存したキーでも読めることを確認する。
         key.export(&key_file.path, &vault)?;
         let (saved_id, saved_key) = Key::import(&key_file.path)?;
         if saved_id != vault

@@ -457,7 +457,7 @@ impl Repo {
     }
 
     fn prepare(&self, args: &[&str]) -> Result<Command, Fault> {
-        // 常駐中に設定が変更された場合も、その設定で外部プロセスを起動しない。
+        // 自動記録中に設定が変更された場合も、その設定で外部プロセスを起動しない。
         self.check_cache()?;
         if self.remote.protocol == "file"
             && matches!(args.first(), Some(&"ls-remote" | &"fetch" | &"push"))

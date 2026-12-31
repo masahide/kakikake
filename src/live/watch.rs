@@ -104,16 +104,16 @@ fn answer(json: bool, active: bool) -> Output {
         json,
         json!({"running":active}),
         if active {
-            "常駐記録は実行中です。\n"
+            "自動記録は実行中です。\n"
         } else {
-            "常駐記録は停止しています。\n"
+            "自動記録は停止しています。\n"
         }
         .to_string(),
     )
 }
 
 fn stopped(json: bool, complete: bool) -> Output {
-    let mut message = "常駐記録は停止しています。\n".to_string();
+    let mut message = "自動記録は停止しています。\n".to_string();
     if !complete {
         message.push_str("終了時に確認できなかった変更があります。作業フォルダとファイルを確認し、scan を実行してください。\n");
     }
@@ -137,7 +137,7 @@ pub fn run(root: &Path, opts: Watch, json: bool) -> Result<Output> {
         // 起動要求から子の owner.lock 取得までの隙間も含めて開始と停止を直列化。
         let _control = ledger::lease(&dir, "control.lock", Duration::ZERO)?;
         if !held(&dir, "watch.lock")? {
-            // 前景で初回照合中なら owner.lock の取得が Busy になり、停止成功とは答えない。
+            // フォアグラウンドで初回スキャン中なら owner.lock の取得が Busy になり、停止成功とは答えない。
             let _idle = ledger::lease(&dir, "owner.lock", Duration::ZERO)?;
             return Ok(answer(json, false));
         }

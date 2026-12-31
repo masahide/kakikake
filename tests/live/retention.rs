@@ -36,7 +36,7 @@ fn preview_is_bound_to_retention_and_preserves_newest_attachment_and_protected_f
     pc.local_init(&[], 0);
     let first = pc.create("一.md", "一行目");
     let second = pc.append(&first, "二行目");
-    let protected = pc.create("二.md", "保護対象の旧版");
+    let protected = pc.create("二.md", "保護対象の旧バージョン");
     fs::write(pc.root.join("二.md"), "TEST_WITHHOLD").unwrap();
     fs::write(pc.root.join("図.png"), b"old").unwrap();
     pc.run(&["scan"]);

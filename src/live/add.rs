@@ -275,7 +275,7 @@ impl Vault {
                 .join("\n");
             let summary = diff.lines().map(safe).collect::<Vec<_>>().join("\n");
             let msg = format!(
-                "変更案  {}（まだ保存していません）\n{summary}\n確認ID  {token}\n",
+                "プレビュー  {}（まだ保存していません）\n{summary}\n確認ID  {token}\n",
                 safe(&path)
             );
             return Ok(success(

@@ -40,6 +40,9 @@ fn help_is_scoped_to_the_command_even_with_global_options() {
         assert!(!usage.contains("--demo") && !usage.contains("デモ"));
         assert_eq!(execute(&[name, "-h"]).stdout, usage);
     }
+    for args in [&["--help"][..], &["show", "--help"], &["restore", "--help"]] {
+        assert!(execute(args).stdout.contains("バージョンID"));
+    }
     let logs = execute(&["--vault=log", "watch", "logs", "--help"]);
     assert!(logs.stdout.contains("watch logs -n 0 -f"));
     assert!(!logs.stdout.contains("--key-file"));

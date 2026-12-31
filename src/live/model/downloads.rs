@@ -2,7 +2,7 @@ use super::State;
 use std::collections::{BTreeMap, BTreeSet};
 
 impl State {
-    /// 同期範囲外の未取得版と、その版がないと台帳へ登録できない子孫。
+    /// 同期範囲外の未ダウンロードのバージョンと、そのバージョンがないと履歴データベースへ登録できない子孫。
     /// 到着順や ID の大小に依存せず、取得済みの親は再取得しない。
     pub fn blocked_downloads(&self) -> BTreeSet<String> {
         let awaiting = &self.sync.awaiting;

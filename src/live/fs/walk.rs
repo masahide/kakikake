@@ -1,4 +1,4 @@
-//! 常駐が読み取るときは、親の書き込み共有を許したまま、開いた親から
+//! 自動記録で読み取るときは、親の書き込み共有を許したまま、開いた親から
 //! 末尾の1要素だけをたどる。列挙のために原本を個別に開くと置換を妨げる。
 //! https://learn.microsoft.com/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntqueryinformationbyname
 use super::{component, denied, handle, invalid};

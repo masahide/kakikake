@@ -134,7 +134,7 @@ fn sealed(v: &Vault, batch: &[&Object]) -> BTreeMap<String, Vec<u8>> {
 #[test]
 fn resume_verifies_staged_bytes_before_visibility_and_receipts() {
     use std::{env, process::Command};
-    // 管理領域を一時ディレクトリに限定し、並行テストの環境変数を変更しない。
+    // データフォルダを一時ディレクトリに限定し、並行テストの環境変数を変更しない。
     if env::var_os("KAKIKAKE_TEST_TRANSFER_CHILD").is_none() {
         let temp = tempfile::tempdir().unwrap();
         let result = Command::new(env::current_exe().unwrap())
@@ -161,7 +161,7 @@ fn resume_verifies_staged_bytes_before_visibility_and_receipts() {
     s.root_id = fs::root_identity(&root).unwrap();
     let mut v = Vault::create(root.clone(), s, Key::generate().unwrap()).unwrap();
 
-    // 対象外の版や未取得の親を持つ子は、本文の取得結果を見る前に拒む。
+    // 対象外のバージョンや未取得の親を持つ子は、本文の取得結果を見る前に拒む。
     for o in &c.entries[..3] {
         assert_eq!(
             accept_batch(&mut v, &[o], 0, BTreeMap::new()),
@@ -200,7 +200,7 @@ fn resume_verifies_staged_bytes_before_visibility_and_receipts() {
     assert!(collect_receipts(&v, &mut c).unwrap());
     assert_eq!(c.receipts.len(), 4);
 
-    // 受信時の再スキャンで保留した版は通知しない。
+    // 受信時の再スキャンで保留したバージョンは通知しない。
     let hidden = object(6, 60, "public/TEST_WITHHOLD.md", &[]);
     v.state.sync.awaiting.insert(num(6), hidden.h.clone());
     let encrypted = sealed(&v, &[&hidden]);
@@ -225,7 +225,7 @@ fn resume_verifies_staged_bytes_before_visibility_and_receipts() {
     assert_eq!(v.raw(&num(5)).unwrap(), b"different");
     assert!(!collect_receipts(&v, &mut c).unwrap());
 
-    // 通知済みの版は再読せず、未通知の版は送信直前に再検証する。
+    // 通知済みのバージョンは再読せず、未通知のバージョンは送信直前に再検証する。
     v.state.versions[0].h.digest = digest(b"changed");
     assert!(!collect_receipts(&v, &mut c).unwrap());
     c.receipts.remove(&num(1));

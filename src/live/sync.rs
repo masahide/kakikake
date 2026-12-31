@@ -308,7 +308,7 @@ pub fn purge(
     if count == 0 {
         return Err(Error::NotFound);
     }
-    // 別のPCが公開した未取得の版を、手元で内容を確認する前に配布停止しない。
+    // 別のPCが公開した未取得のバージョンを、手元で内容を確認する前に配布停止しない。
     if c.entries
         .iter()
         .any(|o| o.h.file == file && v.state.entry(&o.h.id).is_none())
@@ -379,7 +379,7 @@ pub fn purge(
             "may_require_updated_reader":true,"upgrade_on":["stopped_file_renamed","quarantine_resolved"],
             "action":"stop_distribution","deletes_working_files":false}),
             format!(
-                "このファイルの公開済み{count}版の配布を停止します。各PCの原本と台帳は残ります。\n表示可能な版  {}\n登録端末  {}\n{why}\n配布停止後の改名を記録した端末や隔離を解除・破棄した端末では、以後その台帳を旧版で開けません。\n確認ID  {token}\n",
+                "このファイルの同期済みバージョン（{count}件）の配布を停止します。各PCの作業ファイルと履歴データベースは残ります。\n表示できるバージョン  {}\n登録端末  {}\n{why}\n配布停止後のファイル名変更を記録した端末や、隔離を解除・破棄した端末では、以前のバージョンで履歴データベースを開けなくなります。\n確認ID  {token}\n",
                 visible
                     .iter()
                     .map(|s| s.as_str())
@@ -418,6 +418,7 @@ pub fn purge(
         "vault",
         json,
         json!({"file_id":file,"stopped":true,"erased":false,"erasure":super::status::erasure(&v.state)}),
-        "配布停止を登録しました。原本や同期先の履歴は残っており、完全消去は未完了です。\n".into(),
+        "配布停止を登録しました。作業ファイルや同期先の履歴は残っており、完全消去は未完了です。\n"
+            .into(),
     ))
 }

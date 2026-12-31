@@ -1,4 +1,4 @@
-//! 保存・上書きしたファイルを、新しい CLI プロセスから版IDでたどる。
+//! 保存・上書きしたファイルを、新しい CLI プロセスからバージョンIDでたどる。
 use super::support::{Fixture, Pc};
 use serde_json::json;
 use std::fs;
@@ -51,6 +51,11 @@ fn find_an_overwritten_line_by_term_and_open_the_original_version() {
     assert!(display.contains("2  集合は北口\n3  \n"));
     assert!(display.contains("続きは4行目から"));
     assert!(!display.contains("見出し") && !display.contains("電車で移動"));
+    assert!(display.contains("次のバージョン") && display.contains(last));
+    let previous = text(&pc, &["show", last]);
+    assert!(previous.contains("前のバージョン") && previous.contains(id));
+    let history = text(&pc, &["search", "北口", "--history"]);
+    assert!(history.contains("過去のバージョン") && history.contains(id));
     let both = pc.run(&["show", id, last]);
     assert_eq!(both["items"][0]["text"], original);
     assert_eq!(both["items"][1]["text"], latest);
@@ -115,7 +120,7 @@ fn history_filters_use_real_ids_device_folder_and_calendar_date() {
     let pc = Pc::local(&tmp);
     fs::create_dir(pc.root.join("資料")).unwrap();
     pc.local_init(&[], 0);
-    let first = pc.create("資料/書類.md", "初版");
+    let first = pc.create("資料/書類.md", "初稿");
     pc.create("別件.md", "対象外");
     let last = pc.append(&first, "追記");
     let filtered = pc.run(&[

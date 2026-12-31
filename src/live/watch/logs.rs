@@ -1,4 +1,4 @@
-//! この端末の常駐の動作ログ。原文、パス、ID、接続先、外部コマンドの出力は受け取らない。
+//! この端末の自動記録のログ。原文、パス、ID、接続先、外部コマンドの出力は受け取らない。
 mod store;
 
 use super::{Error, Output, Result, model, success, sync};
@@ -95,10 +95,10 @@ impl Event {
                 let mode = if *notifications {
                     "変更通知あり"
                 } else {
-                    "変更通知なし、定期照合のみ"
+                    "変更通知なし、定期スキャンのみ"
                 };
                 format!(
-                    "常駐開始　{mode}　全体照合 {interval_ms}ms　同期間隔 {sync_interval_secs}秒"
+                    "自動記録を開始　{mode}　全体スキャン {interval_ms}ms　同期間隔 {sync_interval_secs}秒"
                 )
             }
             Self::Scan {
@@ -114,7 +114,7 @@ impl Event {
                     Trigger::Shutdown => "停止時",
                 };
                 let mut msg = format!(
-                    "照合（{why}）　新しい記録 {}件　新しい保留 {}件",
+                    "スキャン（{why}）　新しい記録 {}件　新しい保留 {}件",
                     stats.captured, stats.held
                 );
                 if stats.incomplete {
@@ -154,7 +154,7 @@ impl Event {
                 }
                 msg
             }
-            Self::ScanFailed { code } => format!("照合失敗（{code}）"),
+            Self::ScanFailed { code } => format!("スキャン失敗（{code}）"),
             Self::SyncStarted => "自動同期開始".into(),
             Self::SyncFinished { stats } => {
                 let state = if stats.incomplete {
@@ -173,11 +173,11 @@ impl Event {
             }
             Self::Stopped {
                 final_scan_complete: true,
-            } => "常駐停止　最終照合完了".into(),
+            } => "自動記録を停止　最終スキャン完了".into(),
             Self::Stopped {
                 final_scan_complete: false,
-            } => "常駐停止　最終照合に未確認の変更あり。scan で確認してください".into(),
-            Self::Failed { code } => format!("常駐エラー（{code}）"),
+            } => "自動記録を停止　最終スキャンで確認できなかった変更があります。kakikake scan で確認してください".into(),
+            Self::Failed { code } => format!("自動記録エラー（{code}）"),
             Self::LogGap { missed } => format!("保存できなかった動作ログ {missed}件"),
         }
     }
@@ -297,7 +297,7 @@ pub(super) fn show(dir: &Path, opts: Options, json: bool) -> Result<Output> {
         if !opts.follow {
             let mut out = output(&history, json);
             if history.is_empty() && !json && opts.lines > 0 {
-                out.stdout = "この端末には常駐の動作ログがまだありません。\n".into();
+                out.stdout = "この端末には自動記録のログがまだありません。\n".into();
             }
             return Ok(out);
         }

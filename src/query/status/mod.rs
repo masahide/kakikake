@@ -24,7 +24,7 @@ pub(super) struct State {
 }
 
 impl State {
-    // 候補集合ごとのローカルな照合用ID。ファイルや非表示の版のIDを流用しない。
+    // 候補集合ごとのローカルな照合用ID。ファイルや非表示のバージョンIDを流用しない。
     pub(super) fn record_heads(&mut self, file: FileId, branched: bool) {
         if branched {
             self.next_conflict += 1;
@@ -78,7 +78,7 @@ impl<T> StatusReport<T> {
 }
 
 impl Reader {
-    /// 関連付け済みなら、その版を開けた場合だけ現在の取得先を返す。
+    /// 関連付け済みなら、そのバージョンを開けた場合だけ現在の取得先を返す。
     /// 参照先の整理・非表示後に添付欄に残る以前のパスを使わない。
     pub(super) fn visible_attachments<'a>(
         &'a self,

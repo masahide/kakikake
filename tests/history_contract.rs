@@ -1,4 +1,4 @@
-//! 4版のすべての親子関係と閲覧方針を、辺を直接調べた結果と照合する。
+//! 4つのバージョンのすべての親子関係と閲覧方針を、辺を直接調べた結果と照合する。
 use std::collections::BTreeSet;
 
 use kakikake::history::{History, ParentEdge, Version, VersionId};
@@ -17,7 +17,7 @@ fn filtering_must_never_make_an_ancestor_current() {
         ScanState::Failed,
     ];
 
-    // 子のない版は閲覧方針で変わらない。先にすべての辺から決める。
+    // 子のないバージョンは閲覧方針で変わらない。先にすべての辺から決める。
     for mut graph in 0..edges.len().pow(EDGES.len() as u32) {
         let links = EDGES.map(|(p, c)| {
             let edge = edges[graph % edges.len()];

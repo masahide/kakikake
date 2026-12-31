@@ -8,7 +8,7 @@ pub struct VersionId(pub [u8; 16]);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ParentEdge {
     Direct,
-    /// 途中の版が抜けている。祖先の判定には使えるが、変更箇所は抜粋できない。
+    /// 途中のバージョンが抜けている。祖先の判定には使えるが、変更箇所は抜粋できない。
     Gap,
 }
 
@@ -34,7 +34,7 @@ pub struct History {
 }
 
 impl History {
-    /// 同じファイルの版を親から子の順に受け取る。IDの重複や未登録の親は拒否する。
+    /// 同じファイルのバージョンを親から子の順に受け取る。IDの重複や未登録の親は拒否する。
     pub fn new(versions: impl IntoIterator<Item = Version>) -> Result<Self, HistoryError> {
         let mut history = Self::default();
         for version in versions {
@@ -111,7 +111,7 @@ impl History {
         Ok(())
     }
 
-    /// 非表示の版を含む内部の現在候補。表示用には [Self::visible_heads] を使う。
+    /// 非表示のバージョンを含む内部の現在候補。表示用には [Self::visible_heads] を使う。
     pub fn heads(&self) -> &BTreeSet<VersionId> {
         &self.heads
     }
@@ -136,7 +136,7 @@ impl History {
             .check_read()
     }
 
-    /// 明示指定した2版の原文を両方とも比較に使えるかを調べる。
+    /// 明示指定した2つのバージョンの原文を両方とも比較に使えるかを調べる。
     pub fn check_comparison(&self, left: VersionId, right: VersionId) -> Result<(), ReadError> {
         self.check_read(left)?;
         self.check_read(right)

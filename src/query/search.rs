@@ -33,7 +33,7 @@ pub struct SearchMatch<'a> {
     pub field: MatchField,
     /// 本文は1始まり。ファイル名は None。
     pub line: Option<usize>,
-    /// 最後の版にあるファイル名か、行末の改行を除く該当行の全文。
+    /// 最後のバージョンにあるファイル名か、行末の改行を除く該当行の全文。
     pub excerpt: &'a str,
 }
 
@@ -58,7 +58,7 @@ struct Group {
     deleted: bool,
 }
 
-// 一致した原文と行番号はカーソルに保存しない。次のページで、確定した末尾の版から再取得する。
+// 一致した原文と行番号はカーソルに保存しない。次のページで、確定した末尾のバージョンから再取得する。
 pub(super) struct Snapshot {
     query: SearchQuery,
     coverage: Coverage,
@@ -67,7 +67,7 @@ pub(super) struct Snapshot {
 }
 
 impl Reader {
-    /// 同じ版のファイル名または本文に全語を含む候補を、新しい組から返す。
+    /// 同じバージョンのファイル名または本文に全語を含む候補を、新しい組から返す。
     pub fn search(
         &mut self,
         query: &SearchQuery,
@@ -240,7 +240,7 @@ impl SearchQuery {
         if !deleted && current.skipped.is_empty() {
             return Cow::Borrowed(&current.visible);
         }
-        // 未確認の候補があるときは代表を選ばず、各版の出典と閲覧可否から対象範囲を判定する。
+        // 未確認の候補があるときは代表を選ばず、各バージョンの出典と閲覧可否から対象範囲を判定する。
         let mut ids = history.heads().clone();
         if deleted {
             // 削除記録は照合しない。許可された削除記録の直接の親だけを追加する。

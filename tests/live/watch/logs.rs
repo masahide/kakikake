@@ -65,7 +65,7 @@ fn history_is_local_bounded_and_explains_replaced_files_without_names_or_content
     assert!(output.status.success() && output.stderr.is_empty());
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(text.contains("identity_unknown") && text.contains("status"));
-    assert!(text.contains("常駐停止") && text.contains("content_withheld"));
+    assert!(text.contains("自動記録を停止") && text.contains("content_withheld"));
     for value in [
         filename,
         "secret.md",
@@ -144,7 +144,7 @@ impl Follower {
     fn next(&self) -> String {
         self.lines
             .recv_timeout(Duration::from_secs(15))
-            .expect("追従出力")
+            .expect("ログのリアルタイム表示")
     }
 
     fn item(&self) -> Value {

@@ -234,7 +234,7 @@ impl Vault {
                 || self.state.candidates.contains_key(&file);
             let hash = digest(&snapshot.bytes);
             // 配布停止は原本の監視を止めない。同じ実体の改名を覚え、
-            // 新しい保存は通常の版・送信待ちにせず、暗号化した候補として隔離する。
+            // 新しい保存は通常のバージョン・送信待ちにせず、暗号化した候補として隔離する。
             if stopped {
                 if by_name.is_none() {
                     self.state

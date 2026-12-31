@@ -29,7 +29,7 @@ Mac・Linux ではターミナルを開き直すか、`. "$HOME/.kakikake-previe
 
 ## アンインストール
 
-自動記録を使っている場合は `kakikake watch stop` で停止します。メモ、履歴、鍵は残ります。
+自動記録を使っている場合は `kakikake watch stop` で停止します。メモ、履歴、キーファイルは残ります。
 
 **Windows**
 

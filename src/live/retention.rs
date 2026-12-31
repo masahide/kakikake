@@ -1,4 +1,4 @@
-//! 履歴の整理は明示操作のみ。日数を数え始めるのは、その版を更新した子の保存時刻。
+//! 履歴の整理は明示操作のみ。日数を数え始めるのは、そのバージョンを更新した子の保存時刻。
 use super::{
     super::Output,
     Error, Result,
@@ -283,7 +283,7 @@ pub fn run(root: &Path, args: Prune, json: bool) -> Result<Output> {
         && let Some(remote) = v.state.settings.remote.clone()
     {
         // 端末が増えたまま古い端末数と再使用できない確認IDを示さない。
-        // 通信中は常駐記録を止めず、プレビューだけでは受信・送信しない。
+        // 通信中は自動記録を止めず、プレビューだけでは受信・送信しない。
         drop(v);
         let head = remote.open(&dir)?.head()?.ok_or(Error::Raced)?;
         v = Vault::open(root)?;
@@ -323,7 +323,7 @@ pub fn run(root: &Path, args: Prune, json: bool) -> Result<Output> {
         "management_format_after":if items.is_empty() {s.format} else {2},
         "requires_updated_reader":!items.is_empty() || s.format==2});
     let mut message = format!(
-        "整理候補 {}版  原文 {bytes} バイト　空き容量の増加は未確認です。\n",
+        "整理対象のバージョン数 {}  データサイズ {bytes} バイト　空き容量の増加は未確認です。\n",
         items.len()
     );
     for i in items {
@@ -338,7 +338,7 @@ pub fn run(root: &Path, args: Prune, json: bool) -> Result<Output> {
         .unwrap();
     }
     if !ids.is_empty() {
-        message.push_str("整理した版の本文はここから取り戻せません。別の控えを確認してください。処理後の台帳は旧版では開けません。\n");
+        message.push_str("削除したバージョンの内容は履歴から復元できません。先にバックアップを確認してください。処理後は以前のバージョンで履歴データベースを開けなくなります。\n");
     }
     if args.shared {
         let devices = s
@@ -349,14 +349,14 @@ pub fn run(root: &Path, args: Prune, json: bool) -> Result<Output> {
             .join("、");
         writeln!(
             message,
-            "同期先 {backend} で照合した対象は {}台です。\n対象端末  {devices}",
+            "同期先 {backend} で確認した端末は {} 台です。\n対象端末  {devices}",
             s.devices.len()
         )
         .unwrap();
         if !ids.is_empty() {
-            message.push_str("整理を確定すると旧版では同期できなくなります。他の端末は次回の接続で反映し、以後その台帳も旧版で開けません。全端末を対応版で揃えてください。\n");
+            message.push_str("確定すると以前のバージョンでは同期できなくなります。ほかの端末でも次の接続後は、以前のバージョンで履歴データベースを開けません。すべての端末で対応バージョンを使ってください。\n");
         }
-        message.push_str("過去のコミット・旧世代や独立した控えは残ります。\n");
+        message.push_str("過去のコミット、同期先の旧世代、別に保存したバックアップは残ります。\n");
     }
     if !args.preview && args.confirm.is_none() {
         return Err(Error::Confirm);
@@ -434,6 +434,8 @@ pub fn run(root: &Path, args: Prune, json: bool) -> Result<Output> {
     v.remove_bodies(&ids.iter().map(String::as_str).collect::<Vec<_>>())?;
     drop(guards);
     data["pruned"] = json!(ids.len());
-    message.push_str("確認した版の本文を整理しました。作業ファイルは変更していません。\n");
+    message.push_str(
+        "指定したバージョンの内容を履歴から削除しました。作業ファイルは変更していません。\n",
+    );
     Ok(success("vault", json, data, message))
 }

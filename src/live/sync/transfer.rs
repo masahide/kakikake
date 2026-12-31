@@ -83,7 +83,7 @@ fn accept_batch(
     generation: u64,
     mut received: BTreeMap<String, Vec<u8>>,
 ) -> Result<()> {
-    // 範囲の変更は sync.lock と排他。復号直前にも、親の揃った対象内の版だけに絞る。
+    // 範囲の変更は sync.lock と排他。復号直前にも、親の揃った対象内のバージョンだけに絞る。
     let s = &v.state;
     if s.settings.generation != generation || s.settings.paused {
         return Err(Error::Raced);

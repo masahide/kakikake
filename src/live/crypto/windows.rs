@@ -89,7 +89,7 @@ pub(super) fn with_file<T>(
     check_type(&file, false)?;
     acl::check(&file, false)?;
     if recovery_output {
-        // 控えの途中でプロセスが終了しても、正式名に途中の内容を残さない。
+        // キーファイルの書き込み中でプロセスが終了しても、正式名に途中の内容を残さない。
         let result = operation(file.try_clone().map_err(|_| CryptoError::Io)?)?;
         super::super::fs::keep_output(&file).map_err(|_| CryptoError::Io)?;
         Ok(result)

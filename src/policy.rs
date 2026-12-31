@@ -1,4 +1,4 @@
-/// この読み取り時点での版ごとの判定。検出値や本文は持たない。
+/// この読み取り時点でのバージョンごとの判定。検出値や本文は持たない。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScanState {
     Allowed,

@@ -218,7 +218,7 @@ pub(super) fn compare(
     report.data["working_copy"] = work;
     report
         .text
-        .insert_str(0, &format!("{what}  {} と一致（{checked} 照合）\n", h.id));
+        .insert_str(0, &format!("{what}  {} と一致（{checked} 確認）\n", h.id));
     Ok(report)
 }
 
@@ -239,7 +239,7 @@ fn unrecorded(reason: &'static str, previous: Option<&Entry>) -> Report {
         _ => "変更",
     };
     let at = report.data["working_copy"]["checked_at"].as_str().unwrap();
-    writeln!(report.text, "現在の内容  未記録（{label}、{at} 照合）").unwrap();
+    writeln!(report.text, "現在の内容  未記録（{label}、{at} 確認）").unwrap();
     if let Some(e) = previous {
         report.data["path"] = json!(safe(&e.h.path));
         report.data["working_copy"]["last_recorded_ref"] = json!(e.h.id);
@@ -257,7 +257,7 @@ fn unverifiable(reason: &'static str, hold: Option<&str>) -> Report {
     let at = report.data["working_copy"]["checked_at"].as_str().unwrap();
     writeln!(
         report.text,
-        "照合不能  {}（{reason}）  {at}",
+        "比較できません  {}（{reason}）  {at}",
         overview::explain(reason)
     )
     .unwrap();
@@ -292,7 +292,7 @@ fn conflict(s: &State, file: &str, heads: &[String]) -> Report {
     report.data["working_copy"]["current_refs"] = json!(refs);
     writeln!(
         report.text,
-        "競合中  {file}  表示可能な版  {}",
+        "競合中  {file}  表示できるバージョン  {}",
         refs.join("  ")
     )
     .unwrap();

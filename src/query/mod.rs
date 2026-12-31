@@ -94,7 +94,7 @@ pub struct Item<'a> {
 }
 
 impl Item<'_> {
-    /// 一致を確認できた並行編集では代表の版だけが現在になる。
+    /// 一致を確認できた並行編集では代表のバージョンだけが現在になる。
     pub fn is_current(&self) -> bool {
         self.current_refs.contains(&self.id)
     }
@@ -178,7 +178,7 @@ struct Current {
 }
 
 impl Reader {
-    /// 保存時に同一内容の再保存を除いた版を、ファイルごとに親から順に渡す。
+    /// 保存時に同一内容の再保存を除いたバージョンを、ファイルごとに親から順に渡す。
     pub fn insert(&mut self, version: Version, record: Record) -> Result<(), HistoryError> {
         let id = version.id;
         if self.records.contains_key(&id) {

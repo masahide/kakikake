@@ -1,4 +1,4 @@
-//! 状態の確認だけを行う。台帳の版、作業ファイル、公開、他端末の受信を区別する。
+//! 状態の確認だけを行う。履歴データベースのバージョン、作業ファイル、公開、他端末の受信を区別する。
 use super::super::Output;
 use super::error::{safe, success};
 use super::ledger::Vault;
@@ -94,7 +94,7 @@ impl Report {
         self.data["coverage"] = json!({
             "scope":"local_vault", "last_cloud_check":checked, "exclusions":[], "issues":issues
         });
-        writeln!(self.text, "クラウドの最終照合  {}", when(&checked)).unwrap();
+        writeln!(self.text, "同期先の最終確認  {}", when(&checked)).unwrap();
         if let Some((_, key, message)) = self.failure {
             self.data["error"] = json!({"code":key, "message":message});
         }
@@ -134,7 +134,7 @@ fn visible_path(state: &State, e: &Entry) -> Option<String> {
 // 保留通知に保存済みの自由文、パスや検出値を含めない。
 fn notice(d: &Detection) -> (Value, String) {
     let (kind, label) = match d.category.as_str() {
-        "vault_key" => ("vault_key", "復元用または端末用のキーの可能性があります"),
+        "vault_key" => ("vault_key", "復元キーや端末用キーの可能性があります"),
         "credential" | "bearer" | "token" | "url" | "private_key" | "binary_marker" => {
             ("credential", "認証情報の可能性")
         }
@@ -180,14 +180,16 @@ fn version(state: &State, id: &str) -> Result<Report> {
             json!({"ref":id,"path":null,"local":{"state":"history_pruned"},
             "cloud":{"state":"unconfirmed","at":null},"peers":[],"attachments":[]}),
         );
-        report.text.push_str("この版の本文は整理済みです。\n");
+        report
+            .text
+            .push_str("このバージョンの内容は履歴の整理で削除されました。\n");
         return Ok(report);
     }
     if let Some(e) = state.entry(id).filter(|e| !suppressed(state, &e.h.file)) {
         let mut report = delivery(state, e, e.detection.as_ref());
         report.text.insert_str(
             0,
-            &format!("記録済みの版  {id}  現在のファイルは照合していません。\n"),
+            &format!("記録済みのバージョン  {id}  作業ファイルとは比較していません。\n"),
         );
         return Ok(report);
     }
@@ -204,12 +206,17 @@ fn version(state: &State, id: &str) -> Result<Report> {
         } else {
             "pending_download"
         };
-        // ヘッダしか取得していない版には、保存時刻や他端末の配布状況を補わない。
+        // ヘッダしか取得していないバージョンには、保存時刻や他端末の配布状況を補わない。
         let mut report = Report::new(json!({
             "path":null, "ref":id, "local":{"device":null,"state":"not_downloaded","reason":reason,"at":null},
             "cloud":{"state":"unconfirmed","at":null}, "peers":[], "attachments":[]
         }));
-        writeln!(report.text, "版  {id}  {}", overview::explain(reason)).unwrap();
+        writeln!(
+            report.text,
+            "バージョン  {id}  {}",
+            overview::explain(reason)
+        )
+        .unwrap();
         return Ok(report);
     }
     Err(Error::NotFound)
@@ -252,7 +259,7 @@ fn delivery(state: &State, e: &Entry, detected: Option<&Detection>) -> Report {
         "excluded" => "対象外",
         _ => "送信未確認",
     };
-    write!(text, "クラウド  {id}  {label}").unwrap();
+    write!(text, "同期先  {id}  {label}").unwrap();
     if let Some(t) = &sent {
         write!(text, "  {t}").unwrap();
     }

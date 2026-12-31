@@ -46,12 +46,12 @@ impl Error {
             Self::Io => (
                 1,
                 "io_error",
-                "ファイルか管理領域を確認できません。保存先と権限を確認してください。",
+                "ファイルまたはデータフォルダにアクセスできません。保存先と権限を確認してください。",
             ),
             Self::ManagementPathTooLong => (
                 1,
                 "io_error",
-                "管理領域のパスが長すぎるため、登録前に停止しました。原本・未送信の編集・元の管理領域・控えを残し、短い別の KAKIKAKE_HOME を指定してください。参加には同じ控えを使います。",
+                "データフォルダのパスが長すぎるため、登録を中止しました。作業ファイル、未送信の変更、元のデータフォルダ、同期キーを残して、KAKIKAKE_HOME に別の短いパスを指定してください。参加時は同じ同期キーを使います。",
             ),
             Self::IncompleteOutput => (
                 1,
@@ -76,7 +76,7 @@ impl Error {
             Self::Cursor => (
                 2,
                 "invalid_cursor",
-                "この続きは使えません。最初から取得してください。",
+                "このカーソルは使えません。最初のページからやり直してください。",
             ),
             Self::NoVault => (
                 2,
@@ -88,11 +88,15 @@ impl Error {
                 "access_denied",
                 "登録時と同じフォルダか確認できません。ファイルの変更と同期を停止しました。",
             ),
-            Self::NotFound => (3, "ref_not_found", "このPCでは指定の版が見つかりません。"),
+            Self::NotFound => (
+                3,
+                "ref_not_found",
+                "指定したバージョンがこのPCに見つかりません。",
+            ),
             Self::HistoryPruned => (
                 3,
                 "history_pruned",
-                "この版の本文は整理済みです。別に残した控えを確認してください。",
+                "このバージョンの内容は履歴の整理で削除されました。バックアップを確認してください。",
             ),
             Self::NotDownloaded => (
                 3,
@@ -103,7 +107,7 @@ impl Error {
             Self::Locked => (
                 4,
                 "vault_locked",
-                "管理領域の保護または暗号化キーを確認できません。",
+                "データフォルダの保護設定または暗号化キーを確認できません。",
             ),
             Self::Corrupt => (
                 4,
@@ -118,7 +122,7 @@ impl Error {
             Self::QuarantineChanged => (
                 5,
                 "confirmation_required",
-                "隔離中の原本が変わりました。scan で記録してから、救出先と対象を再確認してください。",
+                "隔離中の作業ファイルが変更されました。scan で記録してから、救出先と対象を再確認してください。",
             ),
             Self::NeedInput => (
                 5,
@@ -128,12 +132,12 @@ impl Error {
             Self::SharedPrune => (
                 5,
                 "needs_input",
-                "同期先の履歴整理は全端末に影響します。全端末を対応版で揃え、--shared --preview で確認してください。",
+                "同期先の履歴の整理はすべての端末に影響します。各端末で対応バージョンを使い、--shared --preview で確認してください。",
             ),
             Self::SharedPruneChanged => (
                 5,
                 "confirmation_required",
-                "同期先の一覧が変わり、端末や対象を確認できません。整理は行っていません。sync で照合し、同じ日数で vault prune --shared --preview をやり直してください。",
+                "同期先の一覧が変わり、端末や対象を確認できません。整理は行っていません。sync を実行し、同じ日数で vault prune --shared --preview をやり直してください。",
             ),
             Self::Scope => (
                 5,
@@ -143,17 +147,17 @@ impl Error {
             Self::Confirm => (
                 5,
                 "confirmation_required",
-                "変更案を確認してください。--preview で新しい確認IDを取得できます。",
+                "--preview で変更内容を確認し、新しい確認IDを取得してください。",
             ),
             Self::Stale => (
                 6,
                 "stale_ref",
-                "手元の内容か現在の版が変わりました。status で再確認してください。",
+                "作業ファイルか現在のバージョンが変わりました。status で再確認してください。",
             ),
             Self::Conflict => (
                 6,
                 "conflict",
-                "競合または判断を保留した変更があります。status で確認してください。",
+                "競合または保留中の変更があります。status で確認してください。",
             ),
             Self::Exists => (
                 6,

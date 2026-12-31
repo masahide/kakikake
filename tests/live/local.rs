@@ -132,7 +132,7 @@ fn preview_replay_and_stale_checks_keep_bom_crlf_and_original_bytes() {
     assert_eq!(again["ref"], change["ref"]);
     assert_eq!(again["replayed"], true);
     pc.fails(&args, "その他", 6, "request_id_reused");
-    let stale = pc.cli(&["add", "--to", &base, "古い版に追記"], "", 6);
+    let stale = pc.cli(&["add", "--to", &base, "古いバージョンに追記"], "", 6);
     assert_eq!(stale["error"]["current_refs"][0], change["ref"]);
     assert_eq!(
         fs::read(&path).unwrap(),
@@ -164,7 +164,7 @@ fn ambiguous_replacement_keeps_identity_hold_after_a_second_rename() {
     let tmp = tempfile::tempdir().unwrap();
     let pc = Pc::local(&tmp);
     pc.local_init(&[], 0);
-    let first = pc.create(NOTE, "初版");
+    let first = pc.create(NOTE, "初稿");
     let original = pc.root.join(NOTE);
     let replacement = pc.root.join("replacement.tmp");
     fs::write(&replacement, "新しい内容").unwrap();

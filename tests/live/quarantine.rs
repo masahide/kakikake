@@ -14,7 +14,7 @@ fn quarantine(pc: &Pc, id: &str) -> bool {
 fn later_saves_require_new_confirmation_and_only_new_material_is_reopened() {
     let f = Fixture::new();
     let a = f.init();
-    let initial = a.create("一枚.md", "初版");
+    let initial = a.create("一枚.md", "初稿");
     a.run(&["sync"]);
     let b = f.join("試験B");
     b.append(&initial, "追記");
@@ -81,7 +81,7 @@ fn later_saves_require_new_confirmation_and_only_new_material_is_reopened() {
     assert!(quarantine(&b, &id));
     let saved = b.confirm(&["sync", "resolve", &id, "--rescue", dir]);
     assert_eq!(saved["rescued"], 2);
-    for (i, text) in ["初版\n追記", "次の保存"].iter().enumerate() {
+    for (i, text) in ["初稿\n追記", "次の保存"].iter().enumerate() {
         assert_eq!(
             &fs::read_to_string(new.join(saved["items"][i]["output"].as_str().unwrap())).unwrap(),
             text
@@ -123,7 +123,7 @@ fn later_saves_require_new_confirmation_and_only_new_material_is_reopened() {
 fn offline_edits_survive_a_stopped_distribution_and_are_rescued_but_not_resent() {
     let f = Fixture::new();
     let a = f.init();
-    let first = a.create("朝.md", "初版");
+    let first = a.create("朝.md", "初稿");
     let other = a.create("昼.md", "二つ目");
     a.run(&["sync"]);
     let b = f.join("試験用B");
@@ -207,7 +207,7 @@ fn offline_edits_survive_a_stopped_distribution_and_are_rescued_but_not_resent()
     );
     let copy = dest.join(saved["items"][0]["output"].as_str().unwrap());
     let bytes = fs::read(&copy).unwrap();
-    assert_eq!(bytes, "初版\n未送信".as_bytes());
+    assert_eq!(bytes, "初稿\n未送信".as_bytes());
     let release = ["sync", "resolve", &q1, "--release", dir];
     let preview = b.run(&[&release[..], &["--preview"]].concat());
     assert_eq!(preview["requires_updated_reader"], true);
@@ -258,7 +258,7 @@ fn offline_edits_survive_a_stopped_distribution_and_are_rescued_but_not_resent()
     );
     assert_eq!(
         fs::read_to_string(b.root.join("朝.md")).unwrap(),
-        "初版\n未送信"
+        "初稿\n未送信"
     );
     fs::rename(b.root.join("朝.md"), b.root.join("夜.md")).unwrap();
     assert_eq!(b.run(&["sync"])["sent"], 0);

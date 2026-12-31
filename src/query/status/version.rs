@@ -69,7 +69,7 @@ pub struct AttachmentStatus<'a> {
 }
 
 impl Reader {
-    /// 保存先や受信側から得た、その版だけの記録を置き換える。応答不明時は Unconfirmed。
+    /// 保存先や受信側から得た、そのバージョンだけの記録を置き換える。応答不明時は Unconfirmed。
     pub fn set_transfer(&mut self, id: VersionId, transfer: Transfer) -> Result<(), StatusError> {
         if !self.records.contains_key(&id) {
             return Err(StatusError::RefNotFound);
@@ -78,7 +78,7 @@ impl Reader {
         Ok(())
     }
 
-    /// 記録時に確認済みの関連だけを登録する。版が変われば同じ添付名でも引き継がない。
+    /// 記録時に確認済みの関連だけを登録する。バージョンが変われば同じ添付名でも引き継がない。
     pub fn link_attachment(
         &mut self,
         owner: VersionId,
@@ -132,7 +132,7 @@ impl Reader {
         }
         let transfer = self.status.transfers.get(&id);
         let cloud = transfer.map(|t| t.cloud).unwrap_or_default();
-        // 明示した対象の保留通知は可能。原文・出典・周辺の版をたどる情報は返さない。
+        // 明示した対象の保留通知は可能。原文・出典・周辺のバージョンをたどる情報は返さない。
         if scan.is_some() {
             return Ok(VersionStatus {
                 id,
@@ -184,7 +184,7 @@ impl Reader {
             },
             Body::NotDownloaded => LocalState::NotDownloaded,
             Body::Pruned => LocalState::Pruned,
-            Body::Unreadable => unreachable!("読み取り不能な版"),
+            Body::Unreadable => unreachable!("読み取り不能なバージョン"),
         };
         let source = &record.source;
         let device = if visible {

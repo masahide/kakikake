@@ -53,7 +53,7 @@ fn output_refuses_other_vaults_stale_previews_and_existing_destinations() {
     let tmp = tempfile::tempdir().unwrap();
     let pc = Pc::local(&tmp);
     pc.local_init(&[], 0);
-    let id = pc.create("元.md", "初版");
+    let id = pc.create("元.md", "初稿");
     let sibling = tmp.path().join("別");
     pc.run(&["vault", "init", path(&sibling), "--device", "別"]);
     for parent in [&pc.root, &sibling, &pc.home, &pc.home.join("vaults-v1")] {
@@ -119,7 +119,7 @@ fn withheld_head_never_falls_back_to_old_visible_version() {
     let tmp = tempfile::tempdir().unwrap();
     let pc = Pc::local(&tmp);
     pc.local_init(&[], 0);
-    let old = pc.create("限定.md", "旧版");
+    let old = pc.create("限定.md", "旧バージョン");
     let visible = pc.create("通常.md", "読める");
     fs::write(pc.root.join("限定.md"), "TEST_WITHHOLD").unwrap();
     pc.run(&["scan"]);
@@ -218,7 +218,7 @@ fn history_backup_includes_deleted_files_while_plaintext_export_requires_opt_in(
     let pc = Pc::local(&tmp);
     pc.local_init(&[], 0);
     let before = pc.create("旧稿.md", "初稿");
-    let last = pc.append(&before, "最終版");
+    let last = pc.append(&before, "最終稿");
     fs::remove_file(pc.root.join("旧稿.md")).unwrap();
     pc.run(&["scan"]);
     let status = pc.run(&["status"]);
@@ -272,7 +272,7 @@ fn history_backup_includes_deleted_files_while_plaintext_export_requires_opt_in(
         assert_eq!(response["items"].as_array().unwrap().len(), 2);
         assert_eq!(response["complete"], true);
     }
-    for (id, body) in [(before, "初稿"), (last, "初稿\n最終版")] {
+    for (id, body) in [(before, "初稿"), (last, "初稿\n最終稿")] {
         assert_eq!(
             fs::read_to_string(out.join(format!(".history/{id}/旧稿.md"))).unwrap(),
             body

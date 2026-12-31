@@ -1,4 +1,4 @@
-//! 登録と参加。作業フォルダ、復元用の控え、送信先は別の領域とする。
+//! 登録と参加。作業フォルダ、同期キーのファイル、送信先は別の領域とする。
 use super::{
     super::Output,
     Error, Result,
@@ -99,7 +99,7 @@ fn check_management_path(root: &Path, remote: Option<&Remote>) -> Result<()> {
     use std::path::{Component, Prefix};
     use windows_sys::Win32::Foundation::MAX_PATH;
 
-    // 台帳を WAL に切り替える前に -journal を作る。登録先のハッシュは
+    // 履歴データベースを WAL に切り替える前に -journal を作る。登録先のハッシュは
     // 作業フォルダの実在確認で表記が変わっても固定長。
     let journal = ledger::directory(root)?.join("ledger.db-journal");
     let Some(Component::Prefix(prefix)) = journal.components().next() else {
@@ -109,7 +109,7 @@ fn check_management_path(root: &Path, remote: Option<&Remote>) -> Result<()> {
     let ordinary = match prefix.kind() {
         Prefix::Disk(_) => path,
         // Git の作業場所 cache.git は ledger.db と同じ長さ。拡張表記で
-        // 台帳だけを作れても、Git には通常表記で同じ余裕が必要。
+        // 履歴データベースだけを作れても、Git には通常表記で同じ余裕が必要。
         Prefix::VerbatimDisk(_) if matches!(remote, Some(Remote::Git(_))) => {
             path.strip_prefix(r"\\?\").ok_or(Error::Invalid)?
         }
@@ -271,7 +271,7 @@ fn registered(root: &Path, json: bool) -> Result<Output> {
         json,
         json!({"vault_id":s.vault,"device":s.device_name(),"recorded":s.versions.len(),"backend":kind,"watching":false}),
         format!(
-            "{} に登録しました（{kind}）。記録 {}件\n常駐記録を始めるには watch start を実行してください。\n",
+            "{} に登録しました（{kind}）。記録 {}件\n自動記録を始めるには kakikake watch start を実行してください。\n",
             safe(s.device_name()),
             s.versions.len()
         ),
@@ -338,7 +338,7 @@ pub fn run(selected: Option<PathBuf>, setup: Setup, json: bool) -> Result<Output
                     next.generation += 1;
                     v.state.settings = next.clone();
                     // いったん対象外になった未送信の原文は、保留解決や範囲の再変更でも
-                    // 自動で公開しない。新しい版だけを新しい範囲で判断する。
+                    // 自動で公開しない。新しいバージョンだけを新しい範囲で判断する。
                     for e in &mut v.state.versions {
                         e.private |= e.sent.is_none() && !next.in_scope(&e.h.path);
                     }
@@ -352,15 +352,18 @@ pub fn run(selected: Option<PathBuf>, setup: Setup, json: bool) -> Result<Output
                     v.save()?;
                 }
             }
-            let message = format!(
-                "既定のメモ  {}\n同期対象外  {}\n範囲を戻しても除外した版は自動送信しません。現在の版を送るには vault scope --send-current <版ID> --preview を使います。\n{}\n",
-                safe(next.default_path.as_deref().unwrap_or("未設定")),
-                safe(&next.excluded.join("、")),
-                ticket
-                    .as_ref()
-                    .map(|s| format!("確認ID  {s}"))
-                    .unwrap_or_else(|| "除外前に送信した版は送信先に残ります。".to_string())
-            );
+            let message =
+                format!(
+                    "デフォルトのメモ  {}\n同期対象外  {}\n同期対象に戻しても、除外中のバージョンは自動送信しません。現在のバージョンを送るには kakikake vault scope --send-current <バージョンID> --preview を使います。\n{}\n",
+                    safe(next.default_path.as_deref().unwrap_or("未設定")),
+                    safe(&next.excluded.join("、")),
+                    ticket
+                        .as_ref()
+                        .map(|s| format!("確認ID  {s}"))
+                        .unwrap_or_else(
+                            || "除外前に送信したバージョンは同期先に残ります。".to_string()
+                        )
+                );
             Ok(success(
                 "vault",
                 json,
@@ -383,8 +386,8 @@ pub fn run(selected: Option<PathBuf>, setup: Setup, json: bool) -> Result<Output
     }
 }
 
-// --include は後から加わる版の設定。除外した内容の持ち出しは別に確認し、
-// 確認時点でも手元の原本と一致する、指定された現在版だけを送信待ちにする。
+// --include は後から加わるバージョンの設定。除外した内容の持ち出しは別に確認し、
+// 確認時点でも手元の原本と一致する、指定された現在のバージョンだけを送信待ちにする。
 fn allow_current(
     v: &mut Vault,
     reference: &str,
@@ -439,7 +442,7 @@ fn allow_current(
         v.reserve_ticket()?;
         let ticket = v.preview("send-current", &binding)?;
         let msg = format!(
-            "除外していた {} の現在の版 {reference}（{} バイト）だけを {backend} への送信対象に戻します。過去の版は送信しません。\n確認ID  {ticket}\n",
+            "除外していた {} の現在のバージョン {reference}（{} バイト）だけを {backend} への送信対象に戻します。過去のバージョンは送信しません。\n確認ID  {ticket}\n",
             safe(&h.path),
             h.size
         );

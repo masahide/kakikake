@@ -1,4 +1,4 @@
-//! 常駐の所有者だけが追記する。台帳の暗号化回数や同期対象には含めない。
+//! 自動記録のプロセスだけが追記する。履歴データベースの暗号化回数や同期対象には含めない。
 use super::{Entry, Error, Result};
 use crate::cli::live::{crypto::Key, ledger};
 use rusqlite::{Connection, params};
@@ -24,7 +24,7 @@ fn exists(db: &Connection) -> Result<bool> {
 }
 
 impl Store {
-    // 読むだけなら表も鍵も作らない。旧版で作った Vault は初回の常駐時に準備する。
+    // 読むだけならテーブルもキーも作らない。旧バージョンで作った Vault は初回の自動記録時に準備する。
     pub(super) fn open(dir: &Path, write: bool) -> Result<Option<Self>> {
         let db = ledger::watch_db(dir, write)?;
         let path = dir.join("watch.key");
@@ -58,7 +58,7 @@ impl Store {
     }
 
     pub(super) fn append(&mut self, entry: &Entry) -> Result<()> {
-        // owner.lock と常駐内の Mutex で採番を直列化。整理しても末尾は必ず残す。
+        // owner.lock とプロセス内の Mutex で採番を直列化。整理しても末尾は必ず残す。
         let seq = self.last()?.checked_add(1).ok_or(Error::Limit)?;
         if u64::from(seq) > ledger::MAX_SEALS {
             return Err(Error::Limit);

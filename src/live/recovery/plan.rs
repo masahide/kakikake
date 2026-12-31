@@ -1,5 +1,5 @@
-//! 現在版の選択を先に済ませ、後から保護・未取得を判定する。
-//! 読める古い版が、読めない現在版の代役になることを防ぐ。
+//! 現在のバージョンの選択を先に済ませ、後から保護・未取得を判定する。
+//! 読める古いバージョンが、読めない現在のバージョンの代役になることを防ぐ。
 use super::super::{Error, Result, fs, ledger::Vault, model::*, scan};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};

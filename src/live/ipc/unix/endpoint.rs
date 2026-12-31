@@ -31,7 +31,7 @@ impl Name {
         }
         #[cfg(target_os = "macos")]
         {
-            // 通常の管理領域の絶対パスは sockaddr_un に収まらないことがある。
+            // 通常のデータフォルダの絶対パスは sockaddr_un に収まらないことがある。
             let dir = std::path::Path::new("/private/tmp").join(name);
             Ok(Self {
                 addr: SocketAddrUnix::new(dir.join("ipc"))?,

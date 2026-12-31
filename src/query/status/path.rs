@@ -1,6 +1,6 @@
 use super::*;
 
-/// 安定した実体を表す試験用の識別子。論理ファイルID・版IDとは別に入力する。
+/// 安定した実体を表す試験用の識別子。論理ファイルID・バージョンIDとは別に入力する。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct InstanceId(pub [u8; 16]);
 

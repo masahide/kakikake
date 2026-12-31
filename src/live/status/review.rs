@@ -10,30 +10,30 @@ pub(super) fn next(s: &State, file: &str, code: &str) -> String {
         "identity_unknown" => format!(
             "同じファイルの続きなら {resolve} --same --preview\n  別ファイルとして残すなら {resolve} --separate --preview\n  元のファイルも置換候補もなく、候補の保留を取り下げるなら {resolve} --cancel --preview"
         ),
-        "identity_conflict" => "原本を別々の名前で保全し、kakikake scan で照合し直してください。".into(),
+        "identity_conflict" => "それぞれのファイルを別名で保存し、kakikake scan で再スキャンしてください。".into(),
         "path_occupied" if s.bindings.contains_key(file) => {
-            "このPCで原本を別名に移して kakikake scan を実行するか、もう一方の未反映の版を別名で保存してください。".into()
+            "このPCでファイル名を変更して kakikake scan を実行するか、未反映のバージョンを別名で保存してください。".into()
         }
         "path_occupied" => format!(
-            "同名の原本を残し、未使用の相対パスを指定して {resolve} --as <相対パス> --preview"
+            "同名のファイルを残し、未使用の相対パスを指定して {resolve} --as <相対パス> --preview"
         ),
         "remote_move" => format!(
-            "別のPCでの移動を確認し、このPCの作業版を残すなら {resolve} --keep-local --preview"
+            "別のPCでの移動を確認し、このPCの作業ファイルを残すなら {resolve} --keep-local --preview"
         ),
         "deletion_pending" if s.missing.contains(file) => format!(
             "このPCで削除したファイルを確認し、削除を記録するなら {resolve} --delete --preview"
         ),
         "local_edit" | "conflict" if s.bindings.get(file).is_some_and(|b| b.absent) => {
-            format!("削除済みの場所に版を選んで作り直すなら {resolve} --use <版ID> --preview\n  統合した本文を標準入力で渡すなら {resolve} --stdin --preview")
+            format!("バージョンを選んで元の場所に復元するなら {resolve} --use <バージョンID> --preview\n  統合した本文を標準入力で渡すなら {resolve} --stdin --preview")
         }
         "deletion_pending" | "local_edit" => {
-            format!("このPCの作業版を残すなら {resolve} --keep-local --preview")
+            format!("このPCの作業ファイルを残すなら {resolve} --keep-local --preview")
         }
         "write_in_doubt" => format!(
             "現在の内容を残すなら {resolve} --keep-local --preview\n  ファイルが存在せず、書き込みを取り消すなら {resolve} --cancel --preview"
         ),
         "conflict" => format!(
-            "一つの版を選ぶなら {resolve} --use <版ID> --preview\n  手元の内容を残すなら {resolve} --keep-local --preview\n  統合した本文を標準入力で渡すなら {resolve} --stdin --preview"
+            "残すバージョンを選ぶなら {resolve} --use <バージョンID> --preview\n  手元の内容を残すなら {resolve} --keep-local --preview\n  統合した本文を標準入力で渡すなら {resolve} --stdin --preview"
         ),
         "pending_download" | "not_downloaded" if s.settings.paused => {
             "同期範囲を確認し、再開するなら kakikake sync resume".into()
@@ -111,7 +111,7 @@ pub(super) fn downloads<'a>(s: &'a State, report: &mut Report) -> Result<BTreeSe
         }
     }
     if !pending.is_empty() || excluded + excluded_parent > 0 {
-        writeln!(report.text, "本文の未取得  受信待ち {}件  同期対象外 {excluded}件  対象外の親を待つ版 {excluded_parent}件", pending.len()).unwrap();
+        writeln!(report.text, "未ダウンロード  受信待ち {}件  同期対象外 {excluded}件  元のバージョンが同期対象外 {excluded_parent}件", pending.len()).unwrap();
         for id in &pending {
             writeln!(report.text, "  受信待ち  {id}").unwrap();
         }

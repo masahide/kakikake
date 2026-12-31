@@ -1,11 +1,11 @@
-//! 暗号化して保存するローカルの台帳。作業中のファイルと公開済みの版を別々に追跡する。
+//! 暗号化して保存するローカルの履歴データベース。作業中のファイルと公開済みのバージョンを別々に追跡する。
 mod downloads;
 
 use super::{Error, Result, fs, scan};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub type Parents = BTreeMap<String, bool>; // true なら直接の親、false なら途中の版を非公開にした祖先
+pub type Parents = BTreeMap<String, bool>; // true なら直接の親、false なら途中のバージョンを非公開にした祖先
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -80,7 +80,7 @@ pub struct Entry {
     pub private: bool,
 }
 
-// bases は実際に作業ファイルへ反映した版だけ。受信しただけの版を基点にしない。
+// bases は実際に作業ファイルへ反映したバージョンだけ。受信しただけのバージョンを基点にしない。
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Binding {
     pub path: String,

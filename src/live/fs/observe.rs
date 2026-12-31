@@ -1,4 +1,4 @@
-//! Windows の常駐記録用。本文を読む間は書き込み・移動を共有しないが、
+//! Windows の自動記録用。本文を読む間は書き込み・移動を共有しないが、
 //! 競合するオープンには Read-Handle oplock の解除要求を受けて譲る。
 //! https://learn.microsoft.com/windows-hardware/drivers/ifs/granting-oplocks
 //! https://learn.microsoft.com/windows-hardware/drivers/ifs/breaking-oplocks
@@ -134,7 +134,7 @@ impl Reader {
         let mut bytes = vec![0; before.len];
         let done = event()?;
         let events = [self.interrupted.as_raw_handle(), done.as_raw_handle()];
-        // 解除要求を検知したら後続の読み取りと台帳への記録を行わない。
+        // 解除要求を検知したら後続の読み取りと履歴データベースへの記録を行わない。
         const CHUNK: usize = 64 * 1024;
         for (index, chunk) in bytes.chunks_mut(CHUNK).enumerate() {
             self.check()?;
@@ -253,7 +253,7 @@ mod tests {
             }
             let wide = |p: &Path| p.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>();
             let (target, other) = (wide(&target), wide(&other));
-            // SAFETY: 試験領域内の2つの既存パスを NUL 終端で渡す。控えは作らない。
+            // SAFETY: 試験領域内の2つの既存パスを NUL 終端で渡す。バックアップは作らない。
             let ok =
                 unsafe { ReplaceFileW(target.as_ptr(), other.as_ptr(), null(), 0, null(), null()) };
             if ok == 0 {

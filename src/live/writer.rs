@@ -1,4 +1,4 @@
-//! ファイルを開き直さずに実体の照合、書き込み、読み戻し、台帳の確定まで行う。
+//! ファイルを開き直さずに実体の照合、書き込み、読み戻し、履歴データベースの確定まで行う。
 use super::{Error, Result, fs, ledger::Vault, model::*, scan};
 use std::io::ErrorKind;
 

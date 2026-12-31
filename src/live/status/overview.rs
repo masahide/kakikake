@@ -25,23 +25,25 @@ pub(super) fn explain(code: &str) -> &'static str {
         "identity_conflict" => "名前と実体が別々のファイルに一致しました",
         "deletion_pending" => "削除を保留しています",
         "write_in_doubt" => "書き込み結果が未確定です。追記を繰り返さないでください",
-        "conflict" => "複数の版が競合しています",
+        "conflict" => "複数のバージョンが競合しています",
         "path_occupied" | "ambiguous_path" => "同じパスに別のファイルがあります",
         "remote_move" => "別のPCでの移動を確認してください",
         "local_edit" => "このPCでの変更を確認してください",
-        "pending_download" | "not_downloaded" => "このPCに未取得の版があります",
-        "scope_excluded" => "このPCの同期範囲外のため未取得です",
-        "excluded_parent" => "同期範囲外の親の版が必要なため未取得です",
-        "version_changed" => "作業ファイルに反映した版と現在の版が異なります",
+        "pending_download" | "not_downloaded" => {
+            "このPCにまだダウンロードされていないバージョンがあります"
+        }
+        "scope_excluded" => "このPCの同期対象外です",
+        "excluded_parent" => "元のバージョンが同期対象外のため、ダウンロードできません",
+        "version_changed" => "作業ファイルと履歴のバージョンが異なります",
         "resaving" => "保存中か、安定して読み取れません",
         "access_denied" => "読み取りを拒否されました",
-        "scan_failed" => "表示できない版があります",
+        "scan_failed" => "表示できないバージョンがあります",
         "auth_expired" => "認証切れまたは権限不足",
-        "cloud_full" => "クラウド容量不足または利用制限",
+        "cloud_full" => "同期先の空き容量不足または利用制限",
         "sync_unavailable" => "同期先を確認できません",
         "sync_paused" => "同期を一時停止しています",
         "verification_failed" => "同期先の内容を検証できません",
-        _ => "照合できません",
+        _ => "確認できません",
     }
 }
 
@@ -64,17 +66,17 @@ fn stop_steps(code: &str) -> Vec<&'static str> {
     match code {
         "auth_expired" => vec![
             "同期先の権限を確認し、再認証してください。",
-            "kakikake sync で照合を再試行してください。",
+            "kakikake sync で再試行してください。",
         ],
         "cloud_full" => vec![
-            "クラウドの空き容量を確保し、利用制限を確認してください。",
+            "同期先の空き容量を確保し、利用制限を確認してください。",
             "kakikake sync で送信を再試行してください。",
         ],
         "sync_paused" => vec!["同期範囲を確認し、kakikake sync resume で再開できます。"],
         "verification_failed" => {
             vec!["同期先とキーを確認してください。既存の保存先は初期化しないでください。"]
         }
-        _ => vec!["接続と同期先を確認し、kakikake sync で照合を再試行してください。"],
+        _ => vec!["接続と同期先を確認し、kakikake sync で再試行してください。"],
     }
 }
 
@@ -129,9 +131,9 @@ fn purges(s: &State, report: &mut Report) -> Result<()> {
             writeln!(report.text, "  配布停止済み  {id}").unwrap();
         }
         report.text.push_str(if git {
-            "各PCの原本やGitの過去のコミットに記録が残ります。\n"
+            "各PCの作業ファイルやGitの過去のコミットに記録が残ります。\n"
         } else {
-            "各PCの原本や同期先の旧世代、保持中のデータの消去は未確認です。\n"
+            "各PCの作業ファイルや同期先の旧世代、保持中のデータの消去は未確認です。\n"
         });
     }
     report.data["purge_counts"] = json!({"stopping":pending,"retired":retired});
@@ -222,20 +224,22 @@ pub(super) fn summary(v: &Vault) -> Result<Report> {
     let storage = super::super::retention::storage(v)?;
     writeln!(
         report.text,
-        "台帳と補助ファイル {} バイト　履歴の原文 {} バイト　整理候補 {} バイト",
+        "履歴データベースと関連ファイル {} バイト　過去のバージョン {} バイト　整理対象 {} バイト",
         storage["local"]["used_bytes"],
         storage["local"]["history_bytes"],
         storage["local"]["reclaimable_bytes"]
     )
     .unwrap();
     if let Some(bytes) = storage["local"]["available_bytes"].as_u64() {
-        writeln!(report.text, "管理先の空き {bytes} バイト").unwrap();
+        writeln!(report.text, "データフォルダの空き容量 {bytes} バイト").unwrap();
     } else {
-        report.text.push_str("管理先の空きは不明です。\n");
+        report
+            .text
+            .push_str("データフォルダの空き容量は不明です。\n");
     }
     report
         .text
-        .push_str("整理候補は原文の合計です。実際に増える空き容量は不明です。\n");
+        .push_str("整理対象のサイズは削除前のデータの合計です。実際に増える空き容量は不明です。\n");
     match &v.state.settings.remote {
         Some(Remote::Git(_)) => report
             .text
@@ -268,14 +272,14 @@ pub(super) fn snapshot(s: &State) -> Result<Report> {
     }));
     report
         .text
-        .push_str("記録済みの状況  作業中のファイルは再照合していません。\n");
+        .push_str("記録済みの情報を表示しています。作業ファイルは再スキャンしていません。\n");
     if s.format == 2 {
-        report
-            .text
-            .push_str("この台帳は整理・隔離に対応した版で開いてください。\n");
+        report.text.push_str(
+            "この履歴データベースを開くには、履歴の整理と隔離に対応したバージョンが必要です。\n",
+        );
     }
     writeln!(report.text, "同期範囲  {label}").unwrap();
-    writeln!(report.text, "同期の最終成功時刻  {}", when(&last)).unwrap();
+    writeln!(report.text, "最後に同期できた日時  {}", when(&last)).unwrap();
     let mut steps = vec![];
     if let Some((code, at)) = stop(s) {
         report.data["sync_stop"] = json!({"reason":code,"at":at});
@@ -300,10 +304,10 @@ pub(super) fn snapshot(s: &State) -> Result<Report> {
         report
             .text
             .push_str("前回の記録で確認できないファイルがありました。\n");
-        steps.push("原本を残し、読み取り権限やファイルの大きさを確認してください。");
+        steps.push("作業ファイルを残し、読み取り権限やファイルサイズを確認してください。");
     }
     if !report.data["scans"].as_array().unwrap().is_empty() {
-        steps.push("送信保留の版は、このPCで検出の理由を確認してください。");
+        steps.push("送信が保留された理由をこのPCで確認してください。");
     }
     for step in &steps {
         writeln!(report.text, "次の操作  {step}").unwrap();

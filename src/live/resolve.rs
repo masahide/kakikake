@@ -300,7 +300,7 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
             }
             if let Some(b) = &before {
                 if b.absent {
-                    // 削除の確定後に届いた競合は、本人が選んだ版だけを新規作成する。
+                    // 削除の確定後に届いた競合は、本人が選んだバージョンだけを新規作成する。
                     if current.is_some() {
                         return Err(Error::Exists);
                     }
@@ -356,9 +356,9 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
             }))
         .then(|| safe(&path));
         let notice = if args.cancel && !candidates.is_empty() {
-            "候補の保留を取り下げ、記録済みの版を残します。削除は別に確認します。\n"
+            "候補の保留を取り下げ、記録済みのバージョンを残します。削除は別に確認します。\n"
         } else if private && !args.cancel {
-            "この版は同期対象外です。\n"
+            "このバージョンは同期対象外です。\n"
         } else {
             ""
         };
@@ -375,7 +375,7 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
             ),
         ));
     }
-    // 確認から台帳の確定まで、選択した実体を開いたままにする。
+    // 確認から履歴データベースの確定まで、選択した実体を開いたままにする。
     let _pinned = if args.same || args.separate || args.keep_local {
         Some(pin_current(
             root,
@@ -413,7 +413,7 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
             json,
             json!({"resolved":true,"cancelled":true,"file_id":f,"deletion_pending":before.is_some()}),
             if !candidates.is_empty() {
-                "候補の保留を取り下げました。記録済みの版は残っています。削除の判断は status で確認してください。\n".into()
+                "候補の保留を取り下げました。記録済みのバージョンは残っています。削除の判断は status で確認してください。\n".into()
             } else {
                 "未完了の書き込みを取り消しました。ファイルには触れていません。\n".into()
             },

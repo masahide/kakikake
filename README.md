@@ -26,7 +26,9 @@ On Mac and Linux, open a new terminal or run `. "$HOME/.kakikake-preview/env"`.
 
 ## Upgrade
 
-If you installed v0.2.0 or v0.3.1 in the default location, stop the watcher for each folder and rerun the install command above. Mac and Linux require `lsof` to check for open files. The installer verifies the old package and receipt, switches the command on PATH and keeps the earlier version directory. Run `kakikake watch start` in each folder where you want automatic recording again.
+If you installed v0.2.0, v0.3.1 or v0.4.0 in the default location, rerun the install command above. Mac and Linux require `lsof`. If you set `KAKIKAKE_HOME`, run the installer with the same setting.
+
+After verifying the packages, the installer pauses only active watchers running from the command it will replace. It resumes them in the background for the same folders and keeps the earlier package. If the switch fails, it tries to restart them with the previous version. Recording and sync intervals come from the startup log when available and otherwise use defaults. If a restart fails, check `kakikake watch status` and run `kakikake watch start` in the affected folder.
 
 ## Choose a language
 
@@ -53,7 +55,7 @@ See [Setup and automation](./docs/guide/setup.md) for GitHub, 1Password, resumin
 
 ## Uninstall
 
-Stop automatic recording with `kakikake watch stop`. The uninstaller leaves your notes, history and key files in place. In the default location it removes the active version. To remove only a retained release (v0.2.0 or v0.3.1), set the environment variable `KAKIKAKE_UNINSTALL_VERSION` to that exact tag in a fresh terminal before running the command below. This preserves PATH for a different active version. Clear the variable afterwards. For prereleases and custom installations, use the uninstaller from the [matching release](https://github.com/masahide/kakikake/releases).
+Stop automatic recording with `kakikake watch stop`. The uninstaller leaves your notes, history and key files in place. In the default location it removes the active version. To remove only a retained release (v0.2.0, v0.3.1 or v0.4.0), set the environment variable `KAKIKAKE_UNINSTALL_VERSION` to that exact tag in a fresh terminal before running the command below. This preserves PATH for a different active version. Clear the variable afterwards. For prereleases and custom installations, use the uninstaller from the [matching release](https://github.com/masahide/kakikake/releases).
 
 **Windows**
 

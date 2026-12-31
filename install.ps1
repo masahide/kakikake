@@ -754,14 +754,87 @@ namespace KakikakePreview {
         Assert-Digest $mark (Get-TextDigest $record) 'command receipt'
     }
 
+    function Suspend-Recording {
+        # The versioned helper has already passed Open-Installation. The old
+        # executable might not have the installer protocol yet.
+        $helper = [IO.Path]::Combine($dest, 'kakikake.exe')
+        $rows = @(& $helper watch upgrade-list "$bin\kakikake.exe")
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot identify active Kakikake watchers. Update cancelled.' }
+        foreach ($row in $rows) {
+            if ($row -cnotmatch '^([a-f0-9]{64}):([0-9]+):([0-9]+):((?:\\0[0-3][0-7]{2})+)$') {
+                throw 'Invalid watcher information. Update cancelled.'
+            }
+            $session = $Matches[1]
+            $interval = $Matches[2]
+            $sync = $Matches[3]
+            $raw = $Matches[4]
+            $bytes = [byte[]]::new($raw.Length / 5)
+            for ($i = 0; $i -lt $bytes.Length; $i++) {
+                $bytes[$i] = [Convert]::ToByte($raw.Substring(5*$i+2,3),8)
+            }
+            $folder = [Text.UTF8Encoding]::new($false,$true).GetString($bytes)
+            $null = & $helper --vault $folder watch upgrade-stop $session --json
+            $exitCode = $LASTEXITCODE
+            # A partial final scan means the process stopped but we must
+            # restart the old watcher instead of committing the upgrade.
+            if ($exitCode -in 0,8) {
+                $paused.Add(@{ Folder = $folder; Interval = $interval; Sync = $sync })
+            }
+            if ($exitCode -ne 0) { throw 'Cannot stop recording cleanly. Update cancelled.' }
+        }
+        if ($paused.Count) { "Paused $($paused.Count) Kakikake watcher(s)." }
+    }
+
+    function Resume-Recording {
+        # Revalidate the actual command after both a switch and a rollback.
+        foreach ($item in $plan.Streams.Values) { $item.Dispose() }
+        if ($plan.Directory) { $plan.Directory.Dispose() }
+        $plan.Streams = [ordered]@{}
+        Open-Bin $false
+        if (!$plan.Directory -or $plan.Active -cne $expected) { throw 'Unexpected command after update.' }
+        $failed = 0
+        foreach ($job in $paused) {
+            try {
+                $null = & "$bin\kakikake.exe" --vault $job.Folder watch start --interval-ms $job.Interval --sync-interval-secs $job.Sync --json
+                if ($LASTEXITCODE -ne 0) { $failed++ }
+            } catch { $failed++ }
+        }
+        if ($failed) { throw "Could not restart $failed watcher(s). Check kakikake watch status and run kakikake watch start in the affected folders." }
+        "Resumed $($paused.Count) Kakikake watcher(s) on $expected."
+    }
+
     function Update-Command {
+        $expected = $plan.Active
+        Confirm-PreviousPackage $expected
+        $paused = [Collections.Generic.List[object]]::new()
+        try {
+            Suspend-Recording
+            Switch-Command
+            $expected = $version
+        } finally {
+            if ($paused.Count) { Resume-Recording }
+        }
+    }
+
+    function Switch-Command {
         # Reopen with exclusive delete access and revalidate before switching.
         $active = $plan.Active
-        Confirm-PreviousPackage $active
         foreach ($item in $plan.Streams.Values) { $item.Dispose() }
         $plan.Directory.Dispose()
         $plan.Streams = [ordered]@{}
-        Open-Bin $true $true
+        # The IPC stop reply can precede Windows releasing the image mapping.
+        for ($attempt = 0; ; $attempt++) {
+            try { Open-Bin $true $true; break }
+            catch {
+                $cause = $_.Exception.GetBaseException()
+                if ($attempt -ge 40 -or $cause -isnot [ComponentModel.Win32Exception] -or
+                    $cause.NativeErrorCode -notin 32,33) { throw }
+                foreach ($item in $plan.Streams.Values) { $item.Dispose() }
+                if ($plan.Directory) { $plan.Directory.Dispose() }
+                $plan.Streams = [ordered]@{}
+                Start-Sleep -Milliseconds 100
+            }
+        }
         if (!$plan.Directory -or $plan.Active -cne $active) { throw 'Command changed during update.' }
         $old = $plan.Streams
         $new = [ordered]@{}
@@ -856,7 +929,7 @@ namespace KakikakePreview {
                 }
                 Install-Command
                 "Kakikake $version already verified in $dest"
-                "Open $guideName for usage instructions. No recording, watcher or sync was started."
+                "Open $guideName for usage instructions."
                 return
             }
         } elseif (!$default -or $pins.Count -ne $parts.Length - 1) {
@@ -906,6 +979,13 @@ namespace KakikakePreview {
         }
         Assert-Members
         $published = $true
+        if ($default -and $plan.Directory -and $plan.Active -cne $version) {
+            # Release exclusive staging handles, then pin the verified package
+            # for reading while its upgrade helper runs.
+            foreach ($item in $streams.Values) { $item.Dispose() }
+            $streams = [ordered]@{}
+            Open-Installation $created $false
+        }
         Install-Command
     } finally {
         Close-CommandPath
@@ -926,5 +1006,5 @@ namespace KakikakePreview {
         foreach ($pin in $storagePins) { $pin.Dispose() }
     }
     "Kakikake $version installed in $dest"
-    "Open $guideName for usage instructions. No recording, watcher or sync was started."
+    "Open $guideName for usage instructions."
 }

@@ -114,6 +114,21 @@ fn connect(name: &Name, wait: Wait<'_>) -> io::Result<Pipe> {
     }
 }
 
+pub fn server_exe(name: &str) -> io::Result<std::path::PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::System::Threading::QueryFullProcessImageNameW;
+
+    let pipe = connect(&Name::new(name)?, Wait::until(Instant::now() + IO_LIMIT))?;
+    let process = User::current()?.verify_server(&pipe.file)?;
+    let mut path = vec![0u16; 32768];
+    let mut len = path.len() as u32;
+    // SAFETY: the verified server process handle and the writable buffer stay live.
+    checked(unsafe {
+        QueryFullProcessImageNameW(process.as_raw_handle(), 0, path.as_mut_ptr(), &mut len)
+    })?;
+    Ok(std::ffi::OsString::from_wide(&path[..len as usize]).into())
+}
+
 pub fn call(name: &str, req: &[u8]) -> io::Result<Vec<u8>> {
     let name = Name::new(name)?;
     if req.len() > REQUEST {

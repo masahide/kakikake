@@ -476,8 +476,7 @@ check_idle() {
         exec lsof -nP -t -- "$1/kakikake" "$1/README-ja.md" ${english:+"$english"} "$1/$receipt" "$1/$notice") ||
         fail 'Cannot check for open files. No running process was stopped.'
     exec 3<&- 4<&- 5<&- 6<&- 7<&-
-    [ "$owners" = "$$" ] ||
-        fail 'Files are in use. Stop this preview with watch stop and close its files first.'
+    [ "$owners" = "$$" ]
 }
 
 verify_previous() {
@@ -487,8 +486,69 @@ verify_previous() {
         verify_path
         matches "$dest" || fail 'Previous installation changed. Nothing overwritten.'
     )
-    # The descriptor owner must be the main shell whose PID is $$.
-    check_idle "$parent/$active"
+}
+
+# Each row is ASCII with fixed-width octal path bytes. Keep even a trailing
+# newline in a folder name, and never evaluate a path as shell input.
+watch_args() {
+    proof=${1%%:*}
+    rest=${1#*:}
+    interval=${rest%%:*}
+    rest=${rest#*:}
+    sync_secs=${rest%%:*}
+    folder=$(printf '%b.' "${rest#*:}")
+    folder=${folder%.}
+}
+
+paused=
+switched=0
+pause_watches() {
+    rows=$("$dest/kakikake" watch upgrade-list "$parent/bin/kakikake") ||
+        fail 'Cannot identify active watchers. Update cancelled.'
+    for row in $rows; do
+        watch_args "$row"
+        result=0
+        "$dest/kakikake" --vault "$folder" watch upgrade-stop "$proof" --json >/dev/null || result=$?
+        case "$result" in
+            0|8) paused="$row $paused" ;;
+        esac
+        [ "$result" = 0 ] || fail 'Cannot stop recording cleanly. Update cancelled.'
+    done
+    if [ -n "$paused" ]; then printf 'Paused active Kakikake watchers.\n'; fi
+    # After a clean stop, wait for the old image to exit. lsof must see
+    # this shell's own file descriptors even if no other process remains.
+    attempts=0
+    until check_idle "$parent/$active"; do
+        attempts=$((attempts+1))
+        [ "$attempts" -lt 5 ] || fail 'Previous installation still in use. Close the other files first.'
+        sleep 1
+    done
+}
+
+resume_watches() (
+    if [ "$switched" = 0 ]; then
+        select_release "$active"
+        locate
+    fi
+    matches "$dest" || fail 'Cannot verify Kakikake for recording. Inspect the installation.'
+    failed=0
+    for row in $paused; do
+        watch_args "$row"
+        "$dest/kakikake" --vault "$folder" watch start --interval-ms "$interval" \
+            --sync-interval-secs "$sync_secs" --json >/dev/null || failed=1
+    done
+    [ "$failed" = 0 ] || fail 'Check kakikake watch status and run kakikake watch start in affected folders.'
+    printf 'Resumed Kakikake watchers on %s.\n' "$version"
+)
+
+finish_install() {
+    code=$?
+    trap - EXIT
+    trap '' HUP INT TERM
+    if [ -n "$paused" ]; then resume_watches || code=1; fi
+    if [ -n "${stage:-}" ]; then cleanup; fi
+    cleanup_path
+    exit "$code"
 }
 
 check_runtime() {
@@ -517,6 +577,8 @@ cleanup() {
 
 switch_command() {
     verify_previous
+    pause_watches
+    verify_previous
     begin_path_change
     mkdir "$changing/new"
     ln -s "../$version/kakikake" "$changing/new/kakikake"
@@ -529,6 +591,7 @@ switch_command() {
     mv -n "$changing/new/kakikake" "$parent/bin/"
     mv -n "$next" "$parent/"
     if ! exists "$changing/new/kakikake" && ! exists "$next" && (verify_path); then
+        switched=1
         rmdir "$changing/new"
         rm "$changing/kakikake" "$changing/.kakikake-path"
         rmdir "$changing"
@@ -562,12 +625,13 @@ publish_path() {
 
 install_preview() {
     operation=install
+    stage=
     platform
     check_runtime
     locate
     if exists "$dest"; then
         matches "$dest" || fail "Existing, changed or unknown installation. Nothing overwritten at $dest"
-        trap cleanup_path EXIT
+        trap finish_install EXIT
         trap 'exit 1' HUP INT TERM
         prepare_path
         publish_path
@@ -576,7 +640,7 @@ install_preview() {
     fi
     stage=$(mktemp -d "$parent/.kakikake-install.XXXXXXXX") || fail 'Cannot create staging area.'
     payload=$stage/$leaf
-    trap 'cleanup; cleanup_path' EXIT
+    trap finish_install EXIT
     trap 'exit 1' HUP INT TERM
     prepare_path
     [ "$leaf" != "$asset" ] || fail 'Choose a directory name, not the archive name.'
@@ -609,7 +673,7 @@ install_preview() {
     printf 'Installed Kakikake %s at %s\n' "$version" "$dest"
     guide_name=README-ja.md
     if [ -n "$guide_en_sha" ]; then guide_name=README.md; fi
-    printf 'No watcher or sync started. See %s/%s\n' "$dest" "$guide_name"
+    printf 'See %s/%s\n' "$dest" "$guide_name"
 }
 
 # Keep the call last so a partial transfer cannot start the installation.

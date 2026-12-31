@@ -15,6 +15,10 @@ mod platform {
         _private: (),
     }
 
+    pub fn server_exe(_: &str) -> io::Result<std::path::PathBuf> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
     pub fn call(_: &str, _: &[u8]) -> io::Result<Vec<u8>> {
         Err(io::ErrorKind::Unsupported.into())
     }
@@ -23,4 +27,4 @@ mod platform {
     }
 }
 
-pub use platform::{Server, call, listen};
+pub use platform::{Server, call, listen, server_exe};

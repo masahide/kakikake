@@ -67,6 +67,12 @@ pub(super) fn run(
     served: Option<Served<'_>>,
     json: bool,
 ) -> Result<Output> {
+    if let Command::Watch(opts) = &cmd
+        && let Some(result) =
+            watch::upgrade_list(opts, selected.is_none() && served.is_none(), json)
+    {
+        return result;
+    }
     if let Command::Setup(options) = cmd {
         if served.is_some() || selected.is_some() {
             return Err(Error::Invalid);

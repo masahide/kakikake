@@ -1,43 +1,45 @@
-# バックアップと復元
+# Back up and restore
 
-## 上書き前の内容を別のファイルに復元する
+English · [日本語](./restore-ja.md)
 
-[履歴で見つけたバージョンID](./README.md#以前の文章を探す)を指定すると、以前の内容を別のファイルに保存できます。出力先には未使用の名前を指定します。
+## Recover an earlier version to a separate file
+
+Replace `VERSION_ID` with the [version ID from your history](./README.md#find-an-earlier-version). Choose a destination name that is still available.
 
 ```sh
-kakikake restore バージョンID --to "$HOME/previous.txt"
+kakikake restore VERSION_ID --to "$HOME/previous.txt"
 ```
 
-## フォルダを暗号化して保存する
+## Make an encrypted backup
 
-復元キーの保管方法を選びます。以下はファイルに保存する手順です。1Password に保管する場合は[復元キーをバックアップごとに保存する](./1password.md#復元キーをバックアップごとに保存する)に進みます。
+These steps store the recovery key in a file. To store it in 1Password, see [Save a recovery key for each backup](./1password.md#save-a-recovery-key-for-each-backup).
 
-編集を終えたら `kakikake scan` で最新の変更を記録します。次のコマンドで、履歴を含めた保存内容と出力先を表示します。
+Finish editing, save your files and run `kakikake scan` to record the latest changes. Preview what the backup will contain, including history, and where it will go.
 
 ```sh
 kakikake backup create --to "$HOME/backup" --key-file "$HOME/backup.key" --history --preview
 ```
 
-不足がなく、保存先が正しければ、末尾の `--preview` を `--confirm 確認ID` に置き換えて実行します。`確認ID` には直前に表示された値を入れます。
+Check that everything you need is included and the destinations are correct. Run the same command with `--confirm CONFIRMATION_ID` in place of `--preview`. Use the confirmation ID from the preview.
 
-復元にはバックアップ（`backup`）と復元キー（`backup.key`）の両方が必要です。[別々に保管](./notes.md#キーの保管)してください。
+You need both the backup (`backup`) and the recovery key (`backup.key`) to recover these files. [Store them separately](./notes.md#storing-keys).
 
-## バックアップから復元する
+## Restore a backup
 
-バックアップと対応する復元キーを指定します。キーを 1Password に保存した場合は[対応する Document の ID](./1password.md#復元キーをバックアップごとに保存する)を使います。`restored` にファイルが復元され、今の作業フォルダは変わりません。
+Specify the backup and its matching recovery key. If the key is in 1Password, use the [corresponding Document ID](./1password.md#save-a-recovery-key-for-each-backup). Kakikake writes the files to `restored` and leaves your working folder unchanged.
 
 ```sh
 kakikake restore --from "$HOME/backup" --key-file "$HOME/backup.key" --to "$HOME/restored"
 ```
 
-## 平文でエクスポートする
+## Export plaintext files
 
-暗号化せずに現在のファイルをエクスポートする場合は、次のコマンドで対象を表示します。過去のバージョンも含めるには `--history` を付けます。
+Preview an unencrypted export of the current files. Add `--history` to include earlier versions.
 
 ```sh
 kakikake vault export --to "$HOME/export" --preview
 ```
 
-出力するには、バックアップと同じように `--preview` を `--confirm 確認ID` に置き換えます。
+To write the files, replace `--preview` with `--confirm CONFIRMATION_ID` as you did for the backup.
 
-[出力先と中断時の注意](./notes.md#バックアップと復元) ／ [ユーザーガイド](./README.md)
+[Destinations and interrupted operations](./notes.md#backups-and-restores) · [User guide](./README.md)

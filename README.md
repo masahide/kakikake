@@ -1,10 +1,14 @@
-# Kakikake（書きかけ）
+# Kakikake
 
-普段のエディタで保存したメモの履歴を残し、上書き前の文章を探せるコマンドラインツールです。Windows、Mac、Linux の間で暗号化して同期できます。
+English · [日本語](./README-ja.md)
 
-## インストール
+Kakikake records the notes you save in your usual editor. Search for a line you overwrote, open an earlier version, or sync encrypted history across Windows, Mac and Linux.
 
-以下のコマンドで最新の正式版をインストールします。正式版の公開前は、[リリース一覧](https://github.com/masahide/kakikake/releases)からプレリリースを選んでください。
+<a id="インストール"></a>
+
+## Install
+
+The commands below install the latest stable release. If a stable release isn't available yet, choose a prerelease from the [release list](https://github.com/masahide/kakikake/releases). To try an unreleased feature, [build from source](./docs/development/build.md).
 
 **Windows x64** · PowerShell
 
@@ -12,28 +16,34 @@
 irm -UseBasicParsing https://github.com/masahide/kakikake/releases/latest/download/install.ps1 | iex
 ```
 
-**Apple Silicon Mac・Linux x86_64** · bash / zsh
+**Apple Silicon Mac and Linux x86_64** · bash or zsh
 
 ```sh
 curl -fsSL https://github.com/masahide/kakikake/releases/latest/download/install.sh | sh
 ```
 
-Mac・Linux ではターミナルを開き直すか、`. "$HOME/.kakikake-preview/env"` を実行します。
+On Mac and Linux, open a new terminal or run `. "$HOME/.kakikake-preview/env"`.
 
-## 初めての方へ
+## Choose a language
 
-使い方に合わせて、最初の登録方法を選びます。
+In [development builds](./docs/development/build.md), run `kakikake --lang en --help` for English or `kakikake --lang ja --help` for Japanese. Set [`KAKIKAKE_LANG`](./docs/guide/README.md#choose-a-language) to keep using your preferred language.
 
-- [この端末だけで記録する](./docs/guide/first-use.md)
-- [GitHub で複数の端末を同期する](./docs/guide/sync.md)
+<a id="初めての方へ"></a>
 
-[履歴の検索と表示](./docs/guide/README.md#以前の文章を探す) ／ [バックアップと復元](./docs/guide/restore.md) ／ [対応環境と注意事項](./docs/guide/notes.md)
+## Get started
 
-## アンインストール
+Choose how you want to register your first folder.
 
-自動記録を使っている場合は `kakikake watch stop` で停止します。メモ、履歴、キーファイルは残ります。
+- [Record changes on this device](./docs/guide/first-use.md)
+- [Sync across devices with GitHub](./docs/guide/sync.md)
 
-以下は最新の正式版用です。旧版やプレリリースを削除する場合は、[インストールした版のリリース](https://github.com/masahide/kakikake/releases)にある `uninstall.ps1` または `uninstall.sh` を使ってください。
+[Search and read history](./docs/guide/README.md#find-an-earlier-version) · [Back up and restore](./docs/guide/restore.md) · [System requirements and limitations](./docs/guide/notes.md)
+
+<a id="アンインストール"></a>
+
+## Uninstall
+
+Stop automatic recording with `kakikake watch stop`. The uninstaller leaves your notes, history and key files in place. Use these commands for the latest stable release. For older builds, use the uninstaller from the [matching release](https://github.com/masahide/kakikake/releases).
 
 **Windows**
 
@@ -41,7 +51,7 @@ Mac・Linux ではターミナルを開き直すか、`. "$HOME/.kakikake-previe
 irm -UseBasicParsing https://github.com/masahide/kakikake/releases/latest/download/uninstall.ps1 | iex
 ```
 
-**Mac・Linux** · bash / zsh
+**Mac and Linux**
 
 ```sh
 (set -o pipefail && curl -qfsSL --proto '=https' https://github.com/masahide/kakikake/releases/latest/download/uninstall.sh | sh)
@@ -49,4 +59,4 @@ irm -UseBasicParsing https://github.com/masahide/kakikake/releases/latest/downlo
 
 ---
 
-[ユーザーガイド](./docs/guide/README.md) ／ [設計](./docs/design/README.md) ／ [開発記録](./docs/development/README.md) ／ [ソースからビルドする](./docs/development/build.md)
+[User guide](./docs/guide/README.md) · [Design](./docs/design/README.md) · [Development](./docs/development/README.md) · [Build from source](./docs/development/build.md)

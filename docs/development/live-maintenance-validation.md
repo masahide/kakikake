@@ -106,4 +106,4 @@ Windows、Ubuntu、macOS で Rust 1.101.0 を使用。Unix では公式資材の
 
 ビルド時の回帰は Windows 323件、Ubuntu と macOS 各301件。Windows の連続保存は初回に一時的な読み取り失敗が残り、検索が終了8になった。同じ入力を再実行すると通過した。後から [自動記録の試験](../../tests/live/watch.rs) だけを更新。最後に保存した内容を読めるまで待ち、読み取り失敗を意図的に起こす別条件では未記録の表示と手動操作なしの復帰も検証した。製品入力104件は同一。追加後は Windows 324件、Ubuntu と macOS 各302件が通過し、整形・Clippy も通過した。
 
-[配布ファイルの作成](./build.md#github-actions-で配布ファイルを作る) ／ [Windows の手順再現](../../probes/windows_manual.py) ／ [自動記録の時間計測](../../probes/live_endurance.py) ／ [履歴データベース・原本の中断](../../probes/windows_recovery/recovery.py) ／ [出力中断](../../probes/windows_recovery/output_interruption.py)
+[配布ファイルの作成](./build-ja.md#github-actions-で配布ファイルを作る) ／ [Windows の手順再現](../../probes/windows_manual.py) ／ [自動記録の時間計測](../../probes/live_endurance.py) ／ [履歴データベース・原本の中断](../../probes/windows_recovery/recovery.py) ／ [出力中断](../../probes/windows_recovery/output_interruption.py)

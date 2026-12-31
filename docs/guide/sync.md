@@ -1,92 +1,94 @@
-# 複数の端末で同期する
+# Sync across devices
 
-最初の端末で `vault init` を実行し、ほかの端末は `vault join` で参加します。ここでは Windows の `notes` を Mac や WSL でも使う例を示します。
+English · [日本語](./sync-ja.md)
 
-## GitHub で同期する
+Run `vault init` on the first device and `vault join` on each additional device. This example shares a Windows `notes` folder with a Mac or WSL.
 
-GitHub で同期専用の**空の非公開リポジトリ**を作り、各端末から Git で接続できるようにします。以下の `OWNER/REPO` を自分の所有者名とリポジトリ名に置き換えます。
+## Sync with GitHub
 
-以下は同期キーをファイルで渡す手順です。[1Password で登録・参加](./1password.md)するか、[手元の同期キーを 1Password に保存](./1password.md#手元の同期キーを保存する)することもできます。
+Create an **empty private repository** on GitHub just for Kakikake. Make sure Git can connect to it from each device. Replace `OWNER/REPO` below with your GitHub owner and repository names.
 
-### 1台目で登録する
+These steps transfer the sync key in a file. You can also [register and join using 1Password](./1password.md) or [save an existing sync key to 1Password](./1password.md#save-an-existing-sync-key).
 
-登録と同時に暗号化した履歴の送信が始まり、ホームフォルダに同期キー `notes.recovery` が作られます。すでに `notes` にあるファイルも送る場合は、末尾に `--include-existing` を付けます。
+### Register the first device
+
+Registration starts sending encrypted history and creates a sync key named `notes.recovery` in your home directory. Add `--include-existing` to send files already in `notes`.
 
 ```powershell
 kakikake vault init "$HOME/notes" --device Windows --git https://github.com/OWNER/REPO.git --private --key-file "$HOME/notes.recovery"
 ```
 
-### ほかの端末で参加する
+### Join from another device
 
-1台目で作った `notes.recovery` を、本人だけが読めるように[別の端末のホームフォルダへコピー](./notes.md#キーの保管)します。同期キーは GitHub に置かないでください。
+[Copy `notes.recovery` to the other device's home directory](./notes.md#storing-keys). Make sure only you can read it. Keep the sync key off GitHub.
 
-Mac では次のコマンドでファイルと履歴を受け取ります。WSL では `Mac` を `WSL` に置き換えます。保存先には新しいフォルダを指定します。
+On a Mac, use the following command to receive the files and history. In WSL, replace `Mac` with `WSL`. Choose a new destination folder.
 
 ```sh
 kakikake vault join "$HOME/notes" --device Mac --git git@github.com:OWNER/REPO.git --private --key-file "$HOME/notes.recovery"
 ```
 
-## 自動で同期する
+## Sync automatically
 
-登録した端末それぞれで実行します。
+Run this command on every registered device.
 
 ```sh
 kakikake watch start
 ```
 
-いつものエディタで保存すると、自動で記録し、デフォルトでは約30秒ごとに送受信します。すぐに反映したいときは送信側、受信側の順に `kakikake sync` を実行します。
+Kakikake records files when you save them in your editor. By default, it sends and receives changes about every 30 seconds. To sync immediately, run `kakikake sync` on the sending device first, then on the receiving device.
 
-複数の小さな変更は、手動でも自動でもまとめて圧縮・暗号化して送ります。送受信件数や履歴の表示、復元はバージョン単位です。同期範囲に含まれる変更が1件だけでも、まとめたデータ全体を読み取ります。範囲外の本文は履歴データベースや作業フォルダに保存しません。[同期パックの仕様](../design/sync-protocol.md#同期パック)
+Both manual and automatic sync compress and encrypt small changes together in packs. Transfer counts, history and restores still refer to individual versions. Kakikake reads the whole pack even if only one change is in scope. It leaves out-of-scope contents out of the history database and working folder. See the [sync pack specification in Japanese](../design/sync-protocol.md#同期パック).
 
-## 変更が届かないとき
+## Troubleshoot missing changes
 
-まず編集した端末で、保留や通信エラーの理由を読みます。
+Start on the device where you edited the file. Check for holds or connection errors.
 
 ```sh
 kakikake status
 ```
 
-| 状況 | 次にすること |
+| What you see | What to do next |
 | --- | --- |
-| 自動記録が止まっている | `kakikake watch start` で再開 |
-| 保存した内容が履歴に出ない | `kakikake scan` で記録。`kakikake status --path test.txt` でファイルと履歴を比較 |
-| 送信済みだが相手に届かない | 受信側で `kakikake sync` を実行し、`kakikake status` で競合や保留を見る |
-| 同期を一時停止している | `kakikake sync resume` で再開 |
-| 初回の通信が中断した | [接続設定](./notes.md#同期先)を確認し、登録済みなら `kakikake vault retry` で再開。1Password への保存が未確認なら先に[保存結果を確認](./1password.md#保存できたか分からないとき) |
+| Automatic recording has stopped | Run `kakikake watch start`. |
+| A saved change is missing from history | Run `kakikake scan`. Compare a file with its history using `kakikake status --path test.txt`. |
+| A sent change has not arrived | On the receiving device, run `kakikake sync`, then `kakikake status` to check for conflicts or holds. |
+| Sync is paused | Run `kakikake sync resume`. |
+| The first connection was interrupted | Check the [remote settings](./notes.md#sync-destinations). If the folder is registered, run `kakikake vault retry`. If a save to 1Password is unconfirmed, [check the result first](./1password.md#check-whether-a-save-succeeded). |
 
-### 同名ファイルの置き換えと競合
+### Replacements and conflicts
 
-Vim などが保存時にファイルを置き換えても、デフォルトで同じ文書の変更として記録します。エディタの設定はそのままで使えます。対象はテキスト、画像、PDF です。作業フォルダ全体を照合し、同じ親フォルダの同じ相対パスで、元のバージョンと保存後のファイルをそれぞれ一つに特定できた場合に限ります。内容が同じならバージョンは増えません。
+Some editors, including Vim, replace a file when saving. By default, Kakikake records such a save as a change to the same document. You can keep your editor settings. This applies to text, images and PDFs. Kakikake checks the entire working folder and requires a unique original version and a unique saved file at the same relative path in the same parent folder. Identical content creates no new version.
 
-例えば、毎月 `報告書.pdf` を新しいファイルに差し替えると、先月分と今月分が同じ履歴に並び、同期先にも今月分が届きます。これでよければ設定は不要です。月ごとに履歴を分けたい場合や、送信前に内容を確認したい場合だけ、差し替える前に次の設定を使います。
+For example, if you replace `report.pdf` each month, the old and new reports share a history and the new report syncs to your other devices. To give each month's report its own history or review it before sending, set a hold before replacing it.
 
-#### 文書が入れ替わる場所だけ置換保存を保留する
+#### Hold replacements for specific locations
 
-`note.md` が置き換わるたびに確認する例です。`--preview` で対象を確認し、表示された確認IDを次のコマンドに入れます。
+To review every replacement of `note.md`, preview the target and use the confirmation ID from the preview in the next command.
 
 ```sh
 kakikake replacement hold --path note.md --preview
-kakikake replacement hold --path note.md --confirm 確認ID
+kakikake replacement hold --path note.md --confirm CONFIRMATION_ID
 kakikake replacement list
 ```
 
-`--path note.md` の代わりに `--folder notes` を指定すると、`notes` 直下のファイルが対象です。サブフォルダには及びません。設定はこの端末のこの Vault だけに残ります。通常の上書き保存は引き続き記録します。
+Replace `--path note.md` with `--folder notes` to cover files directly inside `notes`. Subfolders are unaffected. The setting applies only to this vault on this device. Kakikake continues to record ordinary in-place saves.
 
-デフォルトに戻すには、同じ対象に `auto` を使い、新しい確認IDで確定します。解除する直前に現在の設定でスキャンするため、まだ記録していない置換も含め、解除前の保留はそのまま残ります。
+To restore the default, use `auto` for the same target and confirm with a fresh ID. Kakikake scans once using the current settings before lifting the rule. Existing holds remain, including any replacements picked up by that scan.
 
 ```sh
 kakikake replacement auto --path note.md --preview
-kakikake replacement auto --path note.md --confirm 確認ID
+kakikake replacement auto --path note.md --confirm CONFIRMATION_ID
 ```
 
-#### 保留や競合を確認する
+#### Review a hold or conflict
 
-自動記録の開始時にすでに置き換わっていた場合や、監視の空白、読み取り失敗、元のファイルが別名で残っているなどの理由で判断できない場合は、デフォルトでも保留します。
+Even with default settings, Kakikake holds a replacement that predates the start of monitoring. It also holds uncertain cases, such as a gap in monitoring, a read failure or a copy of the original file under another name.
 
-1. 編集した端末で `kakikake status --path note.md` を実行し、理由と次の操作を確認します。
-2. `identity_unknown` で解決手順が表示されたら、以前の続きなら `--same`、別の文書として始めるなら `--separate` の行を選び、`--preview` 付きで実行します。
-3. 対象と件数を確認し、同じコマンドの `--preview` を `--confirm 確認ID` に置き換えて確定します。この判断は今回の候補だけに適用されます。
+1. On the device where you edited the file, run `kakikake status --path note.md`. Read the reason and suggested next steps.
+2. If `identity_unknown` offers a resolution, run the suggested command with `--preview`. Choose `--same` to continue the existing document or `--separate` to start a new one.
+3. Check the target and counts. Replace `--preview` with `--confirm CONFIRMATION_ID` using the ID from the preview. This decision applies only to the current candidate.
 
-両端末で別々に編集した場合は、`kakikake show バージョンID` で両方の内容を読んでから、`status` の案内に沿って残すバージョンを選びます。
+If you edited the file independently on both devices, read both versions with `kakikake show VERSION_ID`. Follow the instructions in `status` to select the version to keep.
 
-[自動記録と同期のログ](./README.md#自動記録と同期のログ) ／ [フォルダを選ぶ](./README.md#フォルダを選ぶ) ／ [同期範囲と保存先](./notes.md#同期先)
+[Recording and sync logs](./README.md#recording-and-sync-logs) · [Choose a folder](./README.md#choose-a-folder) · [Sync scope and destinations](./notes.md#sync-destinations)

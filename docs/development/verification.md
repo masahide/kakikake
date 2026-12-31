@@ -2,7 +2,7 @@
 
 2026年12月30日に Windows で実行した [Python の試作](https://github.com/masahide/kakikake/tree/997d43c6a361a7d0a31907313afb0825baab6982/probes)の検証記録です。履歴、ローカル保存、同期、復元の94件が成功しました。試作のコードと専用テストは Git の履歴に残しています。
 
-現在の Rust 実装は[ビルドとテスト](./build.md)、[履歴の読み取り](../../tests/live/read.rs)、[保存と同期の検証](./live-validation.md)を参照してください。
+現在の Rust 実装は[ビルドとテスト](./build-ja.md)、[履歴の読み取り](../../tests/live/read.rs)、[保存と同期の検証](./live-validation.md)を参照してください。
 
 ## 実行した範囲
 

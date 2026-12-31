@@ -4,7 +4,7 @@
 
 **エディタで保存した一行を記録し、別の作業環境で同じバージョンを開いて追記し、最初の環境へ返せた。** Windows PC 1台のローカル NTFS 上で、テストファイルとテスト用のキーを使った。各環境で作業フォルダ、`KAKIKAKE_HOME`、端末ID、端末内の暗号化キーを分けた。利用者の作業フォルダには接続していない。
 
-[実際に試す手順](../guide/README.md) ／ [回帰試験の実行](#回帰試験の実行) ／ [実機で残る確認](#実機で残る確認)
+[実際に試す手順](../guide/README-ja.md) ／ [回帰試験の実行](#回帰試験の実行) ／ [実機で残る確認](#実機で残る確認)
 
 ## 試用ZIPの検証
 
@@ -59,7 +59,7 @@
 
 ### 書き込み中の強制終了
 
-[停止・復旧試験](../../probes/windows_recovery/README.md)は、書き込み途中の位置を特定できるように、複製したソースだけに停止点を入れてビルドする。試験中に自分で起動した子プロセスだけを終了した。配布用の実行ファイルには停止点を含めていない。
+[停止・復旧試験](../../probes/windows_recovery/README-ja.md)は、書き込み途中の位置を特定できるように、複製したソースだけに停止点を入れてビルドする。試験中に自分で起動した子プロセスだけを終了した。配布用の実行ファイルには停止点を含めていない。
 
 **rc3 のソースで停止点を入れた96件すべて合格。** 1,764回の子プロセス起動で、原本の全バイト、実体ID、更新時刻、履歴データベースの整合性、重複記録、送信可否を調べた。リネーム後の取り下げ16件もこの件数に含む。
 
@@ -87,7 +87,7 @@ Rust は通常ビルド・リリースビルドで各280件、うち[Windows の
 
 以下は開発時の通常ビルドの回帰試験。ZIP の実行ファイルを作るときは、固定した100ファイルの一覧（SHA-256 `965e0fe9d06ef472b5ba08948d373dc479b0b5befbed300df5fd38bc898d2b36`）と隔離したコピーを照合した。Rust に `--remap-path-prefix`、`-Clink-arg=/PDBALTPATH:%_PDB%`、`-Ctarget-feature=+crt-static`、MSVC に `/experimental:deterministic` と `/pathmap` を設定し、`--release --frozen --target x86_64-pc-windows-msvc` でビルドと試験を行った。ビルド結果のハッシュはほかの環境のビルドとは異なる場合がある。
 
-PowerShell 7 でリポジトリのルートを開き、[ビルド環境](./build.md#rustの開発環境)を用意する。テスト用の端末や保存先は一時フォルダに作る。Git for Windows が必要になる。動作中の本人の Vault を試験に指定しない。
+PowerShell 7 でリポジトリのルートを開き、[ビルド環境](./build-ja.md#rustの開発環境)を用意する。テスト用の端末や保存先は一時フォルダに作る。Git for Windows が必要になる。動作中の本人の Vault を試験に指定しない。
 
 ```powershell
 cargo fmt --all -- --check
@@ -99,7 +99,7 @@ cargo build --release --locked
 
 GCS のテストでは `.venv\Scripts\python.exe` と同じフォルダに [fake-gcs-server v1.56.1](https://github.com/fsouza/fake-gcs-server/releases/tag/v1.56.1) の `fake-gcs-server.exe` を置く。Python の追加パッケージは不要。
 
-停止試験には [Windows での停止・復旧試験](../../probes/windows_recovery/README.md)の手順を使う。下の `--check` は停止位置と試験条件の検査だけを行う。
+停止試験には [Windows での停止・復旧試験](../../probes/windows_recovery/README-ja.md)の手順を使う。下の `--check` は停止位置と試験条件の検査だけを行う。
 
 ```powershell
 .\.venv\Scripts\python.exe -B -S probes/live_gcs.py .\target\release\kakikake.exe
@@ -107,7 +107,7 @@ GCS のテストでは `.venv\Scripts\python.exe` と同じフォルダに [fake
 python -I -B -X utf8 .\probes\windows_recovery\recovery.py --source . --check
 ```
 
-GitHub 実通信は通常のテストには含めていない。再実施には、書き込みが許可された専用の非公開リポジトリと[参加手順](../guide/sync.md#github-で同期する)を使う。
+GitHub 実通信は通常のテストには含めていない。再実施には、書き込みが許可された専用の非公開リポジトリと[参加手順](../guide/sync-ja.md#github-で同期する)を使う。
 
 ## 実機で残る確認
 

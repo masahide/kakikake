@@ -1,5 +1,7 @@
-# 過去の記録
+# Historical records
 
-[検討事項と検証結果](outer/)と[実装・試験の原報告](inner/)を、当時の番号と参照先のまま保存しています。各記録にある依頼文、担当、状態、手順は当時のものです。現在の開発方法や作業の割り当てを定めるものではありません。
+English · [日本語](./README-ja.md)
 
-[現在の試用範囲と未確認点](../docs/development/current-iteration.md)
+[Decisions and validation results](outer/) and [original implementation and test reports](inner/) are archived in Japanese under their original numbers. The requests, assignments, statuses and procedures describe the work at the time.
+
+[Current testing scope and open questions in Japanese](../docs/development/current-iteration.md)

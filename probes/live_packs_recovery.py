@@ -129,6 +129,7 @@ def recheck(t):
     t.cli("A", "init")
     x = t.cli("A", "add", "--new", "x.md", "original")["ref"]
     y = t.cli("A", "add", "--new", "y.md", "other")["ref"]
+    confirm(t, "replacement", "hold", "--path", "x.md")
     # While the client is reading back the staged pack, a scan sees a replaced
     # working file. Its identity must be resolved before publication.
     def replace(handler, name, *_):
@@ -141,7 +142,8 @@ def recheck(t):
 
     once(server, "GET_body", replace)
     server.counts.clear()
-    assert t.cli("A", "sync")["sent"] == 1
+    report = t.cli("A", "sync")
+    assert report["sent"] == 1 and report["unsent"]["identity_unknown"] == 1
     assert server.counts["POST_body"] == 2 and server.counts["DELETE_body"] == 1
     assert server.counts["POST_head"] == 1 and len(t.sizes()) == 2
     t.cli("B", "join")

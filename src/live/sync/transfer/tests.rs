@@ -59,6 +59,7 @@ fn fixture() -> (State, Catalog) {
         bindings: Default::default(),
         writes: Default::default(),
         candidates: Default::default(),
+        replacement_holds: Default::default(),
         withdrawn: Default::default(),
         missing: Default::default(),
         holds: Default::default(),
@@ -229,7 +230,8 @@ fn shared_seals_count_objects_and_publications_and_leave_noop_available_at_limit
         std::fs::write(root.join(format!("{i}.md")), TEXT).unwrap();
     }
     super::super::start(&root).unwrap();
-    let sync = || super::super::background(&root, |_| {});
+    let gap = std::sync::atomic::AtomicBool::new(false);
+    let sync = || super::super::background(&root, &gap, |_| {});
     assert_eq!(sync().unwrap().sent, 0);
     let state = Vault::open(&root).unwrap().state;
     assert_eq!(state.shared_seals, ledger::MAX_SEALS);

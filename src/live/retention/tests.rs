@@ -28,6 +28,7 @@ fn history(path: &str, shared: bool, deleted: bool) -> State {
         bindings: Default::default(),
         writes: Default::default(),
         candidates: Default::default(),
+        replacement_holds: Default::default(),
         withdrawn: Default::default(),
         missing: Default::default(),
         holds: Default::default(),
@@ -82,6 +83,7 @@ fn history(path: &str, shared: bool, deleted: bool) -> State {
     state.bindings.insert(
         file,
         Binding {
+            parent_id: None,
             path: path.into(),
             identity: "file".into(),
             bases: vec![newer],

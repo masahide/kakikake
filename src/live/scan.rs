@@ -1,9 +1,12 @@
 //! 通知はヒントに限る。読めた実体と全バイトで判断し、不明な置換は別に保全する。
-use super::{Error, Result, fs, ledger::Vault, model::*, quarantine};
+use super::{Error, Result, fs, ledger::Vault, model::*, quarantine, replacement::Blocked};
 use regex::Regex;
 use std::{
     collections::{BTreeMap, BTreeSet},
-    sync::LazyLock,
+    sync::{
+        LazyLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 #[derive(Eq, PartialEq)]
@@ -124,36 +127,66 @@ pub struct Stats {
     pub identity_unknown: usize,
     pub deletion_pending: usize,
     pub identity_conflict: usize,
+    /// 今回、置換を保留した理由。ログには固定の分類だけを渡す。
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub replacement_blocked: BTreeSet<Blocked>,
 }
 
 impl Vault {
     pub fn scan(&mut self) -> Result<Stats> {
+        self.scan_checked(&AtomicBool::new(false))
+    }
+
+    pub fn scan_checked(&mut self, gap: &AtomicBool) -> Result<Stats> {
         self.check_root()?;
-        self.capture(fs::list(&self.root)?, true)
+        let mut listing = fs::list(&self.root)?;
+        // 保存中の一時的な欠落・連続置換をまとめる。通知以外からの同期でも同じ条件。
+        if !gap.load(Ordering::Acquire)
+            && self.state.bindings.iter().any(|(f, b)| {
+                !b.absent
+                    && !self.state.missing.contains(f)
+                    && !self.state.candidates.contains_key(f)
+                    && !self.state.suppressed(f)
+                    && !self.state.hold_replacement(&b.path)
+                    && listing.numbers.get(&b.path).map(String::as_str)
+                        != Some(fs::file_number(&b.identity))
+            })
+        {
+            for _ in 0..3 {
+                std::thread::sleep(fs::SAVE_QUIET_TIME);
+                let next = fs::list(&self.root)?;
+                if next == listing {
+                    break;
+                }
+                listing = next;
+            }
+        }
+        self.capture(listing, true, gap)
     }
 
     // 通知で絞り込めるのは既知の原本の更新だけ。新規、移動、削除、
     // 置換の保留中や前回の読み取り失敗があるときは全体を再確認する。
-    pub fn modified(&mut self, paths: Vec<String>) -> Result<Stats> {
+    pub fn modified(&mut self, paths: Vec<String>, gap: &AtomicBool) -> Result<Stats> {
         if self.state.incomplete
             || !self.state.candidates.is_empty()
             || paths
                 .iter()
                 .any(|p| self.state.binding_by_path(p).is_none())
         {
-            return self.scan();
+            return self.scan_checked(gap);
         }
         self.check_root()?;
         self.capture(
             fs::Listing {
                 paths,
-                incomplete: false,
+                ..Default::default()
             },
             false,
+            gap,
         )
     }
 
-    fn capture(&mut self, listing: fs::Listing, full: bool) -> Result<Stats> {
+    fn capture(&mut self, listing: fs::Listing, full: bool, gap: &AtomicBool) -> Result<Stats> {
         let mut stats = Stats {
             incomplete: listing.incomplete,
             ..Stats::default()
@@ -190,10 +223,23 @@ impl Vault {
         }
         let mut seen = BTreeSet::new();
         let mut collisions = BTreeSet::new();
+        let mut names = BTreeSet::new();
+        for path in &listing.paths {
+            let name = path.to_lowercase();
+            if !names.insert(name.clone())
+                && let Some(f) = by_path.get(&name)
+            {
+                collisions.insert(f.clone());
+            }
+        }
+        let mut proposals = Vec::new();
+        let mut rescan = false;
+        let generation = self.state.settings.generation;
+        let continuous = full && !self.state.incomplete && !gap.load(Ordering::Acquire);
         let mut changed = false;
         let mut batch = Vec::new();
         let mut used = 0;
-        for path in listing.paths.into_iter().filter(|p| supported(p)) {
+        for path in listing.paths.iter().filter(|p| supported(p)).cloned() {
             let norm = path.to_lowercase();
             if pending.contains(&norm) {
                 continue;
@@ -206,6 +252,16 @@ impl Vault {
                 }
             };
             let by_name = by_path.get(&norm);
+            // 内容の変更通知だけでも実体が入れ替わることがある。部分走査の情報で
+            // 判断せず、通常の更新を保存してから旧実体の別名などを全体で照合する。
+            if !full
+                && by_name
+                    .and_then(|f| self.state.bindings.get(f))
+                    .is_none_or(|b| b.identity != snapshot.identity || b.path != path || b.absent)
+            {
+                rescan = true;
+                continue;
+            }
             let by_identity = identities.get(fs::file_number(&snapshot.identity));
             if let (Some(a), Some(b)) = (by_name, by_identity)
                 && a != b
@@ -218,6 +274,16 @@ impl Vault {
                 None => id()?,
             };
             let stopped = self.state.sync.retired.contains(&file);
+            // 旧名も残っていれば、別名を先に列挙しても改名とは断定できない。
+            // 解放直後に別のファイルが同じ番号を再利用した可能性もある。
+            if !stopped
+                && by_name.is_none()
+                && let Some(b) = self.state.bindings.get(&file)
+                && (listing.incomplete || names.contains(&b.path.to_lowercase()))
+            {
+                collisions.insert(file);
+                continue;
+            }
             if !stopped && (self.state.sync.stopping.contains(&file) || self.state.pending(&file)) {
                 continue;
             }
@@ -225,7 +291,8 @@ impl Vault {
                 collisions.insert(file);
                 continue;
             }
-            if !stopped && self.state.missing.remove(&file) {
+            let was_missing = !stopped && self.state.missing.remove(&file);
+            if was_missing {
                 changed = true;
             }
             let bound = self.state.bindings.get(&file);
@@ -254,6 +321,23 @@ impl Vault {
             changed |= withdrawn;
             let mut private = stopped || withdrawn || !self.state.in_scope(&path);
             let key = if replaced {
+                if !self.state.candidates.contains_key(&file) && !self.state.suppressed(&file) {
+                    if self.state.hold_replacement(&path) {
+                        stats.replacement_blocked.insert(Blocked::Manual);
+                    } else if !continuous || was_missing {
+                        stats.replacement_blocked.insert(Blocked::ObservationGap);
+                    } else if let Some(b) = bound
+                        && !b.absent
+                        && b.path == path
+                        && b.bases.len() == 1
+                        && !withdrawn
+                        && !self.state.holds.contains_key(&file)
+                    {
+                        proposals.push((file.clone(), b.clone()));
+                    } else {
+                        stats.replacement_blocked.insert(Blocked::UnverifiedBase);
+                    }
+                }
                 let old = self.state.candidates.entry(file.clone()).or_default();
                 if old.last().is_some_and(|x| {
                     x.identity == snapshot.identity && x.digest == hash && x.path == path
@@ -280,6 +364,13 @@ impl Vault {
                         && prev.h.digest == hash
                         && self.bytes(&prev.h)? == snapshot.bytes
                     {
+                        // 旧版の記録は、元の実体を確認できた時点で親の ID を補う。
+                        if let Some(b) = self.state.bindings.get_mut(&file)
+                            && b.parent_id.is_none()
+                        {
+                            b.parent_id = Some(snapshot.parent_id);
+                            changed = true;
+                        }
                         continue;
                     }
                 }
@@ -323,6 +414,7 @@ impl Vault {
                     Binding {
                         path,
                         identity: snapshot.identity,
+                        parent_id: Some(snapshot.parent_id),
                         bases: vec![key.clone()],
                         absent: false,
                     },
@@ -384,6 +476,22 @@ impl Vault {
         }
         if changed {
             self.commit_batch(&batch)?;
+        }
+        if rescan {
+            let mut next = self.scan_checked(gap)?;
+            next.captured += stats.captured;
+            next.held += stats.held;
+            next.content_withheld += stats.content_withheld;
+            return Ok(next);
+        }
+        // 読み取り失敗や衝突は後続のファイルでも判明し得る。全体の照合後に
+        // 今回初めて生じた候補だけを対象とする。途中で止まれば通常の保留が残る。
+        if !proposals.is_empty() {
+            if stats.incomplete {
+                stats.replacement_blocked.insert(Blocked::ObservationGap);
+            } else {
+                self.continue_replacements(proposals, generation, &listing, gap, &mut stats)?;
+            }
         }
         // 新しい保留がなくても、未解決の置換などは次回の照合でも分かるようにする。
         let s = &self.state;

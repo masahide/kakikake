@@ -1,6 +1,8 @@
 //! 常駐プロセスを試験端末ごとに起動し、失敗した場合も停止を要求する。
 #[path = "watch/logs.rs"]
 mod logs;
+#[path = "watch/replacement.rs"]
+mod replacement;
 
 use super::support::{Fixture, Pc};
 use std::{

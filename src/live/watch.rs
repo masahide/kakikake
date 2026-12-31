@@ -188,6 +188,7 @@ fn process(
     root: &Path,
     ticket: &str,
     stop: &AtomicBool,
+    gap: &AtomicBool,
     finished: &mpsc::Receiver<bool>,
     message: &[u8],
 ) -> Result<Output> {
@@ -207,7 +208,14 @@ fn process(
         return Err(Error::Busy);
     }
     let args = req.args.into_iter().map(OsString::from).collect();
-    Ok(cli::dispatch(args, Some((root, req.stdin.as_deref()))))
+    Ok(cli::dispatch(
+        args,
+        Some(super::Served {
+            root,
+            input: req.stdin.as_deref(),
+            gap,
+        }),
+    ))
 }
 // None は全件照合。ファイル名は必ず作業フォルダからの相対パスに直す。
 fn modifications(
@@ -246,6 +254,7 @@ fn settled_paths(
     rx: &mpsc::Receiver<notify::Result<Event>>,
     stop: &AtomicBool,
     next_scan: Instant,
+    gap: &AtomicBool,
 ) -> Option<Vec<String>> {
     let deadline = next_scan.min(Instant::now() + Duration::from_secs(1));
     let mut batch = vec![first];
@@ -264,6 +273,7 @@ fn settled_paths(
             batch.push(event);
         } else {
             full = true;
+            gap.store(true, Ordering::Release);
         }
     }
     if full || Instant::now() >= next_scan {
@@ -273,15 +283,20 @@ fn settled_paths(
     }
 }
 
-fn scan_files(root: &Path, paths: Option<Vec<String>>) -> Result<(Network, super::scan::Stats)> {
+fn scan_files(
+    root: &Path,
+    paths: Option<Vec<String>>,
+    gap: &AtomicBool,
+) -> Result<(Network, super::scan::Stats)> {
     let mut v = Vault::open(root)?;
     if v.state.initializing.is_some() {
         return Err(Error::NotReady);
     }
     v.recover()?;
     let stats = match paths {
-        None => v.scan()?,
-        Some(names) => v.modified(names)?,
+        _ if gap.swap(false, Ordering::AcqRel) => v.scan_checked(&AtomicBool::new(true))?,
+        None => v.scan_checked(gap)?,
+        Some(names) => v.modified(names, gap)?,
     };
     let network = if v.state.settings.remote.is_none() {
         Network::Unconfigured
@@ -298,8 +313,13 @@ fn refresh(
     paths: Option<Vec<String>>,
     trigger: Trigger,
     log: &Recorder,
+    notifications: Option<&AtomicBool>,
 ) -> Result<(bool, bool)> {
-    let (network, stats) = scan_files(root, paths).inspect_err(|e| {
+    // 監視が利用できないときは起動時と同じ扱い。IPC と自動同期の gap も解除しない。
+    let unavailable = AtomicBool::new(true);
+    let gap = notifications.unwrap_or(&unavailable);
+    let (network, stats) = scan_files(root, paths, gap).inspect_err(|e| {
+        gap.store(true, Ordering::Release);
         log.record(Activity::ScanFailed {
             code: e.info().1.into(),
         });
@@ -336,8 +356,9 @@ fn serve(root: PathBuf, dir: &Path, opts: &Watch, log: &Arc<Recorder>) -> Result
     let stop = Arc::new(AtomicBool::new(false));
     let ticket = id()?;
     let (tx, rx) = mpsc::sync_channel(256);
-    let overflow = Arc::new(AtomicBool::new(false));
-    let dropped = overflow.clone();
+    // 起動前や通知欠落中の差分は自動承認しない。同期前の照合とも共有する。
+    let gap = Arc::new(AtomicBool::new(true));
+    let dropped = gap.clone();
     let watcher = notify::RecommendedWatcher::new(
         move |event: notify::Result<Event>| {
             // inotify は照合自身の読み取りも通知する。再走査要求・失敗・
@@ -350,6 +371,9 @@ fn serve(root: PathBuf, dir: &Path, opts: &Watch, log: &Arc<Recorder>) -> Result
                 ) && !e.need_rescan()
             }) {
                 return;
+            }
+            if !event.as_ref().is_ok_and(|e| !e.need_rescan()) {
+                dropped.store(true, Ordering::Release);
             }
             if tx.try_send(event).is_err() {
                 dropped.store(true, Ordering::Release);
@@ -373,19 +397,28 @@ fn serve(root: PathBuf, dir: &Path, opts: &Watch, log: &Arc<Recorder>) -> Result
         interval_ms,
         sync_interval_secs: opts.sync_interval_secs,
     });
-    let (mut network, incomplete) = refresh(&root, None, Trigger::Startup, log)?;
+    let notifications = watcher.as_ref().map(|_| gap.as_ref());
+    let (mut network, incomplete) = refresh(&root, None, Trigger::Startup, log, notifications)?;
     {
         let mut v = Vault::open(&root)?;
         v.state.epoch = id()?;
         v.save()?;
     }
     let request_stop = stop.clone();
+    let request_gap = gap.clone();
     let target = root.clone();
     let session_id = ticket.clone();
     let (finish, finished) = mpsc::sync_channel(1);
     let server: ipc::Server = ipc::listen(&ticket, move |message| {
-        let out = process(&target, &session_id, &request_stop, &finished, &message)
-            .unwrap_or_else(|e| e.output("watch", true));
+        let out = process(
+            &target,
+            &session_id,
+            &request_stop,
+            &request_gap,
+            &finished,
+            &message,
+        )
+        .unwrap_or_else(|e| e.output("watch", true));
         serde_json::to_vec(&out).unwrap_or_default()
     })?;
     fs::write(dir.join("session"), &ticket)?;
@@ -413,17 +446,15 @@ fn serve(root: PathBuf, dir: &Path, opts: &Watch, log: &Arc<Recorder>) -> Result
             } else {
                 Trigger::Periodic
             };
-            let mut paths =
-                notification.and_then(|first| settled_paths(&root, first, &rx, &stop, next_scan));
+            let paths = notification
+                .and_then(|first| settled_paths(&root, first, &rx, &stop, next_scan, &gap));
             if stop.load(Ordering::Acquire) {
                 break;
             }
-            if overflow.swap(false, Ordering::AcqRel) {
-                paths = None;
-            }
-            let full = paths.is_none();
+            let full = paths.is_none() || gap.load(Ordering::Acquire);
             let partial;
-            (network, partial) = refresh(&root, paths, trigger, log).unwrap_or((false, true));
+            (network, partial) =
+                refresh(&root, paths, trigger, log, notifications).unwrap_or((false, true));
             if partial {
                 next_scan = Instant::now() + retry;
             } else if full {
@@ -441,9 +472,10 @@ fn serve(root: PathBuf, dir: &Path, opts: &Watch, log: &Arc<Recorder>) -> Result
         {
             let path = root.clone();
             let log = Arc::clone(log);
+            let gap = gap.clone();
             log.record(Activity::SyncStarted);
             worker = Some(std::thread::spawn(move || {
-                sync::background(&path, |stats| {
+                sync::background(&path, &gap, |stats| {
                     log.record(Activity::Scan {
                         trigger: Trigger::Sync,
                         network: Network::Enabled,
@@ -453,21 +485,24 @@ fn serve(root: PathBuf, dir: &Path, opts: &Watch, log: &Arc<Recorder>) -> Result
             }));
         }
     }
-    drop(watcher);
     if let Some(worker) = worker {
         finish_sync(worker, log, failures, None);
     }
     // 未着の保存通知も照合する。一時的なファイルロックだけ短く待ち直す。
     // ルートが移動済みでも停止応答を返す前にサーバーを drop してはいけない。
-    let complete = match refresh(&root, None, Trigger::Shutdown, log) {
+    let complete = match refresh(&root, None, Trigger::Shutdown, log, notifications) {
         Ok((_, false)) => true,
         Ok((_, true)) => {
             std::thread::sleep(Duration::from_millis(150));
-            matches!(refresh(&root, None, Trigger::Shutdown, log), Ok((_, false)))
+            matches!(
+                refresh(&root, None, Trigger::Shutdown, log, notifications),
+                Ok((_, false))
+            )
         }
         Err(_) => false,
     };
     let _ = finish.send(complete);
+    drop(watcher);
     drop(server);
     Ok(complete)
 }
@@ -490,6 +525,7 @@ mod tests {
             &rx,
             &AtomicBool::new(false),
             deadline,
+            &AtomicBool::new(false),
         )
     }
 

@@ -207,9 +207,10 @@ impl Vault {
         {
             return Err(Error::InDoubt);
         }
-        self.finish(req).map_err(|_| Error::InDoubt)
+        self.finish(req, before.parent_id)
+            .map_err(|_| Error::InDoubt)
     }
-    fn finish(&mut self, req: &str) -> Result<()> {
+    fn finish(&mut self, req: &str, parent_id: String) -> Result<()> {
         let w = self.state.writes.get(req).ok_or(Error::Corrupt)?.clone();
         let h = w.h;
         if !w.incoming {
@@ -231,6 +232,7 @@ impl Vault {
             Binding {
                 path: h.path,
                 identity: w.identity.ok_or(Error::Corrupt)?,
+                parent_id: Some(parent_id),
                 bases,
                 absent: false,
             },
@@ -302,7 +304,7 @@ impl Vault {
                     {
                         g.flush()?;
                         if g.snapshot()?.bytes == s.bytes {
-                            self.finish(&w.request)?;
+                            self.finish(&w.request, s.parent_id)?;
                             continue;
                         }
                     }

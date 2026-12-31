@@ -15,6 +15,10 @@ mod quarantine;
 mod read;
 #[path = "live/recovery.rs"]
 mod recovery;
+#[path = "live/replacement.rs"]
+mod replacement;
+#[path = "live/replacement_safety.rs"]
+mod replacement_safety;
 #[path = "live/resolve.rs"]
 mod resolve;
 #[path = "live/retention.rs"]

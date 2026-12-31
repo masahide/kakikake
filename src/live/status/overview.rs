@@ -273,8 +273,23 @@ pub(super) fn snapshot(s: &State) -> Result<Report> {
     report
         .text
         .push_str("記録済みの情報を表示しています。作業ファイルは再スキャンしていません。\n");
+    if !s.replacement_holds.is_empty() {
+        report.text.push_str(
+            "置換保存を毎回保留する設定があります。対象は kakikake replacement list で確認できます。\n",
+        );
+    }
     writeln!(report.text, "同期範囲  {label}").unwrap();
-    writeln!(report.text, "最後に同期できた日時  {}", when(&last)).unwrap();
+    writeln!(
+        report.text,
+        "同期先との通信が最後に成功した時刻  {}",
+        when(&last)
+    )
+    .unwrap();
+    let unsent = super::super::sync::Unsent::from_state(s);
+    if let Some(summary) = unsent.summary() {
+        writeln!(report.text, "{summary}").unwrap();
+    }
+    report.data["unsent"] = json!(unsent);
     let mut steps = vec![];
     if let Some((code, at)) = stop(s) {
         report.data["sync_stop"] = json!({"reason":code,"at":at});

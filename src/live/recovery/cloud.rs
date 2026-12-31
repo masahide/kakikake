@@ -68,7 +68,7 @@ pub(super) fn recover(
                 continue;
             }
             let object = group.object.ok_or(Error::Corrupt)?;
-            let encrypted = backend.read(object.name, object.oid)?;
+            let encrypted = backend.read(&object.name, &object.oid)?;
             let plain = group.open(&vault, &key, &encrypted)?;
             for v in group.members() {
                 let Some(item) = selected.remove(v.h.id.as_str()) else {

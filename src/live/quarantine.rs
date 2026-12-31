@@ -291,11 +291,6 @@ pub fn run(v: &mut Vault, args: Options, as_json: bool) -> Result<Output> {
             "output":(!i.held).then_some(&i.name),"withheld":i.held})).collect::<Vec<_>>(),
         "withheld":held,"destination":location,"original_unchanged":true,"resolved":false,
         "distribution_stopped":true,"erased":false,"preview":args.preview});
-    if args.discard || release.is_some() {
-        message.push_str("確定後は以前のバージョンで履歴データベースを開けなくなります。\n");
-        data["requires_updated_reader"] = json!(true);
-        data["management_format_after"] = json!(2);
-    }
     if destination.is_some() {
         data["incomplete_marker"] = json!(super::destination::NOTICE);
         message.push_str(super::destination::GUIDANCE);

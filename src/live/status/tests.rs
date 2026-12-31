@@ -12,7 +12,7 @@ const BYTES: &[u8] = b"original";
 
 fn fixture() -> State {
     let mut state = State {
-        format: 1,
+        format: State::FORMAT,
         vault: "a".repeat(32),
         initializing: None,
         root: String::new(),
@@ -189,9 +189,8 @@ fn an_unconfirmed_upload_is_not_a_verified_delivery() {
     s.sync.reservations.insert(
         ID.into(),
         Reservation {
-            target: super::super::storage::Target::Legacy {
-                name: String::new(),
-            },
+            name: String::new(),
+            ids: vec![ID.into()],
             generation: Some("1".into()),
             written: Some("2".into()),
         },

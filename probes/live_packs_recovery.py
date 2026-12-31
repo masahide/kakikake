@@ -1,4 +1,4 @@
-"""Fault and mixed-reader checks. Only disposable ledgers, bare Git and loopback HTTP."""
+"""Fault and recovery checks. Only disposable ledgers, bare Git and loopback HTTP."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -32,51 +32,6 @@ def confirm(t, *args, expected=0):
 def damaged(handler, name, *_):
     gen, body = handler.server.objects.read(name)
     handler.reply(200, body[:-1] + bytes([body[-1] ^ 1]), gen)
-
-
-def mixed(t, old):
-    t.cli("A", "init", exe=old)
-    first = t.cli("A", "add", "--new", "part.md", "initial", exe=old)["ref"]
-    t.cli("A", "sync", exe=old)
-    # A new reader can still publish loose data to a format 1 catalog.
-    t.cli("A", "add", "--to", first, "loose")
-    t.cli("A", "sync")
-    t.cli("B", "join", exe=old)
-    assert t.cli("B", "show", first, exe=old)["items"][0]["text"] == "initial"
-    pending = t.cli("B", "add", "--new", "offline.md", "saved", exe=old)["ref"]
-    x = t.cli("A", "add", "--new", "x.md", "x")["ref"]
-    y = t.cli("A", "add", "--new", "y.md", "y")["ref"]
-    assert t.cli("A", "sync")["sent"] == 2
-    for step in range(2):
-        before = t.snapshot()
-        assert t.cli("B", "sync", exe=old, expected=4)["error"]["code"] == "verification_failed"
-        assert before == t.snapshot()
-        assert t.cli("B", "show", pending, exe=old)["items"][0]["text"] == "saved"
-        if step == 0:
-            # Removing the only pack must not permit a client to downgrade again.
-            confirm(t, "vault", "purge", "--file", x)
-    assert t.cli("B", "sync")["sent"] == 1
-    assert t.cli("B", "show", y)["items"][0]["text"] == "y"
-    assert t.cli("A", "sync")["received"] == 1
-    print("Mixed readers, sticky format and pending edits OK")
-
-
-def legacy_reservations(t, old):
-    # The previous executable recorded reservations by version ID. Recover
-    # both bodies into one pack and remove only the abandoned generations.
-    server = t.server
-    t.cli("A", "init", exe=old)
-    for name in ("x.md", "y.md"):
-        t.cli("A", "add", "--new", name, "draft", exe=old)
-    once(server, "POST_head", lambda h, *_: h.reply(503))
-    t.cli("A", "sync", exe=old, expected=7)
-    before = t.snapshot()
-    assert len(before) == 3
-    assert t.cli("A", "sync")["sent"] == 2
-    assert t.snapshot().keys() & before.keys() == {"head"}
-    assert server.counts["DELETE_body"] == 2
-    assert t.cli("B", "join")["recorded"] == 2
-    print("Legacy reservations reclaimed after pack publication OK")
 
 
 def failures(t):
@@ -143,6 +98,30 @@ def failures(t):
     assert t.cli("B", "show", a)["items"][0]["text"] == "visible"
     assert t.cli("B", "show", b, expected=3)["error"]["code"] == "ref_not_found"
     print("Quota, forced exit, lost replies, corruption, scope change and reclamation OK")
+
+
+def single_retry(t):
+    server = t.server
+    t.cli("A", "init")
+    old = t.cli("A", "add", "--new", "memo.md", "original")["ref"]
+    current = t.cli("A", "add", "--to", old, "updated")["ref"]
+    assert t.cli("A", "sync")["sent"] == 2
+    t.cli("B", "join")
+    t.cli("A", "sync")
+    # Removing one of two members rewrites the survivor as a raw pack.
+    args = ("vault", "prune", "--shared", "--text-days", "0")
+    once(server, "POST_head", lambda h, *_: h.reply(503))
+    confirm(t, *args, expected=7)
+    server.counts.clear()
+    assert confirm(t, *args)["pruned"] == 1
+    assert server.counts["POST_body"] == 0
+    server.read_sizes.clear()
+    t.cli("C", "join")
+    expected = "original\nupdated"
+    assert server.read_sizes == [len(expected.encode()) + 32]
+    assert t.cli("C", "show", current)["items"][0]["text"] == expected
+    assert t.cli("C", "show", old, expected=3)["error"]["code"] == "history_pruned"
+    print("Single-member rewrite retries without uploading the raw pack twice OK")
 
 
 def recheck(t):
@@ -317,17 +296,10 @@ def expanded_git(t):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("candidate", type=Path)
-    parser.add_argument("--baseline", type=Path)
     opts = parser.parse_args()
     exe = opts.candidate.resolve(strict=True)
-    for check in (failures, recheck, maintenance, competing, receiving_race):
+    for check in (failures, single_retry, recheck, maintenance, competing, receiving_race):
         with TemporaryDirectory(prefix="kk-http-") as tmp, store() as s:
             check(Trial(exe, Path(tmp), s))
-    if opts.baseline:
-        with TemporaryDirectory(prefix="kk-batch-") as tmp:
-            expanded_git(Trial(exe, Path(tmp)))
-        with TemporaryDirectory(prefix="kk-legacy-") as tmp, store() as s:
-            legacy_reservations(Trial(exe, Path(tmp), s), opts.baseline.resolve(strict=True))
-        for git in (False, True):
-            with TemporaryDirectory(prefix="kk-mixed-") as tmp, store() as s:
-                mixed(Trial(exe, Path(tmp), None if git else s), opts.baseline.resolve(strict=True))
+    with TemporaryDirectory(prefix="kk-batch-") as tmp:
+        expanded_git(Trial(exe, Path(tmp)))

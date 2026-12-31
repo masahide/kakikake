@@ -264,7 +264,7 @@ pub(super) fn publish(
     c.sequence += 1;
     c.parent = base.map(|h| h.revision.clone());
     let data = c.encode(key)?;
-    let revision = backend.publish(c.parent.as_deref(), &data, &c.objects()?)?;
+    let revision = backend.publish(c.parent.as_deref(), &data, &c.objects())?;
     if let Backend::Gcs(g) = backend {
         let stored = g.read("head", &revision)?;
         if data != stored {
@@ -374,10 +374,9 @@ pub fn purge(
             json!({"file_id":file,"versions":count,"confirmation_id":token,"erased":false,
             "visible_refs":visible,"devices":devices,"backend":remote.kind(),"device_acks":null,
             "erasure":super::status::erasure_details(&v.state,true),
-            "may_require_updated_reader":true,"upgrade_on":["stopped_file_renamed","quarantine_resolved"],
             "action":"stop_distribution","deletes_working_files":false}),
             format!(
-                "このファイルの同期済みバージョン（{count}件）の配布を停止します。各PCの作業ファイルと履歴データベースは残ります。\n表示できるバージョン  {}\n登録端末  {}\n{why}\n配布停止後のファイル名変更を記録した端末や、隔離を解除・破棄した端末では、以前のバージョンで履歴データベースを開けなくなります。\n確認ID  {token}\n",
+                "このファイルの同期済みバージョン（{count}件）の配布を停止します。各PCの作業ファイルと履歴データベースは残ります。\n表示できるバージョン  {}\n登録端末  {}\n{why}\n確認ID  {token}\n",
                 visible
                     .iter()
                     .map(|s| s.as_str())

@@ -222,7 +222,7 @@ fn register(args: Register, join: bool, json: bool) -> Result<Output> {
     }
     let device = id()?;
     let state = State {
-        format: 1,
+        format: State::FORMAT,
         vault,
         root: root.to_str().ok_or(Error::Invalid)?.to_string(),
         root_id: fs::root_identity(&root)?,

@@ -13,7 +13,7 @@
 | [Windows M4 の常駐と保存](./live-windows-watch-validation.md) | M3 で競合した保存と置換の再試験、常駐の継続と再起動 |
 | [試用版の配布確認](./release-validation.md) | 公開したアーカイブ、取得から撤去までの確認 |
 | [Windows PowerShell 5.1 への対応](./windows-powershell-compat.md) | 旧版の導入失敗の原因と修正後の確認 |
-| [同期パックの比較](./sync-packs.md) | 1,000 件の転送量、GCS リクエスト数、1 件の読み取り、再試行と旧版の停止 |
+| [同期パックの比較](./sync-packs.md) | 1,000 件の転送量、GCS リクエスト数、1 件の読み取り、障害時の再試行 |
 
 ## 開発者向けの再現手順
 

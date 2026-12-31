@@ -53,8 +53,7 @@ fn preview_is_bound_to_retention_and_preserves_newest_attachment_and_protected_f
     let token = plan["confirmation_id"].as_str().unwrap();
     assert_eq!(plan["items"].as_array().unwrap().len(), 1);
     assert_eq!(plan["items"][0]["ref"], first);
-    assert_eq!(plan["management_format_after"], 2);
-    assert_eq!(pc.run(&["status"])["management_format"], 1);
+    assert_eq!(pc.run(&["status"])["management_format"], 3);
     assert!(!plan.to_string().contains(&protected));
     pc.fails(
         &[LOCAL, &["--attachment-days", "0", "--confirm", token]].concat(),
@@ -71,7 +70,7 @@ fn preview_is_bound_to_retention_and_preserves_newest_attachment_and_protected_f
         "confirmation_required",
     );
     assert_eq!(pc.confirm(LOCAL)["pruned"], 2);
-    assert_eq!(pc.run(&["status"])["management_format"], 2);
+    assert_eq!(pc.run(&["status"])["management_format"], 3);
     assert_pruned(&pc, &first);
     assert_pruned(&pc, &second);
     pc.assert_text("一.md", &current, "一行目\n二行目\n三行目");
@@ -199,7 +198,6 @@ fn shared_prune_requires_receipts_and_never_redistributes_an_old_body() {
     let plan = preview(&a, SHARED);
     assert_eq!(plan["items"][0]["ref"], first);
     assert_eq!(plan["cloud_reclaimable_bytes"], Value::Null);
-    assert_eq!(plan["older_clients_can_sync"], false);
     assert_eq!(plan["sync_on_other_devices"], "next_connection");
     assert!(
         plan["devices"]

@@ -26,17 +26,22 @@ fn object(n: usize, file: usize, path: &str, parents: &[usize]) -> Version {
             size: TEXT.len(),
             digest: digest(TEXT),
         },
-        body: catalog::Body::Single {
-            name: format!("ab/{}", num(n + 500)),
-            oid: "1".into(),
-        },
+        body: Some(catalog::Part { pack: 0, offset: 0 }),
         sent: 1,
     }
 }
 
+fn single(v: &Version) -> Pack {
+    Pack::new(
+        format!("ab/{}", v.h.id),
+        "1".into(),
+        std::slice::from_ref(&v.h),
+    )
+}
+
 fn fixture() -> (State, Catalog) {
     let mut state = State {
-        format: 1,
+        format: State::FORMAT,
         vault: num(100),
         initializing: None,
         root: String::new(),
@@ -73,6 +78,10 @@ fn fixture() -> (State, Catalog) {
         object(2, 40, "public/b.md", &[3]),
         object(1, 10, "other.md", &[]),
     ];
+    for (i, v) in c.entries.iter_mut().enumerate() {
+        v.body.as_mut().unwrap().pack = i;
+        c.packs.push(single(v));
+    }
     c.note(
         &mut state,
         &Head {
@@ -129,16 +138,16 @@ fn accept_batch(
     generation: u64,
     received: BTreeMap<String, Vec<u8>>,
 ) -> Result<usize> {
+    let packs = batch.iter().map(|v| single(v)).collect::<Vec<_>>();
     let downloads = batch
         .iter()
-        .map(|&obj| {
-            let catalog::Body::Single { name, oid } = &obj.body else {
-                unreachable!()
-            };
-            Download {
-                group: Group::single(obj, name, oid, false),
-                wanted: vec![obj],
-            }
+        .zip(&packs)
+        .map(|(&obj, pack)| Download {
+            group: Group {
+                versions: std::slice::from_ref(obj),
+                object: Some(pack),
+            },
+            wanted: vec![obj],
         })
         .collect::<Vec<_>>();
     super::accept_batch(v, &downloads, generation, received)
@@ -149,11 +158,11 @@ fn sealed(v: &Vault, batch: &[&Version]) -> BTreeMap<String, Vec<u8>> {
     batch
         .iter()
         .map(|o| {
-            let catalog::Body::Single { name, .. } = &o.body else {
-                unreachable!()
-            };
-            let ctx = catalog::context(&v.state.vault, &o.h, name);
-            (name.clone(), v.shared.seal(&ctx, TEXT).unwrap())
+            let name = single(o).name;
+            let binding = pack::manifest(std::slice::from_ref(&o.h)).unwrap();
+            let ctx = pack::context(&v.state.vault, &name, &binding);
+            let data = v.shared.seal(&ctx, TEXT).unwrap();
+            (name, data)
         })
         .collect()
 }
@@ -334,12 +343,12 @@ fn packed_fixture() -> (Catalog, Key, Vec<u8>) {
             &pack::compress(&plain).unwrap(),
         )
         .unwrap();
-    c.packs.push(pack::Pack::new(name, "1".into(), &headers));
+    c.packs = vec![Pack::new(name, "1".into(), &headers)];
     for (i, v) in c.entries.iter_mut().enumerate() {
-        v.body = catalog::Body::Packed {
+        v.body = Some(catalog::Part {
             pack: 0,
             offset: i * TEXT.len(),
-        };
+        });
     }
     let head = Head {
         revision: "1".into(),
@@ -349,18 +358,69 @@ fn packed_fixture() -> (Catalog, Key, Vec<u8>) {
 }
 
 #[test]
-fn packed_layout_is_exact_and_legacy_fields_cannot_shadow_a_slice() {
+fn empty_and_single_version_catalogs_use_the_same_required_pack_table() {
+    let (mut state, mut c) = fixture();
+    let key = Key::generate().unwrap();
+    state.reindex().unwrap();
+    for format in [1, 2, State::FORMAT + 1] {
+        state.format = format;
+        assert_eq!(state.reindex(), Err(Error::Corrupt));
+    }
+    for count in [1, 0] {
+        c.entries.truncate(count);
+        c.packs.truncate(count);
+        let head = Head {
+            revision: "1".into(),
+            data: c.encode(&key).unwrap(),
+        };
+        let catalog = Catalog::decode(&c.vault, &key, &head).unwrap();
+        let mut json = serde_json::to_value(&catalog).unwrap();
+        assert_eq!(json["format"], 2);
+        assert_eq!(json["packs"].as_array().unwrap().len(), count);
+        assert_eq!(catalog.objects().len(), count);
+        if count == 1 {
+            assert_eq!(json["packs"][0]["codec"], "raw");
+            assert_eq!(json["entries"][0]["body"]["pack"], 0);
+            assert_eq!(json["entries"][0]["body"]["offset"], 0);
+        }
+        json.as_object_mut().unwrap().remove("packs");
+        assert!(serde_json::from_value::<Catalog>(json).is_err());
+    }
+}
+
+#[test]
+fn single_version_authenticates_its_header_and_cannot_change_codec_or_omit_its_body() {
+    let (_, mut c) = fixture();
+    let key = Key::generate().unwrap();
+    let h = &c.entries[0].h;
+    let binding = pack::manifest(std::slice::from_ref(h)).unwrap();
+    let ctx = pack::context(&c.vault, &c.packs[0].name, &binding);
+    let data = key.seal(&ctx, TEXT).unwrap();
+    let open = |c: &Catalog| c.groups().unwrap()[0].open(&c.vault, &key, &data);
+    assert_eq!(*open(&c).unwrap(), TEXT);
+    c.entries[0].h.path = "other-path.md".into();
+    assert_eq!(open(&c), Err(Error::Corrupt));
+    let mut json = serde_json::to_value(&c).unwrap();
+    json["packs"][0]["codec"] = "zlib".into();
+    let wrong: Catalog = serde_json::from_value(json).unwrap();
+    assert_eq!(wrong.encode(&key), Err(Error::Corrupt));
+    c.entries[0].body = None;
+    assert_eq!(c.encode(&key), Err(Error::Corrupt));
+}
+
+#[test]
+fn packed_layout_requires_exact_references_and_only_known_fields() {
     let (c, key, _) = packed_fixture();
-    assert_eq!(c.objects().unwrap().len(), 1);
+    assert_eq!(c.objects().len(), 1);
     let json = serde_json::to_value(&c).unwrap();
     assert_eq!(json["format"], 2);
     for (path, value) in [
         ("/format", 1),
         ("/format", 3),
-        ("/entries/1/pack", 1),
-        ("/entries/1/offset", 0),
-        ("/entries/1/offset", 5),
-        ("/entries/1/offset", u64::MAX),
+        ("/entries/1/body/pack", 1),
+        ("/entries/1/body/offset", 0),
+        ("/entries/1/body/offset", 5),
+        ("/entries/1/body/offset", u64::MAX),
         ("/packs/0/size", 15),
         ("/packs/0/size", 17),
         ("/packs/0/size", pack::MAX_PLAIN as u64 + 1),
@@ -374,7 +434,7 @@ fn packed_layout_is_exact_and_legacy_fields_cannot_shadow_a_slice() {
             revision: "1".into(),
             data: key
                 .seal(
-                    &["catalog-v1", &c.vault],
+                    &["catalog-v2", &c.vault],
                     &serde_json::to_vec(&changed).unwrap(),
                 )
                 .unwrap(),
@@ -393,13 +453,16 @@ fn packed_layout_is_exact_and_legacy_fields_cannot_shadow_a_slice() {
     assert!(serde_json::from_value::<Catalog>(codec).is_err());
     let mut missing = c.clone();
     missing.entries.pop();
-    assert!(matches!(missing.objects(), Err(Error::Corrupt)));
+    assert!(matches!(missing.groups(), Err(Error::Corrupt)));
     let mut extra = c.clone();
     extra.packs.push(c.packs[0].clone());
-    assert!(matches!(extra.objects(), Err(Error::Corrupt)));
+    assert!(matches!(extra.groups(), Err(Error::Corrupt)));
     let mut duplicate = c.clone();
     duplicate.entries[1].h.id = duplicate.entries[0].h.id.clone();
     assert_eq!(duplicate.encode(&key), Err(Error::Corrupt));
+    let mut pruned = c.clone();
+    pruned.pruned.insert(c.entries[0].h.id.clone());
+    assert_eq!(pruned.encode(&key), Err(Error::Corrupt));
 }
 
 #[test]

@@ -11,7 +11,7 @@ fn bodies(f: &Fixture) -> BTreeSet<String> {
 fn unchanged_packs_survive_edits_and_only_selected_versions_leave_the_current_tree() {
     let f = Fixture::new();
     let a = f.init();
-    let loose = a.create("従来.md", "個別保存");
+    let single = a.create("単独.md", "単独保存");
     a.run(&["sync"]);
     let singles = bodies(&f);
     let stop = a.create("停止.md", "公開済み");
@@ -78,7 +78,7 @@ fn unchanged_packs_survive_edits_and_only_selected_versions_leave_the_current_tr
     let c = f.join("端末C");
     assert!(!c.root.join("停止.md").exists());
     c.fails(&["show", &old], "", 3, "history_pruned");
-    c.assert_text("従来.md", &loose, "個別保存");
+    c.assert_text("単独.md", &single, "単独保存");
     c.assert_text("メモ.md", &current, "元の本文\n追記");
     c.assert_text("残す.md", &keep, "残す原本");
     c.assert_text("別紙.md", &second, "次のパック");

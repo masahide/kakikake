@@ -98,19 +98,19 @@ class Trial:
     def sizes(self):
         return {name: size for name, (_, size) in self.snapshot().items()}
 
-    def start(self, pc, *args, exe=None):
+    def start(self, pc, *args):
         root = self.base / pc
         if args[0] in ("init", "join"):
             args = ("vault", args[0], root, "--device", pc, "--key-file",
                     self.base / "recovery.kr", *self.args, *args[1:])
         elif args[:3] != ("restore", "--from", "cloud"):
             args = ("--vault", root, *args)
-        return subprocess.Popen([exe or self.exe, *args, "--json"], cwd=self.base,
+        return subprocess.Popen([self.exe, *args, "--json"], cwd=self.base,
                                 env=dict(self.env, KAKIKAKE_HOME=str(self.base / ("home-" + pc))),
                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
-    def cli(self, pc, *args, expected=0, **kwargs):
-        with self.start(pc, *args, **kwargs) as p:
+    def cli(self, pc, *args, expected=0):
+        with self.start(pc, *args) as p:
             stdout, stderr = p.communicate(timeout=3600)
             self.peak = peak_kib(p)
             result = json.loads(stdout)

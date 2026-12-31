@@ -8,7 +8,7 @@ use super::super::{
 };
 use super::{
     catalog::{self, Catalog, Version},
-    pack::{self, Group, Stored},
+    pack::{self, Group, Pack},
 };
 mod rewrite;
 mod upload;
@@ -39,13 +39,11 @@ struct Download<'a> {
     wanted: Vec<&'a Version>,
 }
 
-impl Download<'_> {
-    fn object(&self) -> Option<Stored<'_>> {
-        self.group.object.filter(|_| {
-            self.wanted
-                .iter()
-                .any(|v| !matches!(v.body, catalog::Body::Pruned {}))
-        })
+impl<'a> Download<'a> {
+    fn object(&self) -> Option<&'a Pack> {
+        self.group
+            .object
+            .filter(|_| self.wanted.iter().any(|v| v.body.is_some()))
     }
 }
 
@@ -130,7 +128,7 @@ pub fn receive(
         if latest.data != expected.data {
             return Err(Error::Corrupt);
         }
-        backend.verify(&latest.revision, c.parent.as_deref(), &c.objects()?)?;
+        backend.verify(&latest.revision, c.parent.as_deref(), &c.objects())?;
         let mut v = Vault::open(root)?;
         if v.state.vault != c.vault || v.state.sync.revision.as_ref() != Some(&expected.revision) {
             return Err(Error::Raced);
@@ -173,7 +171,7 @@ fn accept_batch(
         let plain = download
             .object()
             .map(|obj| {
-                let sealed = received.remove(obj.name).ok_or(Error::Corrupt)?;
+                let sealed = received.remove(&obj.name).ok_or(Error::Corrupt)?;
                 download.group.open(&s.vault, &v.shared, &sealed)
             })
             .transpose()?;
@@ -348,7 +346,11 @@ pub fn send(
                     .headers
                     .into_iter()
                     .zip(bodies)
-                    .map(|(h, body)| Version { h, body, sent }),
+                    .map(|(h, body)| Version {
+                        h,
+                        body: Some(body),
+                        sent,
+                    }),
             );
         }
         i += n;

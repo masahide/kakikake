@@ -24,7 +24,7 @@ fn exists(db: &Connection) -> Result<bool> {
 }
 
 impl Store {
-    // 読むだけならテーブルもキーも作らない。旧バージョンで作った Vault は初回の自動記録時に準備する。
+    // 初回の自動記録時に準備し、読むだけならテーブルもキーも作らない。
     pub(super) fn open(dir: &Path, write: bool) -> Result<Option<Self>> {
         let db = ledger::watch_db(dir, write)?;
         let path = dir.join("watch.key");

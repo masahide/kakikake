@@ -10,21 +10,24 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
+const FORMAT: u32 = 2;
+const CONTEXT: &str = "catalog-v2";
+
 #[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Version {
     pub h: Header,
     pub sent: i64,
-    // 単独保存は format 1 の name, oid と同じ JSON にする。
-    #[serde(flatten)]
-    pub body: Body,
+    pub body: Option<Part>,
 }
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(untagged, deny_unknown_fields)]
-pub enum Body {
-    Single { name: String, oid: String },
-    Packed { pack: usize, offset: usize },
-    Pruned {},
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Part {
+    pub pack: usize,
+    pub offset: usize,
 }
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Catalog {
@@ -34,18 +37,16 @@ pub struct Catalog {
     pub parent: Option<String>,
     pub devices: BTreeMap<String, String>,
     pub entries: Vec<Version>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) packs: Vec<Pack>,
     pub receipts: BTreeMap<String, BTreeMap<String, i64>>,
     pub retired: BTreeSet<String>,
-    /// 本文を整理しても ID と親子関係は残す。未対応の読取側は未知フィールドで停止する。
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    /// 本文を整理しても ID と親子関係は残す。本文参照がない項目と一致させる。
     pub pruned: BTreeSet<String>,
 }
 impl Catalog {
     pub fn empty(vault: String) -> Self {
         Self {
-            format: 1,
+            format: FORMAT,
             vault,
             sequence: 0,
             parent: None,
@@ -57,12 +58,11 @@ impl Catalog {
             pruned: Default::default(),
         }
     }
-    pub fn objects(&self) -> Result<Objects> {
-        Ok(self
-            .groups()?
-            .into_iter()
-            .filter_map(|g| g.object.map(|o| (o.name.to_owned(), o.oid.to_owned())))
-            .collect())
+    pub fn objects(&self) -> Objects {
+        self.packs
+            .iter()
+            .map(|p| (p.name.clone(), p.oid.clone()))
+            .collect()
     }
     // awaiting には対象外のヘッダも残す。取得は検証済みの一覧の親子順で行い、
     // 未取得の親が対象外なら、その親が必要な子孫も再度対象になるまで保留する。
@@ -73,20 +73,17 @@ impl Catalog {
             .filter(|o| state.sync.awaiting.contains_key(&o.h.id) && !blocked.contains(&o.h.id))
             .collect()
     }
-    pub fn encode(&mut self, key: &Key) -> Result<Vec<u8>> {
-        if !self.packs.is_empty() {
-            self.format = 2;
-        }
+    pub fn encode(&self, key: &Key) -> Result<Vec<u8>> {
         self.validate()?;
         let bytes = Zeroizing::new(serde_json::to_vec(self)?);
         if bytes.len() + 32 > 32 * 1024 * 1024 {
             return Err(Error::Limit);
         }
-        Ok(key.seal(&["catalog-v1", &self.vault], &bytes)?)
+        Ok(key.seal(&[CONTEXT, &self.vault], &bytes)?)
     }
     pub fn decode(vault: &str, key: &Key, head: &Head) -> Result<Self> {
         let data = Zeroizing::new(
-            key.open(&["catalog-v1", vault], &head.data)
+            key.open(&[CONTEXT, vault], &head.data)
                 .map_err(|_| Error::Corrupt)?,
         );
         let c: Self = serde_json::from_slice(&data)?;
@@ -97,8 +94,7 @@ impl Catalog {
         Ok(c)
     }
     fn validate(&self) -> Result<()> {
-        if !matches!(self.format, 1 | 2)
-            || (self.format == 1 && !self.packs.is_empty())
+        if self.format != FORMAT
             || self.sequence == 0
             || self.sequence > (1 << 53)
             || (self.sequence == 1) != self.parent.is_none()
@@ -116,7 +112,8 @@ impl Catalog {
         for obj in &self.entries {
             let h = &obj.h;
             h.validate()?;
-            if self.retired.contains(&h.file)
+            if obj.body.is_none() != self.pruned.contains(&h.id)
+                || self.retired.contains(&h.file)
                 || !self.devices.contains_key(&h.author)
                 || h.parents.keys().any(|p| ids.get(p) != Some(&&h.file))
                 || ids.insert(&h.id, &h.file).is_some()
@@ -199,7 +196,7 @@ impl Catalog {
                 }
             }
         }
-        b.verify(&head.revision, self.parent.as_deref(), &self.objects()?)
+        b.verify(&head.revision, self.parent.as_deref(), &self.objects())
     }
     pub fn note(&self, state: &mut State, head: &Head) -> Result<()> {
         state.devices.extend(self.devices.clone());
@@ -223,9 +220,9 @@ impl Catalog {
             }
         }
         if !state.sync.reservations.is_empty() {
-            let objects = self.objects()?;
+            let objects = self.objects();
             for r in state.sync.reservations.values() {
-                if let Some(oid) = objects.get(r.name())
+                if let Some(oid) = objects.get(&r.name)
                     && r.written.as_ref().is_some_and(|g| g != oid)
                 {
                     return Err(Error::Corrupt);
@@ -234,7 +231,7 @@ impl Catalog {
             state
                 .sync
                 .reservations
-                .retain(|_, r| !objects.contains_key(r.name()));
+                .retain(|_, r| !objects.contains_key(&r.name));
         }
         Ok(())
     }
@@ -246,21 +243,17 @@ impl Catalog {
         let mut rest = self.entries.as_slice();
         let mut index = 0;
         while let Some(first) = rest.first() {
-            let pruned = self.pruned.contains(&first.h.id);
-            let group = match &first.body {
-                Body::Single { name, oid } => {
-                    validate_object(&mut names, name, oid)?;
-                    Group::single(first, name, oid, pruned)
+            let group = if first.body.is_some() {
+                let p = self.packs.get(index).ok_or(Error::Corrupt)?;
+                validate_object(&mut names, &p.name, &p.oid)?;
+                let group = p.group(rest, index)?;
+                index += 1;
+                group
+            } else {
+                Group {
+                    versions: &rest[..1],
+                    object: None,
                 }
-                Body::Pruned {} if self.format == 2 && pruned => Group::pruned(first),
-                Body::Packed { pack, .. } if *pack == index => {
-                    let p = self.packs.get(index).ok_or(Error::Corrupt)?;
-                    validate_object(&mut names, &p.name, &p.oid)?;
-                    let group = p.group(rest, index, &self.pruned)?;
-                    index += 1;
-                    group
-                }
-                _ => return Err(Error::Corrupt),
             };
             rest = &rest[group.versions.len()..];
             groups.push(group);
@@ -286,9 +279,6 @@ fn valid_name(s: &str) -> bool {
 pub fn object_name() -> Result<String> {
     let r = id()?;
     Ok(format!("{}/{}", &r[..2], id()?))
-}
-pub fn context<'a>(vault: &'a str, h: &'a Header, name: &'a str) -> [&'a str; 5] {
-    ["object-v1", vault, &h.file, &h.id, name]
 }
 
 // 隠したバージョンそのものも、そのIDも送らない。公開できる直近の祖先まで進み、比較不可にする。

@@ -10,7 +10,7 @@ fn history(path: &str, shared: bool, deleted: bool) -> State {
     let older = "1".repeat(32);
     let newer = "2".repeat(32);
     let mut state = State {
-        format: 1,
+        format: State::FORMAT,
         vault: "f".repeat(32),
         initializing: None,
         root: String::new(),

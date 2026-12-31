@@ -18,7 +18,7 @@ struct Fixture {
 impl Fixture {
     fn new() -> Self {
         let state = State {
-            format: 1,
+            format: State::FORMAT,
             vault: id(100),
             initializing: None,
             root: String::new(),

@@ -111,8 +111,8 @@ bash または zsh で、外側のかっこも含めて実行します。`kk` �
   set -eu
   umask 077
   kk=kakikake
-  trial=$(mktemp -d)
-  trial=$(cd "$trial" && pwd -P)
+  parent=$(cd -P -- "${TMPDIR:-/tmp}" && pwd -P)
+  trial=$(mktemp -d "$parent/kk-notes.XXXXXXXX")
   printf '%s\n' "$trial"
   export KAKIKAKE_HOME="$trial/history"
   notes="$trial/notes"
@@ -123,7 +123,7 @@ bash または zsh で、外側のかっこも含めて実行します。`kk` �
   "$kk" --vault "$notes" scan
   "$kk" --vault "$notes" log
   result=$("$kk" --vault "$notes" search "北口" --history --json)
-  ref=$(printf '%s' "$result" | python3 -c 'import json,sys; print(json.load(sys.stdin)["items"][0]["ref"])')
+  ref=$(printf '%s' "$result" | python3 -I -B -c 'import json,sys; print(json.load(sys.stdin)["items"][0]["ref"])')
   "$kk" --vault "$notes" show "$ref" --lines 2-2
 )
 ```

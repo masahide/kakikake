@@ -12,7 +12,7 @@
 | macOS 27.2、Apple Silicon | arm64 の bash または zsh、curl、tar、shasum、アンインストール時に lsof |
 | WSL Ubuntu 24.04 x86_64 | Linux 側の領域、glibc 2.39 以上、bash または zsh、curl、tar、sha256sum、アンインストール時に lsof |
 
-開発ビルドは以前の履歴データベースや同期先を読み込めません。Windows の自動記録には保存時の競合を修正した M4 以降を使います。公開中の Windows 本体は M4 です。
+開発ビルドを試す場合は、新しい作業フォルダとデータフォルダを使ってください。同期する端末には同じビルドを入れ、専用の空の同期先で始めます。
 
 ## 記録するファイル
 
@@ -50,7 +50,7 @@
 
 ## インストールやアンインストールで止まった場合
 
-- Windows は [v0.1.0-preview.3 のスクリプト](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.3)、Mac・Linux は `main` の [install.sh](../../install.sh) と [uninstall.sh](../../uninstall.sh) を実行します。取得元を確認し、OS が拒否した場合は保護設定を変えずに中止してください。
+- [インストール手順](../../README.md#インストール)でスクリプトの取得元を確認し、OS が拒否した場合は保護設定を変えずに中止してください。
 - Mac・Linux で `curl:` のエラーが出たら、終了コードだけで成功と判断しないでください。自動処理では bash または zsh で先に `set -o pipefail` を有効にします。
 - コマンドが見つからないときは端末を開き直します。Windows では `Get-Command kakikake -All`、Mac・Linux では `type -a kakikake` で場所を調べられます。
 - アンインストールはインストール先の外で行います。使用中やファイルの変更で止まった場合は、追加したファイルを保全し、アプリを閉じてから再実行してください。

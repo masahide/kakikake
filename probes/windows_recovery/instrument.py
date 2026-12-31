@@ -183,7 +183,7 @@ def instrument(files, *, observer=False):
             super::super::recovery_barrier("partial");
         }
     """)
-    edit("writer", "self.finish(req).map_err", before='super::recovery_barrier("flushed");\n')
+    edit("writer", "self.finish(req,before.parent_id).map_err", before='super::recovery_barrier("flushed");\n')
     edit("ledger", "tx.commit()?;", before=r"""
         if self.state.writes.get("REQUEST_ID").is_some_and(|w| w.step == Step::Done) {
             super::recovery_barrier("db_in_progress");

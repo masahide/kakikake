@@ -2,7 +2,7 @@
 
 [開発ビルド](./notes.md#対応環境とバージョン)では、Windows の同期キーを 1Password に保存すると、Mac や WSL に `.recovery` ファイルをコピーせずに参加できます。バックアップの復元キーも、バックアップごとに別の Document アイテムとして保存できます。
 
-1Password を使わない場合は、従来どおり `--key-file` で[同期](./sync.md)・[バックアップと復元](./restore.md)ができます。既存キーを移す `vault key-upload` のときだけ、`--key-file` と 1Password の引数を一緒に指定します。
+1Password を使わない場合は、`--key-file` で[同期](./sync.md)・[バックアップと復元](./restore.md)ができます。既存キーを移す `vault key-upload` のときだけ、`--key-file` と 1Password の引数を一緒に指定します。
 
 [新しく同期を始める](#新しく同期を始める) ／ [手元の同期キーを保存する](#手元の同期キーを保存する) ／ [バックアップと復元](#復元キーをバックアップごとに保存する) ／ [中断からの再開](#保存できたか分からないとき)
 
@@ -49,7 +49,7 @@ kakikake --vault "$HOME/notes" vault key-upload --key-file "$HOME/notes.recovery
 kakikake --vault "$HOME/notes" vault key-upload --key-file "$HOME/notes.recovery" --op-account アカウントID --op-vault 保管庫ID --confirm 確認ID
 ```
 
-元のファイルと登録情報は残ります。再初期化やキーの再発行は不要です。新たに参加する端末では、表示された Document ID を上の `vault join` で使います。以前の形式の履歴データベースや同期先を変換する機能はありません。
+元のファイルと登録情報は残ります。再初期化やキーの再発行は不要です。新たに参加する端末では、表示された Document ID を上の `vault join` で使います。
 
 ## 復元キーをバックアップごとに保存する
 

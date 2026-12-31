@@ -34,10 +34,11 @@ class Case:
     first: str
     outcome: str
     change: str = "none"
+    hold: bool = False
 
     @property
     def name(self):
-        return "-".join((self.mode, self.stage, self.first, self.change))
+        return "-".join((self.mode, self.stage, self.first, self.change)) + ("-hold" if self.hold else "")
 
     @property
     def existing(self):
@@ -86,8 +87,8 @@ class Case:
         return self.change == "edit" and self.outcome != "blocked"
 
     @property
-    def replaced(self):
-        return self.change == "replace" and self.outcome != "blocked"
+    def held_replacement(self):
+        return self.hold and self.change == "replace" and self.outcome != "blocked"
 
 
 def cases():
@@ -98,7 +99,11 @@ def cases():
                 outcome = "blocked" if stage in ("writing", "partial") else "done"
                 yield Case(mode, stage, first, outcome)
     yield Case("to", "prepared", "scan", "cancelled", "edit")
-    yield Case("to", "prepared", "add", "cancelled", "replace")
+    # An identical editor replacement has no new revision. Only an explicit
+    # hold should require a decision before that path can be used again.
+    for hold in (False, True):
+        yield Case("to", "prepared", "add", "cancelled", "replace", hold=hold)
+        yield Case("to", "done", "scan", "done", "replace", hold=hold)
     for first in ("scan", "add"):
         yield Case("new", "prepared", first, "blocked", "occupy")
         yield Case("new", "prepared", first, "blocked", "identical")
@@ -110,7 +115,6 @@ def cases():
     yield Case("to", "flushed", "add", "blocked", "replace")
     yield Case("new", "db_in_progress", "scan", "blocked", "replace")
     yield Case("to", "done", "scan", "done", "edit")
-    yield Case("to", "done", "scan", "done", "replace")
     # The final name exists and has a durable identity, but Writing did not commit.
     yield Case("new", "created", "add", "blocked")
     yield Case("new", "created", "scan", "blocked")
@@ -127,7 +131,7 @@ def cases():
                             ("to", "writing"), ("to", "partial")):
             yield Case(mode, stage, when, "blocked", "move")
     yield Case("new", "created", "locked", "blocked", "move")
-    yield Case("to", "done", "candidate", "done", "move")
+    yield Case("to", "done", "candidate", "done", "move", hold=True)
     for mode in ("new", "to"):
         for stage, terminal in (("prepared", "cancelled"), ("partial", "blocked"),
                                 ("flushed", "done"), ("done", "done")):
@@ -146,7 +150,7 @@ def cases():
 
 
 def check_cases(matrix):
-    require(len(matrix) == len({c.name for c in matrix}) == 96, "case matrix")
+    require(len(matrix) == len({c.name for c in matrix}) == 98, "case matrix")
     for c in matrix:
         if c.change == "move":
             require(c.stopped is not None and (c.first == "candidate") == (c.outcome == "done"),
@@ -297,7 +301,9 @@ class Trial:
     def cli(self, *args, payload=b"", error=None, write=UNCHANGED, stop=None, audit=False):
         self.operation = " ".join(args[:2]) if args[0] in ("add", "status") else args[0]
         cancel = args[:2] == ("sync", "resolve") and len(args) in (5, 6) and args[3] == "--cancel"
-        require(cancel or args[0] in {"vault", "add", "scan", "status", "log", "show"}, "unexpected command")
+        hold = args[:4] == ("replacement", "hold", "--path", MEMO)
+        require(cancel or hold or args[0] in {"vault", "add", "scan", "status", "log", "show"},
+                "unexpected command")
         require(guarded(self.home, directory=True) == Path(self.env["KAKIKAKE_HOME"]), "home")
         before = disk(self.memo, self.held)
         require(before == self.last, "file changed between commands")
@@ -357,6 +363,10 @@ class Trial:
                             payload=SEED, write=SEED)
             self.seed = base["ref"]
             require(valid_ref(self.seed) and base["replayed"] is False, "seed receipt")
+        if c.hold:
+            rule = ("replacement", "hold", "--path", MEMO)
+            token = self.cli(*rule, "--preview")["confirmation_id"]
+            require(self.cli(*rule, "--confirm", token)["hold"], "replacement hold not set")
         self.dest = ("--to", self.seed) if c.existing else ("--new", MEMO)
         self.cli("add", *self.dest, "--stdin", "--request-id", REQUEST,
                  payload=TAIL, stop=c.stage, write=c.stopped)
@@ -469,7 +479,7 @@ class Trial:
             self.placeholder |= any(e["eligible"] for e in entries)
         require([e["ref"] for e in entries] == list(content), "unexpected or duplicate history")
         hold = "write_in_doubt" if step in PENDING else (
-            "identity_unknown" if scanned and c.replaced else None)
+            "identity_unknown" if scanned and c.held_replacement else None)
         previous = {}
         for entry in entries:
             key = entry["ref"]
@@ -519,7 +529,7 @@ class Trial:
         c = self.case
         require(not stats["incomplete"], "incomplete scan")
         require(stats["recorded"] == int(first and c.independent_save), "unexpected scan version")
-        require(stats["held"] == int(first and c.replaced), "unexpected scan hold")
+        require(stats["held"] == int(first and c.held_replacement), "unexpected scan hold")
 
     def while_busy(self):
         # A second Windows writer denies the product's read-with-share-read.

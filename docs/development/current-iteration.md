@@ -6,7 +6,7 @@
 
 [作業フォルダを登録](../guide/first-use.md)し、[以前の文章を検索](../guide/README.md#以前の文章を探す)できる。作業ファイルは平文で残る。GitHub 同期を指定すると初回から送信し、過去のコミットに暗号文が残る。
 
-Vim などでの置換保存が `identity_unknown` と判定されると、そのファイルは確認まで自動同期が保留される。設計と確認条件は [Issue #2](https://github.com/masahide/kakikake/issues/2) に記録した。
+開発ビルドでは、Vim などの[同名ファイルの置換保存](../guide/sync.md#同名ファイルの置き換えと競合)は既定で同じファイルへの編集として記録する。確認が必要な場合は、ファイルまたはフォルダごとに `replacement hold` で指定する。[Issue #2](https://github.com/masahide/kakikake/issues/2) に設計と確認条件を記録した。
 
 ### バージョンごとの検証条件
 

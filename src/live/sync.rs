@@ -38,7 +38,7 @@ pub(super) struct Stats {
     applied: usize,
     conflicts: usize,
     pub(super) incomplete: bool,
-    // 旧版の sync_finished には内訳がない。未集計を 0 件として表示しない。
+    // 以前のバージョンの sync_finished には内訳がない。未集計を 0 件として表示しない。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     unsent: Option<Unsent>,
 }

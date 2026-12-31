@@ -72,7 +72,7 @@ pub struct Rule {
     folder: bool,
 }
 
-// 開発版で保存した旧形式の「許可」を、逆の意味の「保留」に読み替えない。
+// 開発ビルドで保存した旧形式の「許可」を、逆の意味の「保留」に読み替えない。
 pub fn read_holds<'de, D: serde::Deserializer<'de>>(
     d: D,
 ) -> std::result::Result<Vec<Rule>, D::Error> {
@@ -200,7 +200,7 @@ impl Vault {
                 stats.replacement_blocked.insert(Blocked::ChangedAgain);
                 continue;
             }
-            // 旧版でも Vault 自体の ID は既知。サブフォルダで未確認なら保留する。
+            // 以前のバージョンでも Vault 自体の ID は既知。サブフォルダで未確認なら保留する。
             let parent = b
                 .parent_id
                 .as_ref()

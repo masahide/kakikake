@@ -15,7 +15,7 @@
 | どの処理が何を担当するか | [1台の構成](./design.md#1台のpcの構成)・[Rust のモジュール](./rust-design.md#モジュールと処理の分担)・[設計例のテスト](./rust-design.md#設計例のテスト) |
 | どのデータを残すか | [履歴の型](./data-model.md#履歴と読み取りのクラス図)・[SQLite の構成](./data-model.md#ローカルの保存先)・[同期先のデータ](./data-model.md#同期先のデータ構成) |
 | ファイルを保存したときの動作 | [ファイルの検出](./implementation.md#ファイルを見つける)・[書き込みと再起動後の復旧](./implementation.md#書き込みの状態遷移) |
-| 2台の編集が重なった場合 | [現在の版と競合](./implementation.md#現在のバージョンを決める)・[GitHub への同時送信](./github-storage.md#2台が同じ時点から送信した場合) |
+| 2台の編集が重なった場合 | [現在のバージョンと競合](./implementation.md#現在のバージョンを決める)・[GitHub への同時送信](./github-storage.md#2台が同じ時点から送信した場合) |
 | 受信や削除を確認する方法 | [送信の状態遷移](./sync-protocol.md#送信の状態遷移)・[暗号化の範囲](./sync-protocol.md#暗号化と信頼の範囲)・[完全削除と復帰した端末](./sync-protocol.md#完全削除と復帰したpc) |
 
 [ドキュメントの目次](../README.md) ／ [開発記録](../development/README.md)

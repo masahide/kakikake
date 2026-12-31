@@ -234,7 +234,7 @@ fn older_bindings_use_the_known_root_and_learn_subfolders_only_from_originals() 
         disk::write(root.join("sub/known.md"), "初稿").unwrap();
         disk::write(root.join("sub/unknown.md"), "初稿").unwrap();
         assert_eq!(v.scan().unwrap().captured, 2);
-        // 旧台帳には親 ID がなく、開発版では許可だけを保存していた。
+        // 以前の履歴データベースには親 ID がなく、開発ビルドでは許可だけを保存していた。
         let mut old = serde_json::to_value(&v.state).unwrap();
         for binding in old["bindings"].as_object_mut().unwrap().values_mut() {
             binding.as_object_mut().unwrap().remove("parent_id");

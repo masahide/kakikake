@@ -58,7 +58,7 @@ Write-Output "manual-ok-{codepage}"
             cwd=trial, capture_output=True, timeout=120, creationflags=subprocess.CREATE_NO_WINDOW)
         require(result.returncode == 0 and not result.stderr and
                 f"manual-ok-{codepage}".encode() in result.stdout, f"手順失敗 CP{codepage}")
-        require(not (trial / "unused").exists(), "別の管理先に書き込んだ")
+        require(not (trial / "unused").exists(), "別のデータフォルダに書き込んだ")
         require((trial / "kakikake.exe").read_bytes() == exe, "実行ファイルの変化")
         print("PASS", codepage, len(commands), "blocks")
 
@@ -67,7 +67,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--sha256", required=True, help="照合済みで、実行してよいZIPのSHA-256")
-    parser.add_argument("--watch-guide", action="store_true", help="常駐試験の同梱例を検証")
+    parser.add_argument("--watch-guide", action="store_true", help="自動記録のテスト手順を検証")
     args = parser.parse_args()
     require(os.name == "nt", "Windows required")
     data = args.archive.read_bytes()

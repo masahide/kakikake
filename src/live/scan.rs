@@ -364,7 +364,7 @@ impl Vault {
                         && prev.h.digest == hash
                         && self.bytes(&prev.h)? == snapshot.bytes
                     {
-                        // 旧版の記録は、元の実体を確認できた時点で親の ID を補う。
+                        // 以前のバージョンの記録は、元の実体を確認できた時点で親の ID を補う。
                         if let Some(b) = self.state.bindings.get_mut(&file)
                             && b.parent_id.is_none()
                         {

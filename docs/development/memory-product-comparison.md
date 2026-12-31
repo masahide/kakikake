@@ -28,7 +28,7 @@
 | [Basic Memory のCLI](https://docs.basicmemory.com/local/cli-basics) | AIとの対話を経ずに、`bm tool write-note` で記録し、`bm tail` で最近の更新、`bm grep` でキーワードを探せる。標準のローカル環境では[埋め込みモデルにAPIキーは不要](https://docs.basicmemory.com/concepts/semantic-search)。一方、[v0.24以降は意味検索を無効にする設定がなく、初回起動時に埋め込みを生成する](https://docs.basicmemory.com/reference/configuration)。 |
 | [Contextberg](https://contextberg.com/ja/how-it-works) | タイムラインは本人が画面で確認できる。同じ開発元の別プロジェクト [agent-history](https://github.com/contextberg/agent-history) にはCLIがある。主な用途は会話履歴ビューアーの起動、設定、状態確認。任意のファイルの暗号化と同期をCLIだけで完結する手順は今回確認できなかった。 |
 | [rclone](https://rclone.org/) と [crypt](https://rclone.org/crypt/) | 複数のクラウドを共通のCLIで扱い、選んだ保存先に送る前に暗号化できる。端末間で自分の資料を扱う人にとっての比較対象。 |
-| [Cryptomator](https://docs.cryptomator.org/desktop/adding-vaults/) | デスクトップ版では既存のクラウド同期フォルダを暗号化したデータの置き場にできる。転送はクラウド側の同期アプリが受け持つ。 |
+| [Cryptomator](https://docs.cryptomator.org/desktop/adding-vaults/) | デスクトップアプリでは既存のクラウド同期フォルダを暗号化したデータの置き場にできる。転送はクラウド側の同期アプリが受け持つ。 |
 | [AxCrypt](https://axcrypt.net/) | 普段使っているGoogle Drive、OneDrive、Dropboxを保管先にできる。ファイルを端末上で暗号化してから送る。 |
 
 **比べたい場面**　自分の2台に調査メモと商品一覧の画像をそろえる。テスト用の認証情報は1Passwordに置く。AIの契約やモデルの導入なしに、保管先の指定、暗号化、同期、検索、別のPCでの復元をCLIで完結できるか。メモに誤って書いた認証情報をどこで検出できるかも確かめる。他の人へのファイル共有は今回の比較対象から外す。
@@ -69,7 +69,7 @@
 
 | 製品 | 公式資料で確認できたこと |
 | --- | --- |
-| [OpenAI Computer History](https://learn.chatgpt.com/docs/customization/computer-history) | ChatGPTのmacOS版で、許可したアプリやサイトの操作を要約。休憩前の仕事や昨日の進捗を質問できる。スクリーンショットや音声は履歴に含めない。 |
+| [OpenAI Computer History](https://learn.chatgpt.com/docs/customization/computer-history) | ChatGPTのmacOS アプリで、許可したアプリやサイトの操作を要約。休憩前の仕事や昨日の進捗を質問できる。スクリーンショットや音声は履歴に含めない。 |
 | [Screenpipe](https://screenpipe.com/resources/use-cases/personal-ai-memory) | 画面や音声の履歴に対して昨日の作業を質問できる。[CodexやClaudeからの参照](https://docs.screenpipe.com/mcp-server)にも対応。 |
 | [Dayflow](https://www.dayflow.so/integrations/) | Mac上のタイムラインから進捗を下書きする。会議の記録だけでは承認されたと判断できない例を示し、未確認事項の明示を勧めている。 |
 | [Claude Code のセッション要約](https://code.claude.com/docs/en/interactive-mode#session-recap) | 作業を離れて同じターミナルに戻ると、条件を満たす場合に会話の要点を一行で表示する。 |
@@ -91,7 +91,7 @@
 | 製品 | 公式資料で確認できたこと |
 | --- | --- |
 | [Mem0](https://docs.mem0.ai/introduction) | 複数のセッションやツールをまたいで記憶を保存、検索するための基盤。 |
-| [OpenMemory](https://github.com/mem0ai/openmemory) | Mem0の現行リポジトリでは、Claude Code、Codex、OpenCode間で選んだセッションを移すベータ版を提供。[旧セルフホスト版のMCPサーバーと管理画面](https://github.com/mem0ai/openmemory/blob/main/openmemory-archive/README.md)は保守を終了している。 |
+| [OpenMemory](https://github.com/mem0ai/openmemory) | Mem0の現行リポジトリでは、Claude Code、Codex、OpenCode間で選んだセッションを移すベータ機能を提供。[以前のセルフホスト型 MCP サーバーと管理画面](https://github.com/mem0ai/openmemory/blob/main/openmemory-archive/README.md)は保守を終了している。 |
 | [Zep / Graphiti](https://help.getzep.com/v4/graph-overview) | 事実がいつ有効だったか、どの原資料から得たかを関連付け、変化を追う。 |
 | [Letta](https://docs.letta.com/configuration/memory) | エージェントの記憶をGitで管理するファイルに保存。本人も内容を確認、編集できる。 |
 | [Kagura AI](https://www.kagura-ai.com/) | 設計判断、不具合の原因、残る作業などをプロジェクト単位で残し、人や複数のAIが共有する。 |

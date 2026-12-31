@@ -1,4 +1,4 @@
-"""専用の一時領域とローカル Git で、常駐・停止中の未着・再開後の往復を測る。"""
+"""専用の一時領域とローカル Git で、自動記録・停止中の未着・再開後の往復を測る。"""
 import argparse
 import hashlib
 import json
@@ -18,7 +18,7 @@ def check(ok, stage):
 def eventually(predicate):
     deadline = time.monotonic() + 100
     while not predicate():
-        check(time.monotonic() < deadline, "常駐処理の待機時間を超過")
+        check(time.monotonic() < deadline, "自動記録の待機時間を超過")
         time.sleep(0.5)
 
 
@@ -87,7 +87,7 @@ def run(base, exe, seconds):
         t1 = time.monotonic()
         off = root["B"] / "留守.md"
         off.write_bytes("中間".encode())
-        off.write_bytes("停止中の最終版".encode())
+        off.write_bytes("停止中の最終稿".encode())
         a.write_bytes("第二稿".encode())
         eventually(lambda: len(ids("A")) == 2)
         second, = ids("A") - {first}
@@ -99,11 +99,11 @@ def run(base, exe, seconds):
             check(cli("A", "watch", "status")["running"], "継続")
             check(not cli("B", "watch", "status")["running"], "停止中")
             check(peer_state("A", second, "B") == "unconfirmed", "未着の維持")
-            check(ids("B") == {first} and contains(b, "第一稿"), "停止中の版")
+            check(ids("B") == {first} and contains(b, "第一稿"), "停止中のバージョン")
             print("idle seconds", round(time.monotonic() - t1, 1), flush=True)
         start("B")
         eventually(lambda: contains(b, "第二稿") and
-                   contains(root["A"] / off.name, "停止中の最終版"))
+                   contains(root["A"] / off.name, "停止中の最終稿"))
         eventually(lambda: peer_state("A", second, "B") == "received")
         last = cli("B", "add", "--to", second, "再開後の追記")["ref"]
         eventually(lambda: contains(a, "第二稿\n再開後の追記"))
@@ -112,9 +112,9 @@ def run(base, exe, seconds):
         stop("B")
         duration = time.monotonic() - t0
         expected = ids("A")
-        check(len(expected) == 4 and ids("B") == expected, "4版の一致")
+        check(len(expected) == 4 and ids("B") == expected, "4件のバージョンIDの一致")
         for pc in "AB":
-            check(cli(pc, "show", first)["items"][0]["text"] == "第一稿", "初版の原文")
+            check(cli(pc, "show", first)["items"][0]["text"] == "第一稿", "初稿の原文")
             start(pc)
             stop(pc)
             check(ids(pc) == expected, "再起動で増減しない")

@@ -90,8 +90,18 @@ mod platform;
 pub use platform::keep_output;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub use platform::observe;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub use platform::observe_for_scan;
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub use platform::read as observe;
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+pub fn observe_for_scan(
+    root: &std::path::Path,
+    rel: &str,
+    _changed_to_empty: impl FnOnce(&str) -> bool,
+) -> io::Result<Snapshot> {
+    observe(root, rel)
+}
 pub use platform::{
     Guard, IncompleteNotice, PendingOutput, PinnedDir, available_bytes, create, list, open,
     pin_read, publish_directory, read, root, root_identity,

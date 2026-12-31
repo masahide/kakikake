@@ -267,11 +267,27 @@ pub fn read(root: &Path, rel: &str) -> io::Result<Snapshot> {
 }
 
 // 協調ロックを使わない保存では、切り詰めから本文の書き込みまで空に見える。
+// 通知の待ち時間を過ぎても書き手が停止中の場合がある。空への変更だけ長く確認する。
+const EMPTY_QUIET_TIME: Duration = Duration::from_millis(250);
+
 pub fn observe(root: &Path, rel: &str) -> io::Result<Snapshot> {
-    observe_with_wait(root, rel, std::thread::sleep)
+    observe_with_wait(root, rel, |_| true, std::thread::sleep)
 }
 
-fn observe_with_wait(root: &Path, rel: &str, wait: impl FnOnce(Duration)) -> io::Result<Snapshot> {
+pub fn observe_for_scan(
+    root: &Path,
+    rel: &str,
+    changed_to_empty: impl FnOnce(&str) -> bool,
+) -> io::Result<Snapshot> {
+    observe_with_wait(root, rel, changed_to_empty, std::thread::sleep)
+}
+
+fn observe_with_wait(
+    root: &Path,
+    rel: &str,
+    changed_to_empty: impl FnOnce(&str) -> bool,
+    wait: impl FnOnce(Duration),
+) -> io::Result<Snapshot> {
     let mut guard = pin_read(root, rel)?;
     let snapshot = guard.snapshot()?;
     if snapshot.bytes.is_empty() {
@@ -279,17 +295,21 @@ fn observe_with_wait(root: &Path, rel: &str, wait: impl FnOnce(Duration)) -> io:
         if before.len != 0 {
             return Err(changed());
         }
-        // エディタが更新日時を戻すこともあるため、属性変更時刻も見る。
-        // 秒単位の時刻でも直近の変更を拾い、待ち時間は観測時点から丸ごと取る。
-        // 古い空ファイルが多いフォルダでは毎回1件ずつ待たない。
+        // 記録済みの本文が空になったときは、ファイルシステムの時計に依存しない。
+        // 初回取り込みや再照合で古い空ファイルの数だけ待つのは避ける。
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|_| changed())?;
-        if before.mtime.0.max(before.ctime.0) >= now.as_secs() as i64 - 1 {
+        if changed_to_empty(&snapshot.identity)
+            || before.mtime.0.max(before.ctime.0) >= now.as_secs() as i64 - 1
+        {
             drop(guard);
-            wait(super::SAVE_QUIET_TIME);
+            wait(EMPTY_QUIET_TIME);
             let after = pin_read(root, rel)?;
-            if after.id != snapshot.identity || after.state()? != before {
+            if after.id != snapshot.identity
+                || after.parent.id != snapshot.parent_id
+                || after.state()? != before
+            {
                 return Err(changed());
             }
         }

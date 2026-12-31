@@ -244,14 +244,23 @@ impl Vault {
             if pending.contains(&norm) {
                 continue;
             }
-            let snapshot = match fs::observe(&self.root, &path) {
+            let by_name = by_path.get(&norm);
+            let observation = fs::observe_for_scan(&self.root, &path, |identity| {
+                let Some(b) = by_name.and_then(|f| self.state.bindings.get(f)) else {
+                    return false;
+                };
+                let previous = b.bases.first().and_then(|base| self.state.entry(base));
+                b.absent
+                    || b.identity != identity
+                    || previous.is_none_or(|e| e.h.size != 0 || e.h.change == Change::Deleted)
+            });
+            let snapshot = match observation {
                 Ok(s) => s,
                 Err(_) => {
                     stats.incomplete = true;
                     continue;
                 }
             };
-            let by_name = by_path.get(&norm);
             // 内容の変更通知だけでも実体が入れ替わることがある。部分走査の情報で
             // 判断せず、通常の更新を保存してから旧実体の別名などを全体で照合する。
             if !full

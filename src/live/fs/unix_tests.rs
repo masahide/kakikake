@@ -10,14 +10,50 @@ fn truncation_with_restored_mtime_is_rechecked_without_holding_the_lock() {
     fs::write(&path, b"old").unwrap();
     let mut writer = File::create(&path).unwrap();
     writer.set_modified(UNIX_EPOCH).unwrap();
-    let observed = observe_with_wait(&dir, "saving.md", |wait| {
-        assert_eq!(wait, super::super::SAVE_QUIET_TIME);
-        writer.try_lock().unwrap();
-        writer.write_all(b"finished").unwrap();
-        writer.unlock().unwrap();
-    });
+    let observed = observe_with_wait(
+        &dir,
+        "saving.md",
+        |_| false,
+        |wait| {
+            assert_eq!(wait, EMPTY_QUIET_TIME);
+            writer.try_lock().unwrap();
+            writer.write_all(b"finished").unwrap();
+            writer.unlock().unwrap();
+        },
+    );
     assert_eq!(observed.err().unwrap().kind(), io::ErrorKind::InvalidData);
     assert_eq!(observe(&dir, "saving.md").unwrap().bytes, b"finished");
+}
+
+#[test]
+fn a_truncated_note_is_rechecked_after_a_slow_save_but_can_stay_empty() {
+    let tmp = tempdir().unwrap();
+    let dir = tmp.path().canonicalize().unwrap();
+    let path = dir.join("saving.md");
+    fs::write(&path, b"original").unwrap();
+    let original = read(&dir, "saving.md").unwrap();
+    for finish_write in [true, false] {
+        let mut writer = File::create(&path).unwrap();
+        let mut waited = false;
+        let observed = observe_with_wait(
+            &dir,
+            "saving.md",
+            |id| id == original.identity,
+            |wait| {
+                waited = true;
+                // 通常の通知待ちを超えてから本文が届く場合も確定を急がない。
+                if finish_write && wait >= Duration::from_millis(115) {
+                    writer.write_all(b"finished").unwrap();
+                }
+            },
+        );
+        assert!(waited);
+        if finish_write {
+            assert_eq!(observed.err().unwrap().kind(), io::ErrorKind::InvalidData);
+        } else {
+            assert!(observed.unwrap().bytes.is_empty());
+        }
+    }
 }
 
 #[test]

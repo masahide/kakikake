@@ -153,7 +153,16 @@ fn rapid_external_saves_preserve_the_final_bytes_and_only_complete_versions() {
     let mut seen = std::collections::BTreeSet::new();
     for reference in &ids {
         let result = pc.run(&["show", reference]);
-        let text = result["items"][0]["text"].as_str().unwrap();
+        let item = &result["items"][0];
+        assert_eq!(item["path"], "連続保存.md");
+        let text = item["text"].as_str().unwrap();
+        assert_eq!(
+            text.len(),
+            4096,
+            "保存途中の記録。操作 {}、最長の保存時間 {max_delay:?}、記録数 {}",
+            item["change"],
+            ids.len()
+        );
         let number = text[5..9].parse::<usize>().unwrap();
         assert!(number <= 1000 && seen.insert(number) && text == sample(number));
     }

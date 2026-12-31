@@ -214,7 +214,7 @@ rustdoc --edition=2024 --test docs/design/rust-design.md
 | --- | --- | --- |
 | 1　履歴と読み取り | 1,026件を20件ずつたどり、遅着を混ぜず52ページ目の `r2` を通常表示とJSONの両方から開く。非表示への変更で古いカーソルが失効する | [履歴と検索](../../tests/live/read.rs)・[表示例](./cli-spec.md#jsonと終了コード) |
 | 2　ローカル保存 | 別プロセスの保存と置換、[6か所での強制終了](../development/verification.md#保存と停止)、同じ依頼の再送、容量不足、接続ごとの外部キー、二重起動を試す | [ローカル試験](../../tests/live/local.rs)・[監視](../../probes/windows_checks.ps1) |
-| 3　同期 | メモリ、GCSエミュレーター、ローカルのベアリポジトリで、競合・応答喪失・削除との競合を試す。別の2台で `r2` を読み、`r4` を返す | [競合解決](../../tests/live/resolve.rs)・[GCS](../../probes/live_gcs.py)・[Git](../../tests/live/git.rs) |
+| 3　同期 | メモリ、GCSエミュレーター、ローカルのベアリポジトリで、競合・応答喪失・削除との競合を試す。別の2台で `r2` を読み、`r4` を返す | [競合解決](../../tests/live/resolve.rs)・[GCS](../../probes/src/gcs/mod.rs)・[Git](../../tests/live/git.rs) |
 | 4　復元と日常利用 | 空のPCへの復元、隔離の救出、検出値の非表示、エクスポートと消去確認を実機で試す | [バックアップ](../../tests/live/recovery.rs)・[受け入れ条件](./cli-spec.md#受け入れ条件) |
 
 最初の実装は `history` と `policy` のテストから始める。時刻、ID生成、スキャナー、ファイル操作、同期先を試験時に差し替え、架空のデータで再現する。Pythonの検証結果と製品仕様の範囲が違う場合は、[CLI仕様](./cli-spec.md)と[製品で追加する記録](./data-model.md#製品で追加する記録)を優先する。

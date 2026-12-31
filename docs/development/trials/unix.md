@@ -7,7 +7,7 @@
 | WSL Ubuntu 24.04 x86_64 | Linux 側のローカル領域。`/mnt/c` など Windows の共有ドライブは対象外です |
 | macOS 27.2 arm64 | Apple Silicon のローカル領域。`/tmp` はリンクのため実体の `/private/tmp` を使います |
 
-対応するアーカイブを新規の専用フォルダに展開し、`kakikake` とこの案内のある場所をターミナルで開きます。以下の例は bash または zsh、Python 3 と Git を使います。ビルド済みの実行ファイルに Rust は不要です。配布用の署名・公証はしていません。OS が起動を止めたら保護設定を変更せずに中止してください。
+対応するアーカイブを新規の専用フォルダに展開し、`kakikake` とこの案内のある場所をターミナルで開きます。以下の例は bash または zsh、JSON から履歴の参照を取り出す `jq` と Git を使います。ビルド済みの実行ファイルに Rust は不要です。配布用の署名・公証はしていません。OS が起動を止めたら保護設定を変更せずに中止してください。
 
 ## 始める前に
 
@@ -34,13 +34,13 @@
   local_notes watch start
   trap 'local_notes watch stop >/dev/null 2>&1 || true' EXIT
   first=$(local_notes add --new "献立.md" "昨日の案はスープ" --json |
-    python3 -I -B -c 'import json,sys; print(json.load(sys.stdin)["ref"])')
+    jq -er '.ref')
   printf '%s' "今日はパンを焼く" > "$notes/献立.md"
   local_notes scan
   local_notes search "スープ" --history
   local_notes show "$first"
   current=$(local_notes log --limit 1 --json |
-    python3 -I -B -c 'import json,sys; print(json.load(sys.stdin)["items"][0]["ref"])')
+    jq -er '.items[0].ref')
   local_notes add --to "$current" "次はくるみを試す"
   local_notes status --path "献立.md"
   cat "$notes/献立.md"
@@ -75,7 +75,7 @@
   ko_b() { KAKIKAKE_HOME="$trial/管理B" "$kk" "$@"; }
   ko_a vault init "$trial/A" --device "A" --git "$bare" --key-file "$key"
   ref=$(ko_a add --new "朝.md" "パンを焼いた" --json |
-    python3 -I -B -c 'import json,sys; print(json.load(sys.stdin)["ref"])')
+    jq -er '.ref')
   ko_a sync
   ko_b vault join "$trial/B" --device "B" --git "$bare" --key-file "$key"
   ko_b show "$ref"

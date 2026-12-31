@@ -35,7 +35,7 @@ Previous checks on Windows, Ubuntu in WSL and Apple Silicon Macs covered initial
 
 Keep English and Japanese messages together in [`src/cli/i18n/`](../../src/cli/i18n/). The `messages!` macro requires both translations and checks named placeholders at compile time. Keep user data and identifiers separate from the translated text. Update [command help](../../src/live/help/) in both languages. The overview files [`help.txt`](../../src/live/help.txt) and [`help-ja.txt`](../../src/live/help-ja.txt) also supply the two guides bundled with each release.
 
-Use the standard Markdown filename for English and append `-ja` before `.md` for Japanese. Link the two pages at the top. Run `cargo test --locked` for the CLI and `python -m unittest discover -s probes -p 'test_*.py'` for guide and packaging checks.
+Use the standard Markdown filename for English and append `-ja` before `.md` for Japanese. Link the two pages at the top. Run `cargo test --locked` for the CLI and `cargo test --locked --manifest-path probes/Cargo.toml` for guide and packaging checks.
 
 ## Package a release with GitHub Actions
 
@@ -61,8 +61,8 @@ Choose **Run workflow** and specify the branch and version. Manual runs create n
 
 ## Packaging tools and additional tests
 
-Building Kakikake and running the Rust tests require no Python installation. [`probes/`](../../probes/) contains the release tools and additional tests for the compiled CLI.
+The [Rust release tools and CLI tests](../../probes/README.md) have their own `Cargo.toml` and `Cargo.lock`, separate from the application.
 
-- The [workflow](../../.github/workflows/release.yml) uses the Python 3.13 standard library for [building](../../probes/build_release.py) and [packaging](../../probes/package_release.py).
+- The [workflow](../../.github/workflows/release.yml) tests the tools and [builds the CLI](../../probes/src/release/build.rs) on each OS, then [packages all three builds](../../probes/src/release/mod.rs) on Linux.
 - [Release verification](./release-validation.md) checks the eight downloaded files and tests installation on each platform.
-- [Local GCS tests in Japanese](./live-validation.md#回帰試験の実行) use `live_gcs.py`, `live_gcs_recovery.py` and `fake-gcs-server`.
+- [Local GCS tests in Japanese](./live-validation.md#回帰試験の実行) use `live-gcs`, `live-gcs-recovery` and `fake-gcs-server`.

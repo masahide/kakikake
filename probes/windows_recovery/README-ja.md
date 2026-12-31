@@ -2,18 +2,19 @@
 
 [English](./README.md) · 日本語
 
-Windows のローカル NTFS、Python 3.12 以降、オフラインでビルドできる Rust stable と MSVC が必要。Python の外部パッケージは不要。試験用の実行ファイルや作業データは保管対象から外す。
+Windows のローカル NTFS、リポジトリ指定の Rust と MSVC が必要。事前に `cargo fetch --locked` で本体の依存関係を取得しておく。試験用の実行ファイルや作業データは保管対象から外す。
 
 ## 実行方法
 
 信頼できるこのリポジトリのルートから PowerShell で実行する。作業用には、ローカルディスクに試験専用のディレクトリを用意する。ネットワークドライブや再解析ポイントを使わない。
 
 ```powershell
-$python = (Get-Command python.exe).Source
+cargo build --locked --manifest-path probes/Cargo.toml
+$tool = ".\probes\target\debug\kakikake-probes.exe"
 $work = (New-Item -ItemType Directory -Force -Path .\target\recovery).FullName
-$probe = @("-I", "-B", "-X", "utf8", ".\probes\windows_recovery\recovery.py", "--source", ".", "--work", $work)
-& $python @probe --check
-& $python @probe --run
+$probe = @("windows-recovery", "--source", ".", "--work", $work)
+& $tool @probe --check
+& $tool @probe --run
 ```
 
 提出されたソースのコピーからビルドする場合は、`--source` にコピーの絶対パス、`--sha256` にその `files.sha256` の期待 SHA-256、`--work` にコピーの外の作業ディレクトリを指定する。一覧の各行は「SHA-256小文字16進、半角空白2個、相対パス」で、区切りは `/` とする。通常の作業ツリーからの実行では `--sha256` は省略し、実行の前後でビルド入力が一致することを確認する。
@@ -26,7 +27,7 @@ $probe = @("-I", "-B", "-X", "utf8", ".\probes\windows_recovery\recovery.py", "-
 
 ## 停止位置
 
-検証用 CLI をシェルなしの `Popen` で直接起動する。子が所定の位置でマーカーを書き終えて待機したときだけ、親がその子のハンドルに対して `kill()` を実行する。Windows では `TerminateProcess` による強制終了。正常終了、タイムアウト、マーカー違い、停止時の応答出力は失敗とする。親ディレクトリを固定する製品の処理と干渉しないようにマーカーは `vault` の兄弟ディレクトリに置く。
+検証用 CLI をシェルなしの `std::process::Command` で直接起動する。子が所定の位置でマーカーを書き終えて待機したときだけ、親がその子のハンドルに対して `Child::kill` を実行する。Windows では `TerminateProcess` による強制終了。正常終了、タイムアウト、マーカー違い、停止時の応答出力は失敗とする。親ディレクトリを固定する製品の処理と干渉しないようにマーカーは `vault` の兄弟ディレクトリに置く。
 
 | マーカー | 停止時点 | 変更しない場合の期待値 |
 |---|---|---|
@@ -55,7 +56,7 @@ $probe = @("-I", "-B", "-X", "utf8", ".\probes\windows_recovery\recovery.py", "-
 
 新規作成中に停止して空ファイルが残った場合、作成前に停止して別のアプリがファイルを置いた場合、既存ファイルへの追記をフラッシュして停止した場合を調べる。それぞれに `scan` 先行と再送先行、次の2種類のハンドルを組み合わせる。
 
-- `busy` は親プロセスが `r+b` で開いたままにする。Windows の共有制約で製品の `FILE_SHARE_READ` 指定と両立しない。
+- `busy` は親プロセスが 読み書き用に開いたままにする。Windows の共有制約で製品の `FILE_SHARE_READ` 指定と両立しない。
 - `exclusive` は親プロセスが `CreateFileW` の共有なしで開く。どちらの試験も親のハンドルでは書き込まず、コマンドの前後にそのハンドルで全バイトと実体を調べる。
 
 新規作成の復旧では読み取り不能の時点で `blocked`、再送なら終了1と `io_error` が期待値。読み取れない内容を観測済みとして保存しない。ロック解除後も保留を続け、再送、繰り返しの `scan` で勝手に履歴や送信候補に加えない。追記の対照ではロック中は `writing` を維持し、解除後に同じ実体と全バイトを再照合して記録予定のバージョンを確定する。
@@ -79,18 +80,18 @@ $probe = @("-I", "-B", "-X", "utf8", ".\probes\windows_recovery\recovery.py", "-
 - `--case` で指定したケースのみ再実行できる。次の例はリネームの再現2件と対照1件、正式名への切り替え直後の再現2件を指定する。
 
 ```powershell
-& $python @probe --run --case new-created-immediate-move --case new-created-locked-move --case new-created-held-move --case new-published-immediate-move --case new-published-locked-move
+& $tool @probe --run --case new-created-immediate-move --case new-created-locked-move --case new-created-held-move --case new-published-immediate-move --case new-published-locked-move
 ```
 
 対象はプロセスの強制終了。電源断、ディスク障害、実リモートへの転送、バックグラウンドプロセスとの競合は検証しない。送信可否はローカルの送信候補判定を直接確認した結果であり、実際の送信を示さない。
 
 ## 出力中断のテスト
 
-[output_interruption.py](./output_interruption.py) はエクスポート、バックアップ、復元、隔離した編集の救出・解除・破棄を対象に、28か所の停止位置を使って100件を確認する。出力途中のファイルや未完了マーカー、確定前のキー、同じ出力先への再試行、元の記録の保護を調べる。同期先にはケースごとにローカルの Git リポジトリを使う。
+[出力中断試験](../src/windows/recovery/output.rs)はエクスポート、バックアップ、復元、隔離した編集の救出・解除・破棄を対象に、28か所の停止位置を使って100件を確認する。出力途中のファイルや未完了マーカー、確定前のキー、同じ出力先への再試行、元の記録の保護を調べる。同期先にはケースごとにローカルの Git リポジトリを使う。
 
 ```powershell
-python -I -B -X utf8 .\probes\windows_recovery\output_interruption.py --check
-python -I -B -X utf8 .\probes\windows_recovery\output_interruption.py --run
+cargo run --locked --manifest-path probes/Cargo.toml -- output-interruption --check
+cargo run --locked --manifest-path probes/Cargo.toml -- output-interruption --run
 ```
 
 `--check` は停止位置を確認する。`--run` は `target/output-checks/` 以下に新しい作業フォルダを作り、通常動作と中断用の実行ファイルを別々にビルドする。

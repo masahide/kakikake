@@ -23,7 +23,7 @@
 
 ## 責任者による保存側と記録側の比較
 
-[連続保存](../../probes/windows_save_contention.py)は4,096バイトを約5ミリ秒ごとに開き直した。M3は失敗時に編集側の再試行を許し、再試行を要した保存を数えた。M4は `--no-retry` を指定し、1回でも拒否されたらその場で試験を失敗とする。停止した対照だけは最後に手動で走査した。
+[連続保存](../../probes/src/windows/contention.rs)は4,096バイトを約5ミリ秒ごとに開き直した。M3は失敗時に編集側の再試行を許し、再試行を要した保存を数えた。M4は `--no-retry` を指定し、1回でも拒否されたらその場で試験を失敗とする。停止した対照だけは最後に手動で走査した。
 
 | 条件 | M3 で再試行が必要だった保存 | M4 で拒否された保存 | M4 で検証した履歴数 |
 | --- | --- | --- | --- |
@@ -41,7 +41,7 @@ M4 は全条件で最初と最後のバージョン、記録された各バー�
 | デフォルトの自動記録 | 0.403・0.389・0.539ミリ秒 | 3.500ミリ秒 |
 | 100ミリ秒ごとに全体照合 | 2.554ミリ秒 | 9.516ミリ秒 |
 
-現在の[エディター試験](../../probes/windows_editor.py)は、[置換を自動記録する場合と明示的に保留する場合](../guide/sync-ja.md#同名ファイルの置き換えと競合)を分けている。読み取り中の置換を保留した場合は、直前の読み取り失敗と `observation_gap` をログで照合する。
+現在の[エディター試験](../../probes/src/windows/editor.rs)は、[置換を自動記録する場合と明示的に保留する場合](../guide/sync-ja.md#同名ファイルの置き換えと競合)を分けている。読み取り中の置換を保留した場合は、直前の読み取り失敗と `observation_gap` をログで照合する。
 
 以下の分割保存と置換の試験には、4,194,314バイトの原本を使った。M3 は[実装担当の原報告](https://github.com/masahide/kakikake/blob/2f82823071936403f2dc525b18e0afb5942236a5/tasks/inner/018-save-regression.md)、M4 は責任者が同じスクリプトで実測。いずれも編集側の再試行は0回。
 
@@ -76,9 +76,9 @@ Windows x64、Rust 1.101.0 で回帰テスト330件が通過した。[自動記�
 | `README-ja.md` | `3cbd8c2fa3a31d1f5993b628257fbb092d56d009d5583afd9fca6fadd7bf82cf` |
 | `files.sha256`（入力121件） | `16c72bad2b49bd01b61a0c3a6a342a81cb8ed7ad52de2c154521a41638f0949a` |
 
-GCS の[ローカル試験](../../probes/live_gcs.py)と[容量不足や応答喪失からの再開](../../probes/live_gcs_recovery.py)が通過した。実クラウドは使っていない。
+GCS の[ローカル試験](../../probes/src/gcs/mod.rs)と[容量不足や応答喪失からの再開](../../probes/src/gcs/mod.rs)が通過した。実クラウドは使っていない。
 
-中断の試験には、同じ製品入力106件に試験専用の停止点を追加した複製を使用。入力一覧の SHA-256 は `29aaee1210e7cf0e1d788a98e73f3552f601d67ae564f62b16544ca22e86f93a`。[原本・履歴データベースの中断](../../probes/windows_recovery/recovery.py)は96条件、[出力中断](../../probes/windows_recovery/output_interruption.py)は100条件を確認した。固定ZIP自体に停止点はない。
+中断の試験には、同じ製品入力106件に試験専用の停止点を追加した複製を使用。入力一覧の SHA-256 は `29aaee1210e7cf0e1d788a98e73f3552f601d67ae564f62b16544ca22e86f93a`。[原本・履歴データベースの中断](../../probes/src/windows/recovery/ledger/mod.rs)は96条件、[出力中断](../../probes/src/windows/recovery/output.rs)は100条件を確認した。固定ZIP自体に停止点はない。
 
 通常の開発ビルドでも全330件が通過。`cargo fmt --all -- --check` と `cargo clippy --frozen --all-features --all-targets -- -D warnings` を完了した。固定ZIP内の手順と実行ファイル、入力一覧と作業中の121ファイル、中断試験の製品入力106ファイルの対応を照合した。
 

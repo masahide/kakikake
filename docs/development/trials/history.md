@@ -36,7 +36,7 @@ try {
 
 ## Mac・WSL Ubuntu
 
-Python 3 と bash または zsh を使い、外側のかっこも含めて実行します。`kk` には開発ビルドの絶対パスも指定できます。履歴を扱うローカルキーはこの利用者が読めるファイルです。
+bash または zsh と `jq` を使い、外側のかっこも含めて実行します。`kk` には開発ビルドの絶対パスも指定できます。履歴を扱うローカルキーはこの利用者が読めるファイルです。
 
 ```sh
 (
@@ -55,7 +55,7 @@ Python 3 と bash または zsh を使い、外側のかっこも含めて実行
   "$kk" --vault "$notes" scan
   "$kk" --vault "$notes" log
   result=$("$kk" --vault "$notes" search "北口" --history --json)
-  ref=$(printf '%s' "$result" | python3 -I -B -c 'import json,sys; print(json.load(sys.stdin)["items"][0]["ref"])')
+  ref=$(printf '%s' "$result" | jq -er '.items[0].ref')
   "$kk" --vault "$notes" show "$ref" --lines 2-2
 )
 ```

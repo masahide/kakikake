@@ -12,6 +12,7 @@ import zipfile
 import zlib
 
 NOTICES = "THIRD-PARTY-NOTICES.txt"
+GUIDES = ("README.md", "README-ja.md")
 # Letter in the third-party notices, executable name, public archive suffix.
 TARGETS = {
     "x86_64-pc-windows-msvc": ("W", "kakikake.exe", "windows-x64.zip"),
@@ -86,8 +87,8 @@ def check_binary(data, suffix):
 
 
 def windows_executable(contents):
-    """Read the same three-file archive in every Windows CLI test."""
-    binary = unpack(contents, ["kakikake.exe", "README-ja.md", NOTICES], True)["kakikake.exe"]
+    """Read the same four-file archive in every Windows CLI test."""
+    binary = unpack(contents, ["kakikake.exe", *GUIDES, NOTICES], True)["kakikake.exe"]
     check_binary(binary, "windows-x64.zip")
     return binary
 
@@ -143,9 +144,9 @@ def verify(folder, manifest_sha256, version):
         windows = suffix.endswith(".zip")
         name = f"kakikake-{version}-{suffix}"
         package = assets[name]
-        files = unpack(package, [exe, "README-ja.md", NOTICES], windows)
+        files = unpack(package, [exe, *GUIDES, NOTICES], windows)
         check_binary(files[exe], suffix)
-        texts = files["README-ja.md"], files[NOTICES]
+        texts = tuple(files[key] for key in (*GUIDES, NOTICES))
         require(common is None or texts == common, "different guide or notices")
         common = texts
         for script in scripts_for(windows):

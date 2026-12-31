@@ -90,7 +90,8 @@ def transport(root, env, source, remove, checks, version):
 def check(root, scripts, archive, version):
     dest = root / "データ専用 Trial"
     binary = dest / "kakikake"
-    guide = dest / "README-ja.md"
+    guide = dest / "README.md"
+    guide_ja = dest / "README-ja.md"
     notices = dest / "THIRD-PARTY-NOTICES.txt"
     receipt = dest / ".kakikake-preview"
     env = {
@@ -156,7 +157,7 @@ def check(root, scripts, archive, version):
     require(set(root.iterdir()) == {outside}, "unexpected staging or destination")
 
     invoke(install, "first", "Installed Kakikake")
-    require(set(dest.iterdir()) == {binary, guide, notices, receipt}, "unexpected installation layout")
+    require(set(dest.iterdir()) == {binary, guide, guide_ja, notices, receipt}, "unexpected installation layout")
     installed = entries(dest)
     invoke(install, "same", "already installed")
     run([str(binary), "--help"], env, contains="Kakikake")
@@ -183,18 +184,14 @@ def check(root, scripts, archive, version):
     os.link(guide, backup)
     refuse_both("hard-link")
     backup.unlink()
-    contents = guide.read_bytes()
-    guide.write_bytes(b"changed")
-    refuse_both("changed")
-    require(guide.read_bytes() == b"changed", "modified guide lost")
-    guide.write_bytes(contents)
-    contents = notices.read_bytes()
-    notices.write_bytes(b"changed")
-    refuse_both("changed-notice")
-    require(notices.read_bytes() == b"changed", "modified notices lost")
-    notices.write_bytes(contents)
-    with notices.open("rb"):
-        invoke(remove, "notices-in-use", "in use", False)
+    for doc in (guide, guide_ja, notices):
+        contents = doc.read_bytes()
+        doc.write_bytes(b"changed")
+        refuse_both("changed-" + doc.name)
+        require(doc.read_bytes() == b"changed", "modified document lost")
+        doc.write_bytes(contents)
+        with doc.open("rb"):
+            invoke(remove, doc.name + "-in-use", "in use", False)
     refuse_both("overlap-after-install", KAKIKAKE_HOME=str(dest))
     for data in (f"{root}//", f"{root}/./", f"{dest}//", f"{dest}/./records"):
         refuse_both("overlap-alias-after-install", KAKIKAKE_HOME=data)

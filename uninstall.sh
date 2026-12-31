@@ -10,6 +10,8 @@ version=v0.1.0-preview.1
 notice=THIRD-PARTY-NOTICES.txt
 notice_sha=e340d09a864c433bd5b5765e33a951b761543cbb05d87934eab601bdbc8b8f89
 guide_sha=691b03f4a98f7a70a6c4755293f29d255993bfe81e1b024c9bba0b0e032d770c
+# The unfilled preview template predates the English guide.
+guide_en_sha=
 receipt=.kakikake-preview
 fail() { printf 'Kakikake: %s\n' "$*" >&2; exit 1; }
 exists() { [ -e "$1" ] || [ -L "$1" ]; }
@@ -192,8 +194,12 @@ make_receipt() {
     guide=$(metadata "$1/README-ja.md") || return 1
     licenses=$(metadata "$1/$notice") || return 1
     marker=$(metadata "$1/$receipt") || return 1
-    printf 'Kakikake %s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n' \
-        "$version" "$archive_sha" "$path_id" "$directory" "$binary" "$guide" "$licenses" "$marker"
+    if [ -n "$guide_en_sha" ]; then
+        guide_en=$(metadata "$1/README.md") || return 1
+    fi
+    printf 'Kakikake %s\n' "$version"
+    printf '%s\n' "$archive_sha" "$path_id" "$directory" "$binary" "$guide" \
+        ${guide_en_sha:+"$guide_en"} "$licenses" "$marker"
 }
 
 matches() {
@@ -202,10 +208,17 @@ matches() {
     case "$info" in "$user_id:700:"*) ;; *) return 1 ;; esac
     for entry in "$1"/* "$1"/.[!.]* "$1"/..?*; do
         exists "$entry" || continue
-        case "${entry##*/}" in kakikake|README-ja.md|"$notice"|"$receipt") ;; *) return 1 ;; esac
+        case "${entry##*/}" in
+            kakikake|README-ja.md|"$notice"|"$receipt") ;;
+            README.md) [ -n "$guide_en_sha" ] || return 1 ;;
+            *) return 1 ;;
+        esac
     done
     file_matches "$1/kakikake" 700 "$binary_sha" || return 1
     file_matches "$1/README-ja.md" 600 "$guide_sha" || return 1
+    if [ -n "$guide_en_sha" ]; then
+        file_matches "$1/README.md" 600 "$guide_en_sha" || return 1
+    fi
     file_matches "$1/$notice" 600 "$notice_sha" || return 1
     expected=$(make_receipt "$1") || return 1
     expected_sha=$(printf '%s\n' "$expected" | digest) || return 1
@@ -419,10 +432,11 @@ check_idle() {
     # Require a positive control. A failed lsof must never mean "not running".
     command -v lsof >/dev/null || fail 'lsof is required to check for open files.'
     exec 3< "$1/$receipt" 4< "$1/kakikake" 5< "$1/README-ja.md" 6< "$1/$notice"
-    owners=$(exec 3<&- 4<&- 5<&- 6<&-
-        exec lsof -nP -t -- "$1/kakikake" "$1/README-ja.md" "$1/$receipt" "$1/$notice") ||
+    if [ -n "$guide_en_sha" ]; then exec 7< "$1/README.md"; fi
+    owners=$(exec 3<&- 4<&- 5<&- 6<&- 7<&-
+        exec lsof -nP -t -- "$1/kakikake" "$1/README-ja.md" ${guide_en_sha:+"$1/README.md"} "$1/$receipt" "$1/$notice") ||
         fail 'Cannot check for open files. No running process was stopped.'
-    exec 3<&- 4<&- 5<&- 6<&-
+    exec 3<&- 4<&- 5<&- 6<&- 7<&-
     [ "$owners" = "$$" ] ||
         fail 'Files are in use. Stop this preview with watch stop and close its files first.'
 }
@@ -465,7 +479,7 @@ remove_preview() {
     check_idle "$moved"
     remove_path
     cleanup_path
-    rm "$moved/kakikake" "$moved/README-ja.md" "$moved/$notice" "$moved/$receipt"
+    rm "$moved/kakikake" "$moved/README-ja.md" ${guide_en_sha:+"$moved/README.md"} "$moved/$notice" "$moved/$receipt"
     rmdir "$moved"
     rmdir "$pending"
     if exists "$dest"; then fail 'The original destination is present. Inspect it before continuing.'; fi

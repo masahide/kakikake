@@ -1,3 +1,28 @@
+pub(super) const SETUP: &str = r#"Kakikake  Guided setup
+
+  kakikake setup                         Open the interactive wizard
+  kakikake setup init <folder>           Record locally or start a sync
+  kakikake setup join <folder>           Join an existing sync
+  kakikake setup status <folder>         Check registration and watch status
+  kakikake setup resume <folder>         Check the saved key and resume
+  kakikake setup doctor                  Check Git, gh and 1Password CLI
+  kakikake setup reset <folder> --dry-run
+  kakikake setup reset <folder> --vault-id <id> --yes
+
+Use --non-interactive --json for automation. --dry-run previews an operation.
+--yes skips the final confirmation. Reset archives local registration and history.
+
+  kakikake setup init notes --github OWNER/REPO --create-private-repo --1password --include-existing --watch
+  kakikake setup join notes --github OWNER/REPO --1password --watch
+
+Use --device <name> to override the device label. --github uses gh and a private
+repository. Use --ssh for Git over SSH, or --git <absolute-bare-path> for local Git.
+Choose --key-file <path> or --1password. Override discovery with --op-account <id>,
+--op-vault-name <name> or --op-vault <id>, --op-document <id> (join/resume), and
+--op-exe <absolute-path>. Resume checks existing Documents first. Only use
+resume --op-create after confirming the Document is absent.
+"#;
+
 pub(super) const VAULT: &str = r#"Kakikake  Register and manage working folders
 
   kakikake vault list     List the folders registered on this device

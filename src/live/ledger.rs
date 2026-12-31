@@ -339,6 +339,16 @@ fn validate_locations(root: &Path, extra: &[&Path], registering: bool) -> Result
 }
 
 impl Vault {
+    #[cfg(not(windows))]
+    pub(super) fn close_database_and_rename(self, destination: &Path) -> Result<()> {
+        let Self {
+            db, dir, _lease, ..
+        } = self;
+        drop(db);
+        std::fs::rename(dir, destination)?;
+        Ok(())
+    }
+
     pub fn create(root: PathBuf, state: State, shared: Key) -> Result<Self> {
         let dir = directory(&root)?;
         if dir.try_exists()? {

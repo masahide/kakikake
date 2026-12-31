@@ -2,7 +2,7 @@
 
 English · [日本語](./README-ja.md)
 
-[Install](../../README.md#install) · [Start on one device](./first-use.md) · [Sync across devices](./sync.md) · [Back up and restore](./restore.md) · [Manage keys with 1Password](./1password.md) · [Requirements and limitations](./notes.md)
+[Install](../../README.md#install) · [Setup and automation](./setup.md) · [Start on one device](./first-use.md) · [Sync across devices](./sync.md) · [Back up and restore](./restore.md) · [Manage keys with 1Password](./1password.md) · [Requirements and limitations](./notes.md)
 
 ## Choose a language
 

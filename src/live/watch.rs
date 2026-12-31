@@ -45,6 +45,14 @@ enum Action {
 }
 
 impl Watch {
+    pub(super) fn start() -> Self {
+        Self {
+            action: Some(Action::Start),
+            interval_ms: 15000,
+            sync_interval_secs: 30,
+        }
+    }
+
     pub(super) fn control_only(&self) -> bool {
         matches!(
             self.action,
@@ -61,6 +69,10 @@ struct Request {
     language: cli::Language,
     stdin: Option<String>,
     stop: bool,
+}
+
+pub(super) fn running(dir: &Path) -> Result<bool> {
+    held(dir, "watch.lock")
 }
 
 fn held(dir: &Path, name: &str) -> Result<bool> {

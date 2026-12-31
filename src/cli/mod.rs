@@ -31,6 +31,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    Setup(Box<live::Guided>),
     Vault(live::Setup),
     Restore(live::Restore),
     Backup(live::Backup),
@@ -155,6 +156,7 @@ fn command_name<'a>(mut args: impl Iterator<Item = &'a std::ffi::OsStr>) -> &'st
             Some("show") => return "show",
             Some("status") => return "status",
             Some("vault") => return "vault",
+            Some("setup") => return "setup",
             Some("restore") => return "restore",
             Some("backup") => return "backup",
             Some("watch") => return "watch",

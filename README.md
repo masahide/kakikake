@@ -24,6 +24,10 @@ curl -fsSL https://github.com/masahide/kakikake/releases/latest/download/install
 
 On Mac and Linux, open a new terminal or run `. "$HOME/.kakikake-preview/env"`.
 
+## Upgrade
+
+If you installed v0.2.0 or v0.3.1 in the default location, stop the watcher for each folder and rerun the install command above. Mac and Linux require `lsof` to check for open files. The installer verifies the old package and receipt, switches the command on PATH and keeps the earlier version directory. Run `kakikake watch start` in each folder where you want automatic recording again.
+
 ## Choose a language
 
 In [development builds](./docs/development/build.md), run `kakikake --lang en --help` for English or `kakikake --lang ja --help` for Japanese. Set [`KAKIKAKE_LANG`](./docs/guide/README.md#choose-a-language) to keep using your preferred language.
@@ -32,7 +36,13 @@ In [development builds](./docs/development/build.md), run `kakikake --lang en --
 
 ## Get started
 
-Choose how you want to register your first folder.
+Run the setup wizard in a terminal. Use the arrow keys and Enter to choose a working folder and sync options.
+
+```sh
+kakikake setup
+```
+
+See [Setup and automation](./docs/guide/setup.md) for GitHub, 1Password, resuming setup and commands for AI agents.
 
 - [Record changes on this device](./docs/guide/first-use.md)
 - [Sync across devices with GitHub](./docs/guide/sync.md)
@@ -43,7 +53,7 @@ Choose how you want to register your first folder.
 
 ## Uninstall
 
-Stop automatic recording with `kakikake watch stop`. The uninstaller leaves your notes, history and key files in place. Use these commands for the latest stable release. For older builds, use the uninstaller from the [matching release](https://github.com/masahide/kakikake/releases).
+Stop automatic recording with `kakikake watch stop`. The uninstaller leaves your notes, history and key files in place. In the default location it removes the active version. To remove only a retained release (v0.2.0 or v0.3.1), set the environment variable `KAKIKAKE_UNINSTALL_VERSION` to that exact tag in a fresh terminal before running the command below. This preserves PATH for a different active version. Clear the variable afterwards. For prereleases and custom installations, use the uninstaller from the [matching release](https://github.com/masahide/kakikake/releases).
 
 **Windows**
 

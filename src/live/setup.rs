@@ -1,4 +1,5 @@
 //! 登録と参加。作業フォルダ、同期キーのファイル、送信先は別の領域とする。
+pub(super) mod guided;
 mod one_password;
 
 use super::{
@@ -130,7 +131,7 @@ fn check_management_path(root: &Path, remote: Option<&Remote>) -> Result<()> {
     Ok(())
 }
 
-fn register(args: Register, join: bool, json: bool) -> Result<Output> {
+fn register(args: Register, join: bool, json: bool, intent: Option<SetupIntent>) -> Result<Output> {
     if !valid_device(&args.device) {
         return Err(Error::Invalid);
     }
@@ -257,6 +258,7 @@ fn register(args: Register, join: bool, json: bool) -> Result<Output> {
         root_id: fs::root_identity(&root)?,
         initializing: (settings.remote.is_some() || use_op).then_some(join),
         op_registration: use_op.then(|| args.op.registration()).transpose()?,
+        setup: intent,
         device: device.clone(),
         devices: [(device, args.device)].into(),
         settings,
@@ -374,8 +376,8 @@ pub fn run(selected: Option<PathBuf>, setup: Setup, json: bool) -> Result<Output
                 format!("{}\n", info.root),
             ))
         }
-        Operation::Init(args) if selected.is_none() => register(args, false, json),
-        Operation::Join(args) if selected.is_none() => register(args, true, json),
+        Operation::Init(args) if selected.is_none() => register(args, false, json, None),
+        Operation::Join(args) if selected.is_none() => register(args, true, json, None),
         Operation::Export(args) => super::recovery::export(selected.as_deref(), args, json),
         Operation::Prune(args) => {
             super::retention::run(&ledger::select(selected.as_deref())?, args, json)

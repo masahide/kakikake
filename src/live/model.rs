@@ -165,6 +165,13 @@ impl Transfer {
 }
 
 #[derive(Serialize, Deserialize)]
+pub struct SetupIntent {
+    pub join: bool,
+    pub watch: bool,
+    pub request: String,
+}
+
+#[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct State {
     pub format: u32,
@@ -174,6 +181,8 @@ pub struct State {
     // 登録がないときも null を保存する。項目の欠落を「登録なし」と解釈しない。
     #[serde(deserialize_with = "Deserialize::deserialize")]
     pub op_registration: Option<super::op::Registration>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup: Option<SetupIntent>,
     pub root: String,
     pub root_id: String,
     pub device: String,

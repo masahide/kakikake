@@ -1,20 +1,13 @@
-//! 1Password CLI の Document だけを扱う。キーの受け渡しはバイナリのパイプに限る。
+//! 1Password CLI の呼び出し。キーの受け渡しはバイナリのパイプに限る。
+mod discovery;
 use super::{Error, Output, Result, crypto::Key};
 use crate::cli::i18n::setup as msg;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::{
-    env,
-    io::{Read, Write},
-    path::PathBuf,
-    process::{Command, Stdio},
-    sync::mpsc,
-    thread,
-    time::{Duration, Instant},
-};
+use std::{env, path::PathBuf, process::Command};
 use zeroize::Zeroizing;
 
-#[derive(clap::Args, Clone, Serialize)]
+#[derive(clap::Args, Clone, Default, Serialize)]
 pub struct Options {
     #[arg(long)]
     pub op_account: Option<String>,
@@ -51,6 +44,10 @@ pub enum Purpose {
     Backup,
 }
 
+fn valid_account(s: &str) -> bool {
+    s.len() == 26 && s.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
 fn valid_id(s: &str) -> bool {
     s.len() == 26
         && s.bytes()
@@ -68,8 +65,7 @@ impl Options {
     pub fn registration(&self) -> Result<Registration> {
         let account = self.op_account.as_deref().ok_or(Error::NeedInput)?;
         let vault = self.op_vault.as_deref().ok_or(Error::NeedInput)?;
-        if account.len() != 26
-            || !account.bytes().all(|b| b.is_ascii_alphanumeric())
+        if !valid_account(account)
             || !valid_id(vault)
             || self.op_document.as_deref().is_some_and(|s| !valid_id(s))
             || self.op_exe.as_ref().is_some_and(|p| !p.is_absolute())
@@ -126,23 +122,11 @@ impl Options {
         self.executable().map(|_| ())
     }
 
-    fn command(&self, action: &str, target: &str) -> Result<Command> {
-        let scope = self.registration()?;
+    fn base_command(&self) -> Result<Command> {
         let exe = self.executable()?;
         let mut command = Command::new(&exe);
         command
             .current_dir(exe.parent().ok_or(Error::Invalid)?)
-            .args([
-                "document",
-                action,
-                target,
-                "--account",
-                &scope.account,
-                "--vault",
-                &scope.vault,
-                "--cache=false",
-                "--no-color",
-            ])
             .env_remove("OP_DEBUG")
             .env_remove("OP_FORMAT")
             .env_remove("OP_ENCODING")
@@ -150,6 +134,23 @@ impl Options {
             .env_remove("OP_CONNECT_HOST")
             .env_remove("OP_CONNECT_TOKEN")
             .env_remove("OP_SERVICE_ACCOUNT_TOKEN");
+        Ok(command)
+    }
+
+    fn command(&self, action: &str, target: &str) -> Result<Command> {
+        let scope = self.registration()?;
+        let mut command = self.base_command()?;
+        command.args([
+            "document",
+            action,
+            target,
+            "--account",
+            &scope.account,
+            "--vault",
+            &scope.vault,
+            "--cache=false",
+            "--no-color",
+        ]);
         Ok(command)
     }
 
@@ -221,63 +222,11 @@ impl Options {
 }
 
 // 端末のロック解除を待てるようにする。時間切れ・過大出力でも、作成を自動再試行しない。
-fn run(mut cmd: Command, input: Option<&[u8]>) -> Result<Zeroizing<Vec<u8>>> {
-    const LIMIT: usize = 16 * 1024;
-    let timeout = Duration::from_secs(120);
-    let failure = if input.is_some() {
+fn run(cmd: Command, input: Option<&[u8]>) -> Result<Zeroizing<Vec<u8>>> {
+    let error = if input.is_some() {
         Error::OpUncertain
     } else {
         Error::OpUnavailable
     };
-    let start = Instant::now();
-    let mut child = cmd
-        .stdin(if input.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| Error::OpUnavailable)?;
-    let result = (|| {
-        let stdout = child.stdout.take().ok_or(failure)?;
-        let (tx, rx) = mpsc::sync_channel(1);
-        thread::Builder::new()
-            .spawn(move || {
-                let mut data = Zeroizing::new(Vec::with_capacity(LIMIT + 1));
-                let read = stdout.take((LIMIT + 1) as u64).read_to_end(&mut data);
-                let _ = tx.send(match read {
-                    Ok(n) if n <= LIMIT => Ok(data),
-                    _ => Err(failure),
-                });
-            })
-            .map_err(|_| failure)?;
-        // 同期キー・復元キーの固定長レコードを一つだけ書き、直ちに EOF を渡す。
-        if let Some(bytes) = input {
-            child
-                .stdin
-                .take()
-                .ok_or(failure)?
-                .write_all(bytes)
-                .map_err(|_| failure)?;
-        }
-        let data = rx
-            .recv_timeout(timeout.saturating_sub(start.elapsed()))
-            .map_err(|_| failure)??;
-        loop {
-            if let Some(status) = child.try_wait().map_err(|_| failure)? {
-                return status.success().then_some(data).ok_or(failure);
-            }
-            if start.elapsed() >= timeout {
-                return Err(failure);
-            }
-            thread::sleep(Duration::from_millis(10));
-        }
-    })();
-    if result.is_err() {
-        let _ = child.kill();
-        let _ = child.wait();
-    }
-    result
+    super::external::capture(cmd, input, 16 * 1024, error)
 }

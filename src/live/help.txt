@@ -2,7 +2,7 @@ Kakikake  Record file changes and open earlier versions
 Usage  kakikake [--lang en|ja] [--vault <folder>] <command> [--json]
 Language  Use --lang en for English or --lang ja for Japanese, or set KAKIKAKE_LANG.
 
-Getting started
+Getting started   kakikake setup  (for automation, see setup --help)
   vault init <folder> --device <name>  Start recording on this device
   vault join                           Join an existing vault on another device
   vault list shows registered folders. vault current shows the selected folder.

@@ -16,6 +16,38 @@ receipt=.kakikake-preview
 fail() { printf 'Kakikake: %s\n' "$*" >&2; exit 1; }
 exists() { [ -e "$1" ] || [ -L "$1" ]; }
 
+# Only trust release metadata packaged with these scripts.
+select_release() {
+    [ "$1" != "$version" ] || return 0
+    while read -r release win notices ja en linux_tar linux_exe mac_tar mac_exe; do
+        [ "$release" = "$1" ] || continue
+        version=$release
+        notice_sha=$notices
+        guide_sha=$ja
+        guide_en_sha=$en
+        if [ "$en" = - ]; then guide_en_sha=; fi
+        if [ "$system" = Darwin ]; then
+            archive_sha=$mac_tar
+            binary_sha=$mac_exe
+        else
+            archive_sha=$linux_tar
+            binary_sha=$linux_exe
+        fi
+        return 0
+    done <<'RELEASES'
+# Previous release hashes
+RELEASES
+    fail 'Unsupported Kakikake release.'
+}
+
+active_release() {
+    link=$(readlink "$parent/bin/kakikake") || fail 'Missing Kakikake command link.'
+    case "$link" in
+        ../v*/kakikake) link=${link#../}; printf '%s\n' "${link%/kakikake}" ;;
+        *) fail 'Unknown Kakikake command link.' ;;
+    esac
+}
+
 platform() {
     user_id=$(id -u)
     [ "$user_id" != 0 ] || fail 'Use a regular user account, without sudo.'
@@ -241,9 +273,9 @@ path_receipt() {
     printf '%s\n%s\n' "$login" "$kinds"
     printf '%s\n' "$path_id" "$login" "$kinds" | digest
     metadata "$1/bin"
-    metadata "$1/bin/kakikake"
+    metadata "${2:-$1/bin/kakikake}"
     metadata "$1/env"
-    metadata "$1/.kakikake-path"
+    metadata "${3:-$1/.kakikake-path}"
 }
 
 verify_path() {
@@ -372,14 +404,20 @@ prepare_path() {
     if exists "$changing"; then fail "Incomplete PATH change. Inspect $changing"; fi
     hook='[ ! -f "$HOME/.kakikake-preview/env" ] || . "$HOME/.kakikake-preview/env" # Kakikake PATH'
     if exists "$record"; then
-        [ -f "$record" ] && [ ! -L "$record" ] && [ -d "$dest" ] ||
+        [ -f "$record" ] && [ ! -L "$record" ] ||
             fail 'Incomplete PATH installation. Check the preview directory.'
         { read -r login && read -r kinds; } < "$record" || fail 'Invalid PATH receipt.'
         case "$login:$kinds" in
             .zshrc:[CEJ]|.profile:[CEJ][CEJ]|.bash_profile:[CEJ][CEJ]|.bash_login:[CEJ][CEJ]) ;;
             *) fail 'Invalid PATH receipt.' ;;
         esac
-        verify_path
+        active=$(active_release)
+        if [ "$active" != "$version" ]; then
+            [ -z "${KAKIKAKE_INSTALL_DIR+x}" ] || fail 'Unset KAKIKAKE_INSTALL_DIR to update.'
+            verify_previous
+        else
+            verify_path
+        fi
         managed=1
     else
         if exists "$parent/bin" || exists "$parent/env"; then
@@ -428,6 +466,31 @@ begin_path_change() {
     mkdir "$changing" || fail 'PATH change in progress or interrupted.'
 }
 
+check_idle() {
+    # Require a positive control. A failed lsof must never mean "not running".
+    command -v lsof >/dev/null || fail 'lsof is required to check for open files.'
+    exec 3< "$1/$receipt" 4< "$1/kakikake" 5< "$1/README-ja.md" 6< "$1/$notice"
+    english=
+    if [ -f "$1/README.md" ]; then english=$1/README.md; exec 7< "$english"; fi
+    owners=$(exec 3<&- 4<&- 5<&- 6<&- 7<&-
+        exec lsof -nP -t -- "$1/kakikake" "$1/README-ja.md" ${english:+"$english"} "$1/$receipt" "$1/$notice") ||
+        fail 'Cannot check for open files. No running process was stopped.'
+    exec 3<&- 4<&- 5<&- 6<&- 7<&-
+    [ "$owners" = "$$" ] ||
+        fail 'Files are in use. Stop this preview with watch stop and close its files first.'
+}
+
+verify_previous() {
+    (
+        select_release "$active"
+        locate
+        verify_path
+        matches "$dest" || fail 'Previous installation changed. Nothing overwritten.'
+    )
+    # The descriptor owner must be the main shell whose PID is $$.
+    check_idle "$parent/$active"
+}
+
 check_runtime() {
     if [ "$system" = Linux ]; then
         runtime=$(getconf GNU_LIBC_VERSION 2>/dev/null) || fail 'glibc 2.39 or newer required.'
@@ -452,6 +515,29 @@ cleanup() {
     fi
 }
 
+switch_command() {
+    verify_previous
+    begin_path_change
+    mkdir "$changing/new"
+    ln -s "../$version/kakikake" "$changing/new/kakikake"
+    next=$changing/new/.kakikake-path
+    (set -C; path_receipt "$parent" "$changing/new/kakikake" "$next" > "$next")
+    # Keep both originals until the new link and its inode-bound receipt agree.
+    # An interruption leaves the marker and backups for inspection.
+    mv -n "$parent/bin/kakikake" "$changing/"
+    mv -n "$record" "$changing/"
+    mv -n "$changing/new/kakikake" "$parent/bin/"
+    mv -n "$next" "$parent/"
+    if ! exists "$changing/new/kakikake" && ! exists "$next" && (verify_path); then
+        rmdir "$changing/new"
+        rm "$changing/kakikake" "$changing/.kakikake-path"
+        rmdir "$changing"
+        printf 'Updated Kakikake %s to %s. The earlier version folder was retained.\n' "$active" "$version"
+    else
+        fail "Incomplete command switch. Original link and receipt are in $changing"
+    fi
+}
+
 publish_path() {
     [ "$custom" = 0 ] || return 0
     if [ "$managed" = 0 ]; then
@@ -467,6 +553,8 @@ publish_path() {
         verify_path
         apply_profiles
         rmdir "$changing"
+    elif [ "$active" != "$version" ]; then
+        switch_command
     fi
     printf 'PATH for new terminals: %s\n' "$profiles"
     printf 'Use this terminal now:\n. "$HOME/.kakikake-preview/env"\n'

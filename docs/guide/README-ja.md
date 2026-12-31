@@ -2,7 +2,7 @@
 
 [English](./README.md) · 日本語
 
-[インストール](../../README-ja.md#インストール) ／ [この端末で始める](./first-use-ja.md) ／ [複数端末で同期する](./sync-ja.md) ／ [バックアップと復元](./restore-ja.md) ／ [1Password でキーを管理する](./1password-ja.md) ／ [注意事項](./notes-ja.md)
+[インストール](../../README-ja.md#インストール) ／ [セットアップと自動化](./setup-ja.md) ／ [この端末で始める](./first-use-ja.md) ／ [複数端末で同期する](./sync-ja.md) ／ [バックアップと復元](./restore-ja.md) ／ [1Password でキーを管理する](./1password-ja.md) ／ [注意事項](./notes-ja.md)
 
 ## 表示言語を選ぶ
 

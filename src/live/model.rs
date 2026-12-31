@@ -170,6 +170,9 @@ pub struct State {
     pub format: u32,
     pub vault: String,
     pub initializing: Option<bool>, // true は既存の保管先に参加、false は初回の作成
+    // 1Password への保存を確かめるまで、同じ同期キーで初期化を再開する。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub op_registration: Option<super::op::Registration>,
     pub root: String,
     pub root_id: String,
     pub device: String,

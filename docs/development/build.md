@@ -23,6 +23,12 @@ Windows で rustup をインストールした直後に `cargo` が見つから�
 
 [ライブラリ](../../src/lib.rs)と[CLI](../../src/main.rs)のテストでは、実際のメモやクラウドの認証情報を使いません。Windows での全件実行には Git for Windows、ローカル NTFS の一時領域、名前付きパイプとループバック通信が必要です。
 
+### 1Password 連携の検証
+
+`cargo test --locked --test live op::` で[同期キーと復元キーの試験](../../tests/live/op.rs)を実行できます。試験ごとにローカルの一時領域を用意し、`rustc` でビルドした[模擬 CLI](../../tests/fixtures/op.rs)を `--op-exe` で指定します。Document は試験プロセスのメモリで保持します。1Password のインストールやサインインは不要です。
+
+Windows、WSL の Ubuntu、Apple Silicon の Mac で、初回の登録と参加、既存キーの移行、バックアップと復元、保存応答の喪失と再開を確認しました。別途、Windows で作ったテスト用の同期先を WSL と Mac にそれぞれ複製し、模擬 CLI を通じて `.recovery` ファイルなしで参加できること、Vault ID とメモが一致することを確認しました。WSL からは Windows 側の模擬 `op.exe` を起動しました。実際の 1Password サービスには接続していません。
+
 ## GitHub Actions で配布ファイルを作る
 
 1. [Build release files](https://github.com/masahide/kakikake/actions/workflows/release.yml) を開いて **Run workflow** を選びます。

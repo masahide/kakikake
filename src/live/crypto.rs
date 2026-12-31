@@ -116,17 +116,26 @@ impl Key {
 
     /// Plaintext recovery file. Only the Vault key may be exported by the caller.
     pub fn export(&self, path: &Path, vault: &str) -> Result<()> {
+        write_key(path, Kind::Recovery, &self.recovery_bytes(vault)?)
+    }
+
+    // ファイルと 1Password Document は同じ形式。外部に渡す間だけメモリに保持する。
+    pub(super) fn recovery_bytes(&self, vault: &str) -> Result<Secret> {
         validate_vault(vault)?;
         let data = self.record(RECOVERY, vault)?;
         let mut bytes = Zeroizing::new(Vec::with_capacity(RECOVERY.len() + VAULT_LEN + data.len()));
         bytes.extend_from_slice(RECOVERY);
         bytes.extend_from_slice(vault.as_bytes());
         bytes.extend_from_slice(&data);
-        write_key(path, Kind::Recovery, &bytes)
+        Ok(bytes)
     }
 
     pub fn import(path: &Path) -> Result<(String, Self)> {
         let data = read_key(path, Kind::Recovery)?;
+        Self::from_recovery(&data)
+    }
+
+    pub(super) fn from_recovery(data: &[u8]) -> Result<(String, Self)> {
         let body = data
             .strip_prefix(RECOVERY)
             .filter(|body| body.len() == VAULT_LEN + KEY_LEN + DIGEST_LEN)

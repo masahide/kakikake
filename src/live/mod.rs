@@ -8,6 +8,7 @@ mod help;
 mod ipc;
 mod ledger;
 mod model;
+mod op;
 mod quarantine;
 mod read;
 mod recovery;

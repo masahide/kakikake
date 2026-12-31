@@ -11,36 +11,51 @@ pub(super) fn create(
     v: &Vault,
     dest: &Destination,
     plan: &Plan,
-    key_file: &Destination,
-) -> Result<()> {
-    let vault = id()?;
+    target: &KeyTarget<'_>,
+    vault: &str,
+) -> Result<Key> {
     let key = Key::generate()?;
     let data = Zeroizing::new(serde_json::to_vec(plan)?);
     if data.len() + 32 > fs::MAX_BYTES || plan.items.len() > (1 << 24) {
         return Err(Error::Limit);
     }
-    let index = key.seal(&["backup-index-v1", &vault], &data)?;
+    let index = key.seal(&["backup-index-v1", vault], &data)?;
     dest.write_encrypted(|dir| {
-        ledger::validate_output(&key_file.path)?;
+        if let KeyTarget::File(file) = target {
+            ledger::validate_output(&file.path)?;
+        }
         for item in &plan.items {
             let bytes = body(v, item)?;
             for (n, chunk) in bytes.chunks(WIDTH).enumerate() {
                 let name = format!("{}-{n}.kk", item.id);
-                let blob = key.seal(&["backup-part-v1", &vault, &name], chunk)?;
+                let blob = key.seal(&["backup-part-v1", vault, &name], chunk)?;
                 write_ciphertext(dir, &name, &blob)?;
             }
         }
         write_ciphertext(dir, INDEX, &index)?;
-        // 書き込みが終わってから復元キーのファイルを作成し、保存したキーでも読めることを確認する。
-        key.export(&key_file.path, &vault)?;
-        let (saved_id, saved_key) = Key::import(&key_file.path)?;
-        if saved_id != vault
-            || serde_json::to_vec(&decode(dir, &vault, &saved_key, None)?)? != *data
-        {
+        let verified = match target {
+            KeyTarget::File(file) => {
+                key.export(&file.path, vault)?;
+                let (saved_id, saved_key) = Key::import(&file.path)?;
+                if saved_id != vault {
+                    return Err(Error::Corrupt);
+                }
+                decode(dir, vault, &saved_key, None)?
+            }
+            KeyTarget::Password(_) => {
+                // Document の保存応答が失われても、ファイル名から対応する ID が分かる。
+                // 読み取りではこの目印に頼らず、従来と同じ一覧と本文を検証する。
+                let marker = key.seal(&["backup-id-v1", vault], &[])?;
+                write_ciphertext(dir, &format!("backup-{vault}.kk"), &marker)?;
+                decode(dir, vault, &key, None)?
+            }
+        };
+        if serde_json::to_vec(&verified)? != *data {
             return Err(Error::Corrupt);
         }
         Ok(())
-    })
+    })?;
+    Ok(key)
 }
 
 fn read_body(dir: &Path, vault: &str, key: &Key, item: &Item) -> Result<Zeroizing<Vec<u8>>> {
@@ -95,21 +110,22 @@ fn decode(
 
 pub(super) fn read(
     from: &Path,
-    key_file: &Path,
+    source: &KeyOptions,
     dest: Option<&Destination>,
     json: bool,
 ) -> Result<Output> {
     let dir = fs::root(from)?;
     let _pin = fs::PinnedDir::checked(&dir, &fs::root_identity(&dir)?)?;
-    ledger::ensure_separate(&dir, key_file)?;
-    let (vault, key) = Key::import(key_file)?;
+    source.separate_from(&dir)?;
     if let Some(to) = dest {
         ledger::ensure_separate(&to.path, &dir)?;
-        ledger::ensure_separate(&to.path, key_file)?;
-        let verified = decode(&dir, &vault, &key, None)?;
-        if verified.omissions.contains_key("backup_unreadable") {
-            return report("restore", &verified, None, json);
-        }
+        source.separate_from(&to.path)?;
+    }
+    let (vault, key) = source.load()?;
+    let verified = decode(&dir, &vault, &key, None)?;
+    if let Some(to) = dest
+        && !verified.omissions.contains_key("backup_unreadable")
+    {
         to.write_tree(|out| {
             let plan = decode(&dir, &vault, &key, Some(out))?;
             if serde_json::to_vec(&plan)? != serde_json::to_vec(&verified)? {
@@ -117,8 +133,11 @@ pub(super) fn read(
             }
             Ok(())
         })?;
-        report("restore", &verified, None, json)
-    } else {
-        report("backup", &decode(&dir, &vault, &key, None)?, None, json)
     }
+    let command = if dest.is_some() { "restore" } else { "backup" };
+    let output = report(command, &verified, None, json)?;
+    if source.op.is_set() {
+        return source.annotate(identify_backup(Ok(output), &vault, json)?, json);
+    }
+    Ok(output)
 }

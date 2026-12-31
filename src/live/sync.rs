@@ -200,6 +200,13 @@ fn sync_locked(
             return Err(Error::Paused);
         }
         let init = v.state.initializing;
+        if v.state
+            .op_registration
+            .as_ref()
+            .is_some_and(|r| r.document.is_none())
+        {
+            return Err(Error::OpUncertain);
+        }
         if initial != init.is_some() {
             return Err(if initial {
                 Error::Invalid
@@ -329,6 +336,7 @@ impl Cycle<'_> {
         super::retention::apply_pending(&mut v)?;
         stats.unsent = Unsent::from_state(&v.state);
         v.state.initializing = None;
+        v.state.op_registration = None;
         v.state.sync.last_success = Some(now());
         v.state.sync.failed = None;
         v.save()

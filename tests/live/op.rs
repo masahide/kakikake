@@ -1,0 +1,531 @@
+//! 模擬 op の呼び出しを数え、作成された Document は各試験のメモリ内だけに置く。
+use super::support::{Fixture, Pc};
+use serde_json::{Value, json};
+use std::{
+    collections::BTreeMap,
+    env, fs,
+    io::{Read, Write},
+    net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream},
+    path::{Path, PathBuf},
+    process::Command,
+    sync::{Arc, Mutex, OnceLock},
+    thread::{self, JoinHandle},
+    time::Duration,
+};
+use tempfile::TempDir;
+use zeroize::Zeroizing;
+
+const ACCOUNT: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaa";
+const VAULT: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbb";
+const UNKNOWN: &str = "zzzzzzzzzzzzzzzzzzzzzzzzzz";
+
+fn path(p: &Path) -> &str {
+    p.to_str().unwrap()
+}
+
+fn compile_mock() -> Vec<u8> {
+    let tmp = tempfile::tempdir().unwrap();
+    let exe = tmp.path().join(format!("op{}", env::consts::EXE_SUFFIX));
+    let result = Command::new(env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
+        .arg("--edition=2024")
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/op.rs"))
+        .arg("-o")
+        .arg(&exe)
+        .status()
+        .unwrap();
+    assert!(result.success());
+    fs::read(exe).unwrap()
+}
+
+#[derive(Default)]
+struct Store {
+    docs: BTreeMap<String, Zeroizing<Vec<u8>>>,
+    calls: Vec<&'static str>,
+    reject_create: bool,
+    rejected: Option<Zeroizing<Vec<u8>>>,
+    lose_reply: bool,
+    mismatch: bool,
+}
+
+impl Store {
+    fn reply(&mut self, request: &[u8], socket: &mut TcpStream) {
+        // create は既存の .recovery と同じ 100 バイト、get は ID のみ。
+        if request.len() == 100 && request.starts_with(b"KKR1") {
+            self.calls.push("create");
+            if self.reject_create {
+                self.rejected = Some(Zeroizing::new(request.to_vec()));
+                return;
+            }
+            let id = char::from(b'd' + self.docs.len() as u8)
+                .to_string()
+                .repeat(26);
+            self.docs
+                .insert(id.clone(), Zeroizing::new(request.to_vec()));
+            if !self.lose_reply {
+                write!(socket, "{}", json!({"id":id})).unwrap();
+            }
+        } else if request.len() == 26 {
+            self.calls.push("get");
+            if let Some(body) = self.docs.get(std::str::from_utf8(request).unwrap()) {
+                let mut data = body.clone();
+                if self.mismatch {
+                    data[50] ^= 1;
+                }
+                socket.write_all(&data).unwrap();
+            }
+        }
+    }
+}
+
+struct Op {
+    _dir: TempDir,
+    exe: PathBuf,
+    addr: SocketAddr,
+    worker: Option<JoinHandle<()>>,
+    store: Arc<Mutex<Store>>,
+}
+
+impl Drop for Op {
+    fn drop(&mut self) {
+        if let Ok(mut socket) = TcpStream::connect(self.addr) {
+            let _ = socket.write_all(b"stop");
+        }
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
+impl Op {
+    fn new() -> Self {
+        static BINARY: OnceLock<Vec<u8>> = OnceLock::new();
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join(format!("op{}", env::consts::EXE_SUFFIX));
+        fs::write(&exe, BINARY.get_or_init(compile_mock)).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
+            fs::set_permissions(&exe, fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let mut tag = [0; 16];
+        getrandom::fill(&mut tag).unwrap();
+        let mut info = addr.port().to_be_bytes().to_vec();
+        info.extend_from_slice(&tag);
+        fs::write(dir.path().join("endpoint"), info).unwrap();
+        let store = Arc::new(Mutex::new(Store::default()));
+        let docs = Arc::clone(&store);
+        let worker = thread::spawn(move || {
+            for incoming in listener.incoming() {
+                let mut socket = incoming.unwrap();
+                socket
+                    .set_read_timeout(Some(Duration::from_secs(5)))
+                    .unwrap();
+                let mut request = Zeroizing::new(Vec::new());
+                if (&socket).take(256).read_to_end(&mut request).is_err() {
+                    continue;
+                }
+                if *request == b"stop" {
+                    return;
+                }
+                if let Some(data) = request.strip_prefix(&tag) {
+                    docs.lock().unwrap().reply(data, &mut socket);
+                }
+            }
+        });
+        Self {
+            _dir: dir,
+            exe,
+            addr,
+            worker: Some(worker),
+            store,
+        }
+    }
+
+    fn args(&self) -> [&str; 6] {
+        [
+            "--op-account",
+            ACCOUNT,
+            "--op-vault",
+            VAULT,
+            "--op-exe",
+            path(&self.exe),
+        ]
+    }
+
+    fn calls(&self, expected: &[&str]) {
+        let actual = std::mem::take(&mut self.store.lock().unwrap().calls);
+        assert_eq!(actual, expected);
+    }
+
+    fn run(&self, pc: &Pc, args: &[&str], code: i32) -> Value {
+        let answer = pc.cli(&[args, &self.args()].concat(), "", code);
+        self.check_output(&answer);
+        answer
+    }
+
+    fn register(&self, f: &Fixture, pc: &Pc, doc: Option<&str>, code: i32) -> Value {
+        let action = if doc.is_some() { "join" } else { "init" };
+        let mut args = vec![
+            "vault",
+            action,
+            path(&pc.root),
+            "--device",
+            action,
+            "--git",
+            path(&f.remote),
+        ];
+        if let Some(doc) = doc {
+            args.extend(["--op-document", doc]);
+        }
+        self.run(pc, &args, code)
+    }
+
+    fn detached(&self, pc: &Pc, args: &[&str], doc: &str, code: i32) -> Value {
+        let answer = pc.detached(
+            &[args, &self.args(), &["--op-document", doc]].concat(),
+            code,
+        );
+        self.check_output(&answer);
+        answer
+    }
+
+    fn check_output(&self, answer: &Value) {
+        let data = answer.to_string();
+        assert!(!data.contains("private-mock-op") && !data.contains("KKR1"));
+    }
+}
+
+#[test]
+fn one_document_joins_another_device_and_is_not_needed_for_regular_sync() {
+    let f = Fixture::new();
+    let op = Op::new();
+    let a = f.pc("端末A");
+    let b = f.pc("端末B");
+    let created = op.register(&f, &a, None, 0);
+    let id = document(&created);
+    op.calls(&["create", "get"]);
+    assert!(!f.key.exists());
+    let first = a.create("memo.md", "作業中");
+    a.run(&["sync"]);
+    op.calls(&[]);
+    let joined = op.register(&f, &b, Some(id), 0);
+    assert_eq!(document(&joined), id);
+    assert_eq!(joined["vault_id"], created["vault_id"]);
+    op.calls(&["get"]);
+    b.assert_text("memo.md", &first, "作業中");
+    let next = b.append(&first, "追記");
+    b.run(&["sync"]);
+    a.run(&["sync"]);
+    a.assert_text("memo.md", &next, "作業中\n追記");
+    a.run(&["watch", "start"]);
+    a.run(&["watch", "stop"]);
+    op.check_output(&a.run(&["watch", "logs"]));
+    op.calls(&[]);
+    check_files(f.remote.parent().unwrap());
+    for name in f.paths() {
+        let data = f.git(&["show", &format!("refs/heads/kakikake-v1:{name}")]);
+        let store = op.store.lock().unwrap();
+        let recovery = &store.docs[id];
+        assert!(
+            !data
+                .windows(recovery.len())
+                .any(|w| w == recovery.as_slice())
+        );
+    }
+}
+
+#[test]
+fn absent_or_wrong_document_never_registers_or_publishes() {
+    let f = Fixture::new();
+    let op = Op::new();
+    let a = f.init();
+    a.create("既存.md", "変更禁止");
+    a.run(&["sync"]);
+    let tip = f.tip();
+    let b = f.pc("未参加");
+    let other = Fixture::new();
+    let unrelated = op.register(&other, &other.pc("別の端末"), None, 0);
+    op.calls(&["create", "get"]);
+    for (doc, code, error) in [
+        (UNKNOWN, 7, "op_unavailable"),
+        (document(&unrelated), 4, "verification_failed"),
+    ] {
+        let answer = op.register(&f, &b, Some(doc), code);
+        assert_eq!(answer["error"]["code"], error);
+        op.calls(&["get"]);
+        assert!(fs::read_dir(&b.root).unwrap().next().is_none());
+        b.fails(&["status"], "", 2, "invalid_argument");
+        assert_eq!(f.tip(), tip);
+    }
+    let existing = f.join("ファイルで参加");
+    assert_eq!(a.ids(), existing.ids());
+    op.calls(&[]);
+}
+
+#[test]
+fn invalid_ids_mixed_sources_and_missing_executable_leave_file_setup_available() {
+    let f = Fixture::new();
+    let op = Op::new();
+    let a = f.pc("端末A");
+    let git = ["--git", path(&f.remote)];
+    a.local_init(
+        &[&git[..], &op.args(), &["--key-file", path(&f.key)]].concat(),
+        2,
+    );
+    let mut bad = op.args();
+    bad[3] = "保管庫名";
+    a.local_init(&[&git[..], &bad].concat(), 2);
+    let mut missing = op.args();
+    let absent = op.exe.with_file_name("missing.exe");
+    missing[5] = path(&absent);
+    let error = a.local_init(&[&git[..], &missing].concat(), 7);
+    assert_eq!(error["error"]["code"], "op_unavailable");
+    assert!(!a.home.exists() && !f.key.exists());
+    assert!(f.git(&["for-each-ref"]).is_empty());
+    a.register(&f, "init", &[], 0);
+    assert!(f.key.is_file());
+    op.calls(&[]);
+}
+
+#[test]
+fn upload_matches_the_existing_key_and_never_reissues_it() {
+    let f = Fixture::new();
+    let op = Op::new();
+    let a = f.init();
+    let first = a.create("memo.md", "移行前");
+    a.run(&["sync"]);
+    let tip = f.tip();
+    let original = Zeroizing::new(fs::read(&f.key).unwrap());
+    let other = Fixture::new();
+    other.init();
+    let wrong = op.run(
+        &a,
+        &[
+            "vault",
+            "key-upload",
+            "--key-file",
+            path(&other.key),
+            "--preview",
+        ],
+        4,
+    );
+    assert_eq!(wrong["error"]["code"], "verification_failed");
+    let upload = ["vault", "key-upload", "--key-file", path(&f.key)];
+    let offer = op.run(&a, &[&upload[..], &["--preview"]].concat(), 0);
+    op.calls(&[]);
+    let token = offer["confirmation_id"].as_str().unwrap();
+    let answer = op.run(&a, &[&upload[..], &["--confirm", token]].concat(), 0);
+    let id = document(&answer);
+    op.calls(&["create", "get"]);
+    assert!(op.store.lock().unwrap().docs[id] == original);
+    assert!(fs::read(&f.key).unwrap() == *original);
+    assert_eq!(f.tip(), tip);
+    let b = f.pc("移行後");
+    op.register(&f, &b, Some(id), 0);
+    op.calls(&["get"]);
+    b.assert_text("memo.md", &first, "移行前");
+}
+
+#[test]
+fn lost_upload_reply_can_be_checked_without_creating_a_second_document() {
+    let f = Fixture::new();
+    let a = f.init();
+    let op = Op::new();
+    let upload = ["vault", "key-upload", "--key-file", path(&f.key)];
+    let plan = op.run(&a, &[&upload[..], &["--preview"]].concat(), 0);
+    let token = plan["confirmation_id"].as_str().unwrap();
+    let confirm = [&upload[..], &["--confirm", token]].concat();
+    op.store.lock().unwrap().lose_reply = true;
+    let error = op.run(&a, &confirm, 7);
+    assert_eq!(error["error"]["code"], "op_unconfirmed");
+    assert!(
+        error["error"]["next"]
+            .as_str()
+            .unwrap()
+            .contains("--op-document")
+    );
+    op.run(&a, &confirm, 5);
+    op.calls(&["create"]);
+    let id = op.store.lock().unwrap().docs.keys().next().unwrap().clone();
+    let check = [&upload[..], &op.args(), &["--op-document", &id]].concat();
+    assert_eq!(document(&a.confirm(&check)), id);
+    op.calls(&["get"]);
+    assert!(f.key.is_file());
+}
+
+#[test]
+fn missing_create_reply_or_mismatched_readback_requires_matching_the_existing_document() {
+    for mismatch in [false, true] {
+        let f = Fixture::new();
+        let op = Op::new();
+        let a = f.pc("端末A");
+        op.store.lock().unwrap().lose_reply = !mismatch;
+        op.store.lock().unwrap().mismatch = mismatch;
+        let failure = op.register(&f, &a, None, 7);
+        assert_eq!(failure["error"]["code"], "op_unconfirmed");
+        assert!(failure.to_string().contains("retry"));
+        if mismatch {
+            op.calls(&["create", "get"]);
+        } else {
+            op.calls(&["create"]);
+        }
+        let id = op.store.lock().unwrap().docs.keys().next().unwrap().clone();
+        op.store.lock().unwrap().mismatch = false;
+        op.store.lock().unwrap().lose_reply = false;
+        a.cli(&["vault", "retry"], "", 7);
+        op.calls(&[]);
+        assert!(f.git(&["for-each-ref"]).is_empty());
+        check_files(f.remote.parent().unwrap());
+        let resumed = a.run(&[
+            "vault",
+            "retry",
+            "--op-document",
+            &id,
+            "--op-exe",
+            path(&op.exe),
+        ]);
+        assert_eq!(document(&resumed), id);
+        op.calls(&["get"]);
+        assert_eq!(f.paths(), ["head"]);
+    }
+}
+
+#[test]
+fn explicit_create_after_cancellation_reuses_the_original_vault() {
+    let f = Fixture::new();
+    let op = Op::new();
+    let a = f.pc("端末A");
+    op.store.lock().unwrap().reject_create = true;
+    let failure = op.register(&f, &a, None, 7);
+    op.calls(&["create"]);
+    assert_eq!(failure["error"]["code"], "op_unconfirmed");
+    assert!(f.git(&["for-each-ref"]).is_empty());
+    op.store.lock().unwrap().reject_create = false;
+    let resumed = a.run(&["vault", "retry", "--op-create", "--op-exe", path(&op.exe)]);
+    assert_eq!(resumed["vault_id"], failure["vault_id"]);
+    op.calls(&["create", "get"]);
+    let store = op.store.lock().unwrap();
+    assert!(store.docs[document(&resumed)] == *store.rejected.as_ref().unwrap());
+    assert_eq!(f.paths(), ["head"]);
+}
+
+#[test]
+fn backup_documents_are_independent_and_restore_without_registration() {
+    let f = Fixture::new();
+    let op = Op::new();
+    let a = f.pc("端末A");
+    let sync = op.register(&f, &a, None, 0);
+    let first = a.create("memo.md", "保存済み");
+    a.run(&["sync"]);
+    op.calls(&["create", "get"]);
+    let root = f.remote.parent().unwrap();
+    let backup = |name: &str| {
+        let dest = root.join(name);
+        let args = ["backup", "create", "--to", path(&dest)];
+        let plan = op.run(&a, &[&args[..], &["--preview"]].concat(), 0);
+        op.calls(&[]);
+        let token = plan["confirmation_id"].as_str().unwrap();
+        let created = op.run(&a, &[&args[..], &["--confirm", token]].concat(), 0);
+        op.calls(&["create", "get"]);
+        assert_eq!(plan["backup_id"], created["backup_id"]);
+        (dest, created)
+    };
+    let (dir, one) = backup("バックアップ1");
+    let (_, two) = backup("バックアップ2");
+    let id = document(&one);
+    assert_ne!(id, document(&two));
+    assert_ne!(id, document(&sync));
+    let fresh = f.pc("復元用");
+    let verify = ["backup", "verify", "--from", path(&dir)];
+    let checked = op.detached(&fresh, &verify, id, 0);
+    assert_eq!(checked["complete"], true);
+    assert_eq!(checked["backup_id"], one["backup_id"]);
+    assert_eq!(document(&checked), id);
+    let out = root.join("復元先");
+    let restore = ["restore", "--from", path(&dir), "--to", path(&out)];
+    for wrong in [document(&two), document(&sync)] {
+        let error = op.detached(&fresh, &restore, wrong, 4);
+        assert_eq!(error["error"]["code"], "verification_failed");
+        assert!(!out.exists());
+    }
+    let restored = op.detached(&fresh, &restore, id, 0);
+    assert_eq!(restored["sync_started"], false);
+    assert_eq!(restored["items"][0]["ref"], first);
+    assert_eq!(fs::read_to_string(out.join("memo.md")).unwrap(), "保存済み");
+    assert!(!fresh.home.exists());
+    op.calls(&["get", "get", "get", "get"]);
+    let tip = f.tip();
+    let cloud = root.join("同期先から復元");
+    let from_cloud = [
+        "restore",
+        "--from",
+        "cloud",
+        "--git",
+        path(&f.remote),
+        "--to",
+        path(&cloud),
+    ];
+    let data = op.detached(&fresh, &from_cloud, document(&sync), 0);
+    assert_eq!(data["items"][0]["ref"], first);
+    assert_eq!(f.tip(), tip);
+    op.calls(&["get"]);
+    check_files(root);
+}
+
+#[test]
+fn lost_backup_reply_leaves_a_verifiable_encrypted_backup_and_recovery_step() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = Pc::local(&tmp);
+    a.local_init(&[], 0);
+    let first = a.create("memo.md", "保存済み");
+    let op = Op::new();
+    let dir = tmp.path().join("バックアップ");
+    let create = ["backup", "create", "--to", path(&dir)];
+    let plan = op.run(&a, &[&create[..], &["--preview"]].concat(), 0);
+    let token = plan["confirmation_id"].as_str().unwrap();
+    op.store.lock().unwrap().lose_reply = true;
+    let error = op.run(&a, &[&create[..], &["--confirm", token]].concat(), 7);
+    assert_eq!(error["error"]["code"], "op_unconfirmed");
+    let backup_id = error["backup_id"].as_str().unwrap();
+    assert!(dir.join(format!("backup-{backup_id}.kk")).is_file());
+    assert!(
+        error["next_step"]
+            .as_str()
+            .unwrap()
+            .contains("backup verify")
+    );
+    let doc = op.store.lock().unwrap().docs.keys().next().unwrap().clone();
+    let checked = op.detached(&a, &["backup", "verify", "--from", path(&dir)], &doc, 0);
+    assert_eq!(checked["backup_id"], backup_id);
+    assert_eq!(checked["items"][0]["ref"], first);
+    // フォルダを退避しても、同じ確認IDで同じバックアップIDを再発行しない。
+    fs::rename(&dir, tmp.path().join("退避")).unwrap();
+    op.run(&a, &[&create[..], &["--confirm", token]].concat(), 5);
+    assert!(!dir.exists());
+    op.calls(&["create", "get"]);
+    check_files(tmp.path());
+}
+
+fn document(answer: &Value) -> &str {
+    assert_eq!(answer["op_account"], ACCOUNT);
+    assert_eq!(answer["op_vault"], VAULT);
+    let id = answer["op_document"].as_str().unwrap();
+    assert_eq!(id.len(), 26);
+    id
+}
+
+fn check_files(dir: &Path) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let item = entry.unwrap();
+        if item.file_type().unwrap().is_dir() {
+            check_files(&item.path());
+        } else {
+            let data = fs::read(item.path()).unwrap();
+            assert!(!data.starts_with(b"KKR1"));
+            assert!(!String::from_utf8_lossy(&data).contains("private-mock-op"));
+        }
+    }
+}

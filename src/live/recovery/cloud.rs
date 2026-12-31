@@ -3,7 +3,7 @@ use super::super::{storage::Remote, sync::catalog::Catalog};
 use super::*;
 use std::{collections::BTreeMap, time::Duration};
 
-pub(super) fn local_git(git: &Path, key_file: &Path, dest: &Destination) -> Result<Remote> {
+pub(super) fn local_git(git: &Path, source: &KeyOptions, dest: &Destination) -> Result<Remote> {
     // この試作ではローカルの bare Git のみ。リモート URL や共有ドライブを解決しない。
     if !git.is_absolute() {
         return Err(Error::Invalid);
@@ -11,13 +11,13 @@ pub(super) fn local_git(git: &Path, key_file: &Path, dest: &Destination) -> Resu
     let git = fs::root(git)?;
     ledger::ensure_separate(&dest.path, &git)?;
     ledger::ensure_separate(&ledger::home()?, &git)?;
-    ledger::ensure_separate(&git, key_file)?;
+    source.separate_from(&git)?;
     Ok(Remote::Git(git.to_str().ok_or(Error::Invalid)?.into()))
 }
 
 pub(super) fn recover(
     remote: Remote,
-    key_file: &Path,
+    source: &KeyOptions,
     dest: &Destination,
     include: Include,
     json: bool,
@@ -28,9 +28,9 @@ pub(super) fn recover(
     }
     remote.validate()?;
     let home = ledger::home()?;
-    ledger::ensure_separate(&dest.path, key_file)?;
-    ledger::ensure_separate(&home, key_file)?;
-    let (vault, key) = Key::import(key_file)?;
+    source.separate_from(&dest.path)?;
+    source.separate_from(&home)?;
+    let (vault, key) = source.load()?;
     ledger::private_tree(&home)?;
     let cache = home.join("restore").join(&vault);
     ledger::private_tree(&cache)?;
@@ -99,5 +99,5 @@ pub(super) fn recover(
         }
         Ok(())
     })?;
-    report("restore", &plan, None, json)
+    source.annotate(report("restore", &plan, None, json)?, json)
 }

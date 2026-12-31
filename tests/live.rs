@@ -5,6 +5,8 @@
 mod git;
 #[path = "live/local.rs"]
 mod local;
+#[path = "live/op.rs"]
+mod op;
 #[path = "live/output_boundaries.rs"]
 mod output_boundaries;
 #[path = "live/packs.rs"]

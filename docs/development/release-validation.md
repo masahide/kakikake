@@ -1,10 +1,10 @@
 # 配布ファイルを確認する
 
-[GitHub Actions の手動ビルド](./build.md#github-actions-で配布ファイルを作る)が終わったら、実行したコミットとバージョンを確認します。Artifacts から `kakikake-<バージョン>` をダウンロードし、空のフォルダに展開します。
+[GitHub Actions のビルド](./build.md#github-actions-で配布ファイルを作る)が終わったら、実行したコミットとバージョンを確認します。Artifacts から `kakikake-<バージョン>` をダウンロードし、空のフォルダに展開します。公開後は [GitHub Releases](https://github.com/masahide/kakikake/releases) の同じタグから下記の8ファイルだけをダウンロードして照合することもできます。
 
 ## ダウンロードしたファイルの照合
 
-リポジトリ直下で Python 3.13 を使います。`VERSION` を入力したバージョン、`DIR` を展開先、`HASH` を Actions の実行概要に表示された `SHA256SUMS` の SHA-256 に置き換えます。
+リポジトリ直下で Python 3.13 を使います。`VERSION` をタグ名または手動実行で指定したバージョン、`DIR` を8ファイルのあるフォルダ、`HASH` を Actions の実行概要に表示された `SHA256SUMS` の SHA-256 に置き換えます。
 
 ```sh
 python probes/release_assets.py --version VERSION --verify-dir DIR --manifest-sha256 HASH

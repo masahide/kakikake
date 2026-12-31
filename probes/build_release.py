@@ -1,5 +1,6 @@
 """Build and test one native release input on a GitHub Actions runner."""
 import argparse
+import ctypes
 import json
 import os
 from pathlib import Path
@@ -8,9 +9,9 @@ import subprocess
 import tempfile
 
 from release_assets import TARGETS, digest, require, validate_version
-import windows_build
 
 ROOT = Path(__file__).resolve().parents[1]
+WINDOWS = "x86_64-pc-windows-msvc"
 
 
 def release_version():
@@ -41,11 +42,54 @@ def dependencies(target):
     return {key: "N" if key in normal else "B" for key in sorted(full)}
 
 
+def windows_short_path(path):
+    api = ctypes.windll.kernel32.GetShortPathNameW
+    api.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32]
+    api.restype = ctypes.c_uint32
+    text = ctypes.create_unicode_buffer(32768)
+    count = api(str(path), text, len(text))
+    require(0 < count < len(text), "short path unavailable")
+    return text.value
+
+
+def windows_environment(env, roots):
+    env.pop("RUSTFLAGS", None)
+    flags = ["-Clink-arg=/PDBALTPATH:%_PDB%", "-Ctarget-feature=+crt-static"]
+    cflags = ["/experimental:deterministic"]
+    for number, root in enumerate(roots):
+        root = root.resolve(strict=True)
+        for path in sorted({str(root), windows_short_path(root)}):
+            target = f"C:\\build\\source{number}"
+            flags.append(f"--remap-path-prefix={path}={target}")
+            flags.append(f"--remap-path-prefix={path.replace(chr(92), '/')}={target}")
+            cflags.append(f'"/pathmap:{path}={target}"')
+    env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
+    env["CL"] = " ".join(cflags)
+    env["CARGO_NET_OFFLINE"] = "true"
+    temp = ROOT / "target/tmp"
+    temp.mkdir(exist_ok=True)
+    env.update(TMP=str(temp), TEMP=str(temp))
+    return env
+
+
+def check_windows_paths(data):
+    home = Path.home().resolve(strict=True)
+    short = Path(windows_short_path(home))
+    markers = {str(home), home.name, str(short), short.name, "\\Users\\", "/Users/"}
+    lower = data.lower()
+    for marker in markers:
+        if len(marker) < 4:
+            continue
+        for encoding in ("utf-8", "utf-16le"):
+            require(marker.encode(encoding).lower() not in lower, "possible local name in output")
+
+
 def build_environment(target):
-    if target == windows_build.TARGET:
-        return windows_build.environment(ROOT / "target")
     env = os.environ.copy()
-    roots = [ROOT, Path.home(), *(Path(env[k]) for k in ("CARGO_HOME", "RUSTUP_HOME") if k in env)]
+    extra = [Path(env[k]) for k in ("CARGO_HOME", "RUSTUP_HOME") if k in env]
+    if target == WINDOWS:
+        return windows_environment(env, [Path.home(), ROOT, *extra])
+    roots = [ROOT, Path.home(), *extra]
     maps = [f"{p}=/build/{i}" for i, p in enumerate(roots)]
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join("--remap-path-prefix=" + m for m in maps)
     env["CFLAGS"] = " ".join("-ffile-prefix-map=" + m for m in maps)
@@ -71,8 +115,8 @@ def build(target):
     binary = ROOT / "target" / target / "release" / exe
     subprocess.run([binary, "--help"], cwd=ROOT, check=True)
     data = binary.read_bytes()
-    if target == windows_build.TARGET:
-        windows_build.check_private_paths(data)
+    if target == WINDOWS:
+        check_windows_paths(data)
     else:
         require(b"/Users/" not in data and b"/home/" not in data, "local build path")
     info.update(target=target, sha256=digest(data), dependencies=dependencies(target))

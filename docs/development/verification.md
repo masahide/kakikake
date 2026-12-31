@@ -1,8 +1,8 @@
 # 実装前の技術検証
 
-2026年12月30日、Windowsで[ローカルの記録と復旧](../design/implementation.md)と[同期手順](../design/sync-protocol.md)を試した。自動テストは94件すべて成功した。[全体設計](../design/design.md)に沿ってWindows向けの実装を始められる。日常のファイルを預ける判断は[実機試験](#実装の完了条件)の後に行う。
+2026年12月30日に Windows で実行した [Python の試作](https://github.com/masahide/kakikake/tree/997d43c6a361a7d0a31907313afb0825baab6982/probes)の検証記録です。履歴、ローカル保存、同期、復元の94件が成功しました。試作のコードと専用テストは Git の履歴に残しています。
 
-94件は [`probes/`](../../probes/) のPythonテストの結果だ。Rustの[設計例](../design/rust-design.md#設計例のテスト)、[履歴の読み取り試験](../../tests/live/read.rs)、[実ファイルと常駐プロセスの検証](./live-validation.md)は別に扱う。日常の中断から仕事に戻れた割合や、所要時間がどれだけ短くなるかは測っていない。
+現在の Rust 実装は[ビルドとテスト](./build.md)、[履歴の読み取り](../../tests/live/read.rs)、[保存と同期の検証](./live-validation.md)を参照してください。
 
 ## 実行した範囲
 
@@ -12,24 +12,24 @@
 
 | テスト | 件数 | 確認したこと |
 | --- | ---: | --- |
-| [バージョン履歴と検索](../../probes/test_model.py) | 10 | 同内容の3分岐を6通りの順で受信、非表示、通常削除、履歴検索、日付、ページ、整理候補の境界 |
-| [WindowsとSQLite](../../probes/test_local.py) | 26 | 別プロセスの書き込み、強制終了、再試行、照合、確認後の更新、容量不足、復元と取り消し、隔離 |
-| [メモリ上の同期](../../probes/test_sync.py) | 20 | 2台分の往復、同時編集、未公開の変更、削除との競合、応答喪失、破損時の停止 |
-| [HTTPエミュレーター](../../probes/test_emulator.py) | 17 | 同じ同期手順のうち16件と、オブジェクトの世代を直接指定する試験 |
-| [バックアップ](../../probes/test_archive.py) | 3 | キーの相違、破損、非表示の除外、別フォルダへの復元、上書き拒否 |
-| [Gitリポジトリ](../../probes/test_git_storage.py) | 18 | 専用ブランチの作成、暗号化した往復、同時編集、送信拒否、削除、履歴整理、容量、1,026件の一括送信 |
+| [バージョン履歴と検索](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/test_model.py) | 10 | 同内容の3分岐を6通りの順で受信、非表示、通常削除、履歴検索、日付、ページ、整理候補の境界 |
+| [WindowsとSQLite](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/test_local.py) | 26 | 別プロセスの書き込み、強制終了、再試行、照合、確認後の更新、容量不足、復元と取り消し、隔離 |
+| [メモリ上の同期](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/test_sync.py) | 20 | 2台分の往復、同時編集、未公開の変更、削除との競合、応答喪失、破損時の停止 |
+| [HTTPエミュレーター](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/test_emulator.py) | 17 | 同じ同期手順のうち16件と、オブジェクトの世代を直接指定する試験 |
+| [バックアップ](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/test_archive.py) | 3 | キーの相違、破損、非表示の除外、別フォルダへの復元、上書き拒否 |
+| [Gitリポジトリ](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/test_git_storage.py) | 18 | 専用ブランチの作成、暗号化した往復、同時編集、送信拒否、削除、履歴整理、容量、1,026件の一括送信 |
 
 ### 設計図とテストの対応
 
 | 図 | 確認した条件 | 該当するテストの例 |
 | --- | --- | --- |
-| [同じ結果を持つ2台](../design/implementation.md#現在のバージョンを決める) | 両方のIDを次の親に残す | [test_equal_edits_stay_in_history](../../probes/test_git_storage.py) |
-| [非表示の親](../design/data-model.md#非表示の親を含む履歴) | 認証情報を含む途中のバージョンを送らずに後続を配布できる | [test_private_intermediate_does_not_cross](../../probes/test_sync.py) |
-| [書き込みの状態遷移](../design/implementation.md#書き込みの状態遷移) | 強制終了した場所によって確定と保留を分ける | [test_retry_after_crash と test_incomplete_write_fails_closed](../../probes/test_local.py) |
-| [スキャンと表示](../design/implementation.md#原文を表示できる条件) | 再判定で非表示になったら古いカーソルを拒否する | [test_revoke_after_first_page](../../probes/test_model.py) |
-| [GCSへの送信](../design/sync-protocol.md#送信の確定) | 本文の保存後に削除が先に確定したら再配布を止める | [test_purge_wins_between_upload_and_commit](../../probes/test_sync.py) |
-| [Gitでの同時送信](../design/github-storage.md#2台が同じ時点から送信した場合) | 先頭が変わった場合に両方の編集を残す | [test_stale_push_preserves_both_edits](../../probes/test_git_storage.py) |
-| [完全削除と隔離](../design/sync-protocol.md#完全削除と復帰したpc) | 未記録の編集を退避できなければ原本を残す | [test_quarantine_failure_keeps_original](../../probes/test_local.py) |
+| [同じ結果を持つ2台](../design/implementation.md#現在のバージョンを決める) | 両方のIDを次の親に残す | [test_equal_edits_stay_in_history](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/test_git_storage.py) |
+| [非表示の親](../design/data-model.md#非表示の親を含む履歴) | 認証情報を含む途中のバージョンを送らずに後続を配布できる | [test_private_intermediate_does_not_cross](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/test_sync.py) |
+| [書き込みの状態遷移](../design/implementation.md#書き込みの状態遷移) | 強制終了した場所によって確定と保留を分ける | [test_retry_after_crash と test_incomplete_write_fails_closed](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/test_local.py) |
+| [スキャンと表示](../design/implementation.md#原文を表示できる条件) | 再判定で非表示になったら古いカーソルを拒否する | [test_revoke_after_first_page](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/test_model.py) |
+| [GCSへの送信](../design/sync-protocol.md#送信の確定) | 本文の保存後に削除が先に確定したら再配布を止める | [test_purge_wins_between_upload_and_commit](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/test_sync.py) |
+| [Gitでの同時送信](../design/github-storage.md#2台が同じ時点から送信した場合) | 先頭が変わった場合に両方の編集を残す | [test_stale_push_preserves_both_edits](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/test_git_storage.py) |
+| [完全削除と隔離](../design/sync-protocol.md#完全削除と復帰したpc) | 未記録の編集を退避できなければ原本を残す | [test_quarantine_failure_keeps_original](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/test_local.py) |
 
 ### メモが一往復するまで
 
@@ -53,13 +53,13 @@ WindowsでRust 1.101.0（`x86_64-pc-windows-msvc`）を使い、[設計書のテ
 | 実験 | 観測結果 | 設計への反映 |
 | --- | --- | --- |
 | 最終照合後に別の保存を挟んでファイルを置換 | 先の編集が作業ファイルから消え、バックアップにだけ残った | 照合後に開き直して置換する手順を使わない |
-| [排他ハンドル](../../probes/windows_io.py)を保持し、別プロセスが直接保存と置換を実行 | 両方とも拒否。ハンドルを閉じると同じ操作が成功 | 同じハンドルで照合・書き込み・読み戻し。エディタ側の保存失敗に注意 |
+| [排他ハンドル](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/windows_io.py)を保持し、別プロセスが直接保存と置換を実行 | 両方とも拒否。ハンドルを閉じると同じ操作が成功 | 同じハンドルで照合・書き込み・読み戻し。エディタ側の保存失敗に注意 |
 | サイズと更新時刻をそろえて本文だけ変更 | `unrecorded`。追記を拒否 | 変更前のバイト列と実体を照合 |
 | 同じ内容の別ファイルに置換、複数の置換を連続実行 | 同一性を保留し、古い確認を拒否。承認後は同内容の再記録を省き、異なる候補を順に保全 | 確認が必要な候補は通常の送信待ちから分離 |
 | DBのページ数に上限を設けて書き込み | SQLiteが `SQLITE_FULL` を返し、原文は変わらなかった | 操作記録を永続化できるまでファイル変更禁止 |
 | 隔離の保存中にI/Oエラーを挿入 | 原本は残り、読み取りと再配布を停止。再試行できた | 退避の検証と本人の判断を消去の前提とする |
 
-[書き込みの状態遷移](../design/implementation.md#書き込みの状態遷移)に沿って、[操作記録](../../probes/ledger.sql)と[復旧処理](../../probes/local_store.py)を確認した。別プロセスを `os._exit` で強制終了し、終了処理を通さずにDBを開き直した。各回で整合性と外部キーを確認した。
+[書き込みの状態遷移](../design/implementation.md#書き込みの状態遷移)に沿って、[操作記録](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/ledger.sql)と[復旧処理](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/local_store.py)を確認した。別プロセスを `os._exit` で強制終了し、終了処理を通さずにDBを開き直した。各回で整合性と外部キーを確認した。
 
 | 強制終了の位置 | 再開時の状態 | 再試行の結果 |
 | --- | --- | --- |
@@ -74,7 +74,7 @@ WindowsでRust 1.101.0（`x86_64-pc-windows-msvc`）を使い、[設計書のテ
 
 ### 監視だけでは見分けられない保存
 
-[Windowsの試験](../../probes/windows_checks.ps1)を5回繰り返した。一時ファイルで置き換える操作と、元を削除してから同名に移す操作で、毎回次の同じ通知列になった。
+[Windowsの試験](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/windows_checks.ps1)を5回繰り返した。一時ファイルで置き換える操作と、元を削除してから同名に移す操作で、毎回次の同じ通知列になった。
 
 ```text
 Created draft.tmp
@@ -87,9 +87,9 @@ Renamed draft.tmp -> memo.md
 
 ### 暗号化と送受信
 
-[暗号化](../../probes/model.py)にはライブラリのAES-GCMを使った。誤ったキー、保存場所の相違、破損、同じIDでの原文の差し替えを拒否できた。WindowsのDPAPIでランダムなキーを保護し、このPCの同じユーザーで取り出せた。端末の紛失、別アカウント、キーの更新は未検証だ。
+[暗号化](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/model.py)にはライブラリのAES-GCMを使った。誤ったキー、保存場所の相違、破損、同じIDでの原文の差し替えを拒否できた。WindowsのDPAPIでランダムなキーを保護し、このPCの同じユーザーで取り出せた。端末の紛失、別アカウント、キーの更新は未検証だ。
 
-[同期処理](../../probes/sync.py)と[保存先への接続](../../probes/objects.py)をメモリ上の保存先とHTTPエミュレーターで試した。
+[同期処理](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/sync.py)と[保存先への接続](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/objects.py)をメモリ上の保存先とHTTPエミュレーターで試した。
 
 | 試した条件 | 観測結果 |
 | --- | --- |
@@ -101,7 +101,7 @@ Renamed draft.tmp -> memo.md
 
 ### GitHub用のGit接続
 
-[Git接続の試験](../../probes/git_storage.py)にはGit for Windowsの実コマンドを使った。書き込み先は一時フォルダのベアリポジトリ。GitHubの[公開サンプル](https://github.com/octocat/Hello-World)で自動テストとは別にHTTPS経由で `ls-remote` と `fetch --depth=1` を実行し、先頭コミットIDの一致を確認した。GitHubへはpushしていない。
+[Git接続の試験](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/git_storage.py)にはGit for Windowsの実コマンドを使った。書き込み先は一時フォルダのベアリポジトリ。GitHubの[公開サンプル](https://github.com/octocat/Hello-World)で自動テストとは別にHTTPS経由で `ls-remote` と `fetch --depth=1` を実行し、先頭コミットIDの一致を確認した。GitHubへはpushしていない。
 
 | 試した操作 | 一時リポジトリでの結果 |
 | --- | --- |
@@ -124,34 +124,16 @@ Renamed draft.tmp -> memo.md
 
 | 測定項目 | 結果 |
 | --- | --- |
-| [Gitへの一括送信](../../probes/test_git_storage.py) | 1回の `fast-import` と1回のpushで公開。1,001ファイルの原文と履歴の参照が残り、受信側で `r2` と `v25` を確認できた |
+| [Gitへの一括送信](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/test_git_storage.py) | 1回の `fast-import` と1回のpushで公開。1,001ファイルの原文と履歴の参照が残り、受信側で `r2` と `v25` を確認できた |
 | Gitでの受信確認 | メモの26件分を1回のpushで返した。同じ確認を繰り返しても追加のpushはなかった |
-| [メモリ上のオブジェクトストレージへの一括送信](../../probes/scale.py) | 初期化を除いて保存は計2,053回。場所の確保が1,026回、本文の保存が1,026回、一覧の更新が1回 |
+| [メモリ上のオブジェクトストレージへの一括送信](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/scale.py) | 初期化を除いて保存は計2,053回。場所の確保が1,026回、本文の保存が1,026回、一覧の更新が1回 |
 | 読み取りと一覧のサイズ | 読み取りは1,028回。公開前の本文の読み戻しは各原文につき1回。暗号化した一覧は144,162バイト |
 
 実際の画像サイズ、大きな実ファイルの転送時間、ネットワーク、料金、書き込み頻度の制限は測っていない。
 
 ## 再実行する
 
-使用環境は Windows 11、NTFS、PowerShell 7.7、Python 3.14.2、SQLite 3.50.4、cryptography 50.0.2、Go 1.27.3、Git 2.55.0.windows.3。Gitの実行ファイルをPATHに通す。Pythonの依存関係とエミュレーターは仮想環境に入れる。以下はリポジトリ直下から実行するPowerShellの例。
-
-初回は[ライブラリ](../../probes/requirements.txt)とエミュレーターを用意する。すでに用意した環境では次の実行手順から始める。
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --only-binary=:all: -r probes/requirements.txt
-pwsh -NoProfile -Command '$env:GOBIN=(Resolve-Path -LiteralPath ".venv\Scripts").Path; go install github.com/fsouza/fake-gcs-server@v1.56.1'
-```
-
-```powershell
-.\.venv\Scripts\python.exe -B -m unittest discover -s probes -v
-pwsh -NoProfile -File probes/windows_checks.ps1
-.\.venv\Scripts\python.exe -B probes/scale.py
-```
-
-- 全件確認にはハードリンクを作れる一時領域と、ローカルのループバック通信が必要。エミュレーターはテスト中だけメモリ上で起動・終了する。テストがスキップされていないかも確認する。
-- Gitだけを確認する場合は `.\.venv\Scripts\python.exe -B -m unittest discover -s probes -p test_git_storage.py -v` を使う。GitHubアカウントとGCSエミュレーターは不要。
-- [検証用のSQLite定義](../../probes/ledger.sql)はテスト用DBを作成する。製品のDBに適用するマイグレーションではない。検証用IDやキーに永続性を期待しない。実際の作業フォルダに向けて実行しない。
+[削除前のソース](https://github.com/masahide/kakikake/tree/997d43c6a361a7d0a31907313afb0825baab6982)で[当時の環境と実行手順](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/docs/development/verification.md#再実行する)を使います。
 
 ## 実装の完了条件
 

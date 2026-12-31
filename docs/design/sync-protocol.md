@@ -61,7 +61,7 @@ stateDiagram-v2
 
 ### 原文と一覧の検証
 
-暗号化にはAES-GCMを使う。Rust版は [`aes-gcm`](https://docs.rs/aes-gcm/latest/aes_gcm/)、[Pythonの検証](../../probes/model.py)は [`cryptography`](https://cryptography.io/en/stable/hazmat/primitives/aead/#cryptography.hazmat.primitives.ciphers.aead.AESGCM) を使う。暗号化するたびに新しい96ビットのランダムなnonceを生成する。認証する付加データは形式、Vault ID、用途、対象の識別子を決まった順に符号化する。本文はファイルID、バージョンID、保存場所にも結び付ける。再送時は同じ暗号文を再利用するか、新しいnonceで暗号化する。認証に失敗した平文は使わない。製品ではキーごとの利用量の上限を管理し、更新手順を実装してから常用する。
+[暗号化処理](../../src/live/crypto.rs)には Rust の [`aes-gcm`](https://docs.rs/aes-gcm/latest/aes_gcm/) を使う。暗号化するたびに新しい96ビットのランダムなnonceを生成する。認証する付加データは形式、Vault ID、用途、対象の識別子を決まった順に符号化する。本文はファイルID、バージョンID、保存場所にも結び付ける。再送時は同じ暗号文を再利用するか、新しいnonceで暗号化する。認証に失敗した平文は使わない。製品ではキーごとの利用量の上限を管理し、更新手順を実装してから常用する。
 
 既知の通番より古い一覧、同じ通番で内容が異なる一覧、未知の形式、不正な参照は拒否する。新規PCだけで保存先全体の巻き戻しを検知できるとは限らない。
 

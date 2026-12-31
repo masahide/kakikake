@@ -71,7 +71,7 @@ classDiagram
 
 `add --to r2` では `History::base` が後続と競合を調べて全親を返す。`Writer` はディスクとも照合し、[操作記録とハンドル](./rust-design.md#書き込みを引き継ぐ型)を次の段階に渡す。`Reader` は読み取り専用の接続から同じ規則で履歴を作る。[`PathStatus::Matched`](./rust-design.md#現在の内容と送信結果を結び付ける) だけが照合時のバージョンと送受信の情報を持つ。
 
-Pythonの [`Store`](../../probes/local_store.py) で試した処理を `Writer`、`Ledger`、`Reader` に分け、[`Graph`](../../probes/model.py) の履歴判断を `History` に移す。検証コードの `Box` はRust版では `crypto` が担い、用途と対象を検証してから復号する。
+履歴の親子関係は [`History`](../../src/history.rs) が扱う。保存時の暗号化と読み出し時の検証は [`crypto`](../../src/live/crypto.rs) が担当する。
 
 ## 同期のクラス図
 
@@ -125,13 +125,13 @@ classDiagram
 | 一覧の確定 | 取得した世代を指定して `head` を更新 | 取得したコミットを親にし、同じ先頭を条件にpush |
 | 消去の判定 | 対象PCと保持中の旧世代を含めて確認 | 過去のコミットが残るため常に未完了 |
 
-Pythonの [`CatalogPeer` と `Peer`](../../probes/sync.py) および [`GitPeer`](../../probes/git_storage.py) が検証した振る舞いを引き継ぐ。[`Objects` と `Loopback`](../../probes/objects.py) はメモリ上の保存先とHTTPエミュレーター、`GitBranch` はテスト用のベアリポジトリを使う。実際のGCSと非公開GitHubリポジトリでの往復は別途確認する。
+[Git](../../src/live/storage/git.rs) と [GCS](../../src/live/storage/gcs.rs) のストレージ実装は、[同期処理](../../src/live/sync.rs)から共通のインターフェースで利用する。
 
 ## ローカルの保存先
 
 作業フォルダは本人が選んだものをそのまま使う。KakikakeのDBと、更新を記録するWALファイル、Gitのキャッシュは作業フォルダの外の本人専用領域に置く。バックアップもフォルダ同期の対象から外す。DBはPCとVaultの組ごとに一つ作る。別PCへDBをコピーしてPC IDを引き継がない。
 
-次の二つのER図は [`ledger.sql`](../../probes/ledger.sql) の9テーブルを示す。`PK` は主キー、`FK` は外部キー、`UK` は一意な値を表す。図にある `files` はどちらも同じテーブルを指す。
+次の二つのER図は[試作用の SQLite スキーマ](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/ledger.sql)の9テーブルを示す。現在のテーブル定義は [`ledger.rs`](../../src/live/ledger.rs) にある。`PK` は主キー、`FK` は外部キー、`UK` は一意な値を表す。図にある `files` はどちらも同じテーブルを指す。
 
 ### ファイルとバージョンの関係
 

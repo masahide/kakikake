@@ -1,4 +1,4 @@
-"""Generation preconditions, with an in-memory oracle and a loopback-only GCS adapter."""
+"""Loopback-only GCS emulator for the Rust CLI integration tests."""
 import http.client
 import json
 import os
@@ -9,7 +9,6 @@ import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
-from threading import Lock
 from urllib.parse import quote, urlencode
 
 
@@ -19,39 +18,6 @@ class Changed(Exception):
 
 class Missing(Exception):
     pass
-
-
-class Objects:
-    def __init__(self):
-        self.live = {}
-        self.generation = 0
-        self.lock = Lock()
-
-    def read(self, name):
-        with self.lock:
-            if name not in self.live:
-                raise Missing()
-            return self.live[name]
-
-    def put(self, name, data, expected):
-        with self.lock:
-            if self.live.get(name, (0,))[0] != expected:
-                raise Changed()
-            self.generation += 1
-            self.live[name] = self.generation, data
-            return self.generation
-
-    def delete(self, name, expected):
-        with self.lock:
-            if name not in self.live:
-                raise Missing()
-            if self.live[name][0] != expected:
-                raise Changed()
-            del self.live[name]
-
-    def list(self, prefix):
-        with self.lock:
-            return [(n, g) for n, (g, _) in self.live.items() if n.startswith(prefix)]
 
 
 class Loopback:
@@ -89,11 +55,6 @@ class Loopback:
         q = urlencode({"uploadType": "media", "name": name, "ifGenerationMatch": expected})
         _, info = self._call("POST", "/upload" + self.base + "?" + q, data)
         return int(json.loads(info)["generation"])
-
-    def delete(self, name, expected):
-        path = self.base + "/" + quote(name, safe="")
-        query = urlencode({"generation": expected, "ifGenerationMatch": expected})
-        self._call("DELETE", path + "?" + query)
 
     def list(self, prefix):
         values, query = [], {"prefix": prefix}

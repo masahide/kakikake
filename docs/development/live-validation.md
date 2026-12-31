@@ -97,10 +97,13 @@ cargo test --release --locked
 cargo build --release --locked
 ```
 
-GCS の再現には[試験用の Python 環境と fake-gcs-server](./verification.md#再実行する)を用意する。停止試験には [Windows での停止・復旧試験](../../probes/windows_recovery/README.md)の手順を使う。下の `--check` は停止位置と試験条件の検査だけを行う。
+GCS のテストでは `.venv\Scripts\python.exe` と同じフォルダに [fake-gcs-server v1.56.1](https://github.com/fsouza/fake-gcs-server/releases/tag/v1.56.1) の `fake-gcs-server.exe` を置く。Python の追加パッケージは不要。
+
+停止試験には [Windows での停止・復旧試験](../../probes/windows_recovery/README.md)の手順を使う。下の `--check` は停止位置と試験条件の検査だけを行う。
 
 ```powershell
 .\.venv\Scripts\python.exe -B -S probes/live_gcs.py .\target\release\kakikake.exe
+.\.venv\Scripts\python.exe -B -S probes/live_gcs_recovery.py .\target\release\kakikake.exe
 python -I -B -X utf8 .\probes\windows_recovery\recovery.py --source . --check
 ```
 

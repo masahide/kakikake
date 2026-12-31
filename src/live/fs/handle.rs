@@ -56,18 +56,43 @@ pub(super) fn rename_new(file: &File, leaf: &str) -> io::Result<()> {
     Ok(())
 }
 
-// 正式な名前に切り替わらなかった自身の空ファイルだけを閉じるときに解放する。
-pub(super) fn discard_new(file: &File) {
+// CREATE_NEW で排他作成した空の作業用ファイルまたは専用の未完了表示だけを解放する。
+pub(super) fn discard_new(file: &File) -> io::Result<()> {
     let disposition = FILE_DISPOSITION_INFO { DeleteFile: 1 };
     // SAFETY: 呼び出し元が CREATE_NEW と排他で作成したハンドルを保持している。
-    unsafe {
+    let ok = unsafe {
         SetFileInformationByHandle(
             file.as_raw_handle(),
             FileDispositionInfo,
             (&raw const disposition).cast(),
             std::mem::size_of_val(&disposition) as u32,
-        );
+        )
+    };
+    if ok == 0 {
+        return Err(io::Error::last_os_error());
     }
+    Ok(())
+}
+
+// 新規出力は作成時から DELETE_ON_CLOSE にする。読み戻しを終えた
+// 同じハンドルで閉じる際の削除を取り消す。失敗時は自動削除のままにする。
+pub fn keep_output(file: &File) -> io::Result<()> {
+    let disposition = FILE_DISPOSITION_INFO_EX {
+        Flags: FILE_DISPOSITION_FLAG_ON_CLOSE | FILE_DISPOSITION_FLAG_DO_NOT_DELETE,
+    };
+    // SAFETY: 呼び出し中は同期ハンドルと入力の構造体を保持している。
+    let ok = unsafe {
+        SetFileInformationByHandle(
+            file.as_raw_handle(),
+            FileDispositionInfoEx,
+            (&raw const disposition).cast(),
+            size_of_val(&disposition) as u32,
+        )
+    };
+    if ok == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
 }
 
 pub(super) fn local_drive(path: &Path) -> io::Result<()> {

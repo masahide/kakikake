@@ -1,12 +1,15 @@
-use super::{BRANCH, Fault, VERIFIED, process, single_oid};
+use super::{BRANCH, Fault, VERIFIED, process, single_oid, tree::hex};
+use sha2::{Digest, Sha256};
 use std::env;
 use std::ffi::OsString;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
 const TIMEOUT: Duration = Duration::from_secs(60);
+const TRIAL_MARKER: &str = "kakikake-trial";
 const GITHUB: [&str; 3] = [
     "https://github.com/",
     "git@github.com:",
@@ -16,12 +19,24 @@ const GITHUB: [&str; 3] = [
 pub(super) struct Remote {
     pub(super) url: String,
     protocol: &'static str,
+    branch: String,
 }
 
 impl Remote {
     pub(super) fn parse(value: &str) -> Result<Self, Fault> {
         for prefix in GITHUB {
             if let Some(path) = value.strip_prefix(prefix) {
+                // GitHub の許可済み形式でのみ末尾を解釈する。任意の ref は受け取らない。
+                let (path, branch) = match path.split_once('#') {
+                    None => (path, BRANCH.to_owned()),
+                    Some((path, selector)) => {
+                        let id = selector
+                            .strip_prefix("trial-")
+                            .filter(|id| hex(id, 32))
+                            .ok_or(Fault::Invalid)?;
+                        (path, format!("refs/heads/kakikake-trial-{id}"))
+                    }
+                };
                 let (owner, repo) = path.split_once('/').ok_or(Fault::Invalid)?;
                 let repo = repo.strip_suffix(".git").unwrap_or(repo);
                 if !(1..=39).contains(&owner.len())
@@ -40,6 +55,7 @@ impl Remote {
                 }
                 return Ok(Self {
                     url: format!("{prefix}{owner}/{repo}.git"),
+                    branch,
                     protocol: if prefix.starts_with("https:") {
                         "https"
                     } else {
@@ -62,7 +78,7 @@ impl Remote {
                 return Err(Fault::Invalid);
             }
         }
-        check_local_remote(path)?;
+        check_local_remote(path, BRANCH)?;
         let path = path.canonicalize().map_err(|_| Fault::Invalid)?;
         let url = path.to_str().ok_or(Fault::Invalid)?;
         #[cfg(windows)]
@@ -73,7 +89,45 @@ impl Remote {
         Ok(Self {
             url: url.to_owned(),
             protocol: "file",
+            branch: BRANCH.to_owned(),
         })
+    }
+
+    pub(super) fn branch(&self) -> &str {
+        &self.branch
+    }
+
+    // URL の解析で選んだブランチを保ち、試験では転送だけを一時 bare に限定する。
+    #[cfg(test)]
+    pub(super) fn on_local_bare(self, path: &str) -> Result<Self, Fault> {
+        let local = Self::parse(path)?;
+        if local.protocol != "file" || self.branch == BRANCH {
+            return Err(Fault::Invalid);
+        }
+        Ok(Self {
+            branch: self.branch,
+            ..local
+        })
+    }
+
+    // 通常の cache.git はそのまま残し、試験先ごとに FETCH_HEAD、浅い履歴、
+    // objects、検証済みの ref を含む bare 全体を分ける。
+    pub(super) fn cache(&self, cache: &Path) -> Result<(PathBuf, Option<String>), Fault> {
+        if self.branch == BRANCH {
+            return Ok((cache.to_owned(), None));
+        }
+        let name = cache.file_name().ok_or(Fault::Invalid)?;
+        let key = Sha256::new()
+            .chain_update(name.as_encoded_bytes())
+            .chain_update([0])
+            .chain_update(&self.url)
+            .chain_update([0])
+            .chain_update(&self.branch)
+            .finalize();
+        // Windows の起動時の作業パスを cache.git と同じ長さに保つ。
+        // 短い名前の衝突は、ディレクトリ内で識別値全体を照合して拒否する。
+        let key = format!("{key:x}");
+        Ok((cache.with_file_name(format!("t{}", &key[..8])), Some(key)))
     }
 }
 
@@ -97,7 +151,7 @@ fn regular(path: &Path, directory: bool) -> bool {
 }
 
 /// 専用 bare の構成以外を Git に渡さない。include、URL 書換え、フック等も拒否する。
-fn check_bare(dir: &Path) -> Result<(), Fault> {
+fn check_bare(dir: &Path, branch: &str) -> Result<(), Fault> {
     let config = dir.join("config");
     if !regular(dir, true)
         || !regular(&config, false)
@@ -138,7 +192,7 @@ fn check_bare(dir: &Path) -> Result<(), Fault> {
         return Err(Fault::Invalid);
     }
     // 専用ブランチが main 等の別の ref を指すシンボリック参照なら更新しない。
-    for name in [BRANCH, VERIFIED] {
+    for name in [branch, VERIFIED] {
         let path = dir.join(name);
         match path.symlink_metadata() {
             Ok(meta) if meta.len() <= 64 && regular(&path, false) => {
@@ -152,8 +206,8 @@ fn check_bare(dir: &Path) -> Result<(), Fault> {
     Ok(())
 }
 
-fn check_local_remote(dir: &Path) -> Result<(), Fault> {
-    check_bare(dir)?;
+fn check_local_remote(dir: &Path, branch: &str) -> Result<(), Fault> {
+    check_bare(dir, branch)?;
     // ローカル転送の receive-pack は別のリポジトリで動く。クライアントで
     // 無効にした hooksPath を引き継がないので、配布時の見本だけを許す。
     let hooks = dir.join("hooks");
@@ -184,6 +238,20 @@ fn https_helper(mode: Option<&std::ffi::OsStr>) -> &'static str {
 
 #[cfg(test)]
 #[test]
+fn trial_cache_is_bound_to_the_repository_and_the_exact_selector() {
+    let cache = Path::new("cache.git");
+    let id = "0123456789abcdef0123456789abcdef";
+    let a = Remote::parse(&format!("https://github.com/owner/a#trial-{id}")).unwrap();
+    let normalized = Remote::parse(&format!("https://github.com/owner/a.git#trial-{id}")).unwrap();
+    let b = Remote::parse(&format!("https://github.com/owner/b.git#trial-{id}")).unwrap();
+    let normal = Remote::parse("https://github.com/owner/a.git").unwrap();
+    assert_eq!(a.cache(cache).unwrap(), normalized.cache(cache).unwrap());
+    assert_ne!(a.cache(cache).unwrap(), b.cache(cache).unwrap());
+    assert_eq!(normal.cache(cache).unwrap(), (cache.to_owned(), None));
+}
+
+#[cfg(test)]
+#[test]
 fn github_cli_command_is_fixed() {
     assert_eq!(
         https_helper(Some("gh".as_ref())),
@@ -197,6 +265,7 @@ fn github_cli_command_is_fixed() {
 
 pub(super) struct Repo {
     dir: PathBuf,
+    trial_key: Option<String>,
     executable: PathBuf,
     path: OsString,
     pub(super) remote: Remote,
@@ -210,12 +279,14 @@ impl Repo {
             Remote {
                 url: dir.with_extension("unused").to_string_lossy().into_owned(),
                 protocol: "file",
+                branch: BRANCH.to_owned(),
             },
         )
     }
 
     pub(super) fn open(cache: &Path, remote: Remote) -> Result<Self, Fault> {
-        let dir = std::path::absolute(cache).map_err(|_| Fault::Invalid)?;
+        let cache = std::path::absolute(cache).map_err(|_| Fault::Invalid)?;
+        let (dir, trial_key) = remote.cache(&cache)?;
         if remote.protocol == "file" && dir.starts_with(&remote.url) {
             return Err(Fault::Invalid);
         }
@@ -237,6 +308,7 @@ impl Repo {
         let path = env::join_paths(dirs).map_err(|_| Fault::Unavailable)?;
         let repo = Self {
             dir,
+            trial_key,
             executable,
             path,
             remote,
@@ -256,8 +328,16 @@ impl Repo {
                 ".",
             ]);
             process::run(&mut command, &[], 1024, None, TIMEOUT)?;
+            if let Some(key) = &repo.trial_key {
+                let mut marker = fs::File::create_new(repo.dir.join(TRIAL_MARKER))
+                    .map_err(|_| Fault::Unavailable)?;
+                marker
+                    .write_all(key.as_bytes())
+                    .and_then(|_| marker.sync_all())
+                    .map_err(|_| Fault::Unavailable)?;
+            }
         }
-        check_bare(&repo.dir)?;
+        repo.check_cache()?;
         if repo.remote.protocol == "file"
             && repo.dir.canonicalize().ok() == Path::new(&repo.remote.url).canonicalize().ok()
         {
@@ -266,11 +346,35 @@ impl Repo {
         Ok(repo)
     }
 
+    fn check_cache(&self) -> Result<(), Fault> {
+        check_bare(&self.dir, self.remote.branch())?;
+        let marker = self.dir.join(TRIAL_MARKER);
+        let info = match marker.symlink_metadata() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && self.trial_key.is_none() => {
+                return Ok(());
+            }
+            Ok(info) => info,
+            _ => return Err(Fault::Invalid),
+        };
+        let key = self.trial_key.as_ref().ok_or(Fault::Invalid)?;
+        if info.len() != key.len() as u64
+            || !regular(&marker, false)
+            || fs::read(marker).map_err(|_| Fault::Invalid)? != key.as_bytes()
+        {
+            return Err(Fault::Invalid);
+        }
+        Ok(())
+    }
+
     pub(super) fn command(&self) -> Command {
         let mut cmd = Command::new(&self.executable);
         cmd.current_dir(&self.dir)
             .env_clear()
             .env("PATH", &self.path);
+        // fetch が作る pack の絶対パスは、キャッシュ自体より長い。
+        // 既存キャッシュも含め、起動する Git だけで長いパスを許可する。
+        #[cfg(windows)]
+        cmd.args(["-c", "core.longpaths=true"]);
         for key in [
             "PATHEXT",
             "SystemRoot",
@@ -354,11 +458,12 @@ impl Repo {
 
     fn prepare(&self, args: &[&str]) -> Result<Command, Fault> {
         // 常駐中に設定が変更された場合も、その設定で外部プロセスを起動しない。
-        check_bare(&self.dir)?;
+        self.check_cache()?;
         if self.remote.protocol == "file"
             && matches!(args.first(), Some(&"ls-remote" | &"fetch" | &"push"))
         {
-            check_local_remote(Path::new(&self.remote.url)).map_err(|_| Fault::Unavailable)?;
+            check_local_remote(Path::new(&self.remote.url), self.remote.branch())
+                .map_err(|_| Fault::Unavailable)?;
         }
         let mut cmd = self.command();
         cmd.arg("--git-dir=.").args(args);
@@ -381,30 +486,35 @@ impl Repo {
         )
     }
 
+    pub(super) fn ls_remote(&self) -> Result<Option<Vec<u8>>, Fault> {
+        self.optional(
+            &[
+                "ls-remote",
+                "--refs",
+                "--exit-code",
+                "--",
+                &self.remote.url,
+                self.remote.branch(),
+            ],
+            2,
+        )
+    }
+
     pub(super) fn branch(&self) -> Result<Option<Vec<u8>>, Fault> {
         if self.remote.protocol != "file" {
-            return self.optional(
-                &[
-                    "ls-remote",
-                    "--refs",
-                    "--exit-code",
-                    "--",
-                    &self.remote.url,
-                    BRANCH,
-                ],
-                2,
-            );
+            return self.ls_remote();
         }
         // ローカル bare は転送用シェルを起動せず、Git で loose / packed の両方を読む。
         // バックエンドの選択やフックの有無はローカル転送時と同じ条件で検査する。
-        check_bare(&self.dir)?;
-        check_local_remote(Path::new(&self.remote.url)).map_err(|_| Fault::Unavailable)?;
+        self.check_cache()?;
+        check_local_remote(Path::new(&self.remote.url), self.remote.branch())
+            .map_err(|_| Fault::Unavailable)?;
         let mut cmd = self.command();
         cmd.arg(format!("--git-dir={}", self.remote.url)).args([
             "for-each-ref",
             "--format=%(objectname)%09%(refname)",
             "--",
-            BRANCH,
+            self.remote.branch(),
         ]);
         process::run(
             &mut cmd,

@@ -5,6 +5,8 @@ use tempfile::TempDir;
 const BODY: &str = "0a/00112233445566778899aabbccddeeff";
 const SECOND: &str = "0a/ffeeddccbbaa99887766554433221100";
 const OTHER: &str = "e2/00112233445566778899aabbccddeeff";
+const TRIAL_A: &str = "00112233445566778899aabbccddeeff";
+const TRIAL_B: &str = "ffeeddccbbaa99887766554433221100";
 
 struct Fixture {
     tmp: TempDir,
@@ -31,9 +33,304 @@ impl Fixture {
         Git::open(&self.tmp.path().join(label), &self.remote).unwrap()
     }
 
+    fn trial_remote(&self, id: &str) -> Remote {
+        let url = format!("https://github.com/example/test.git#trial-{id}");
+        Remote::parse(&url)
+            .unwrap()
+            .on_local_bare(&self.remote)
+            .unwrap()
+    }
+
+    fn trial(&self, label: &str, id: &str) -> Git {
+        Git::connect(&self.tmp.path().join(label), self.trial_remote(id)).unwrap()
+    }
+
     fn server_git(&self, args: &[&str]) -> Vec<u8> {
         self.server.git(args, &[], 8192).unwrap()
     }
+}
+
+#[test]
+#[cfg(windows)]
+fn long_paths_are_enabled_only_for_the_git_process() {
+    let f = Fixture::new();
+    assert_eq!(
+        f.server_git(&["config", "--bool", "--get", "core.longpaths"]),
+        b"true\n"
+    );
+    assert!(
+        f.server
+            .optional(&["config", "--local", "--get", "core.longpaths"], 1)
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn trial_selector_is_strict_and_not_part_of_the_transport_url() {
+    for prefix in [
+        "https://github.com/",
+        "git@github.com:",
+        "ssh://git@github.com/",
+    ] {
+        for tail in ["OWNER/my_vault", "OWNER/my_vault.git"] {
+            let address = format!("{prefix}{tail}");
+            let selected = Remote::parse(&format!("{address}#trial-{TRIAL_A}")).unwrap();
+            assert_eq!(selected.url, format!("{prefix}OWNER/my_vault.git"));
+            assert_eq!(
+                selected.branch(),
+                format!("refs/heads/kakikake-trial-{TRIAL_A}")
+            );
+            assert_eq!(Remote::parse(&address).unwrap().branch(), BRANCH);
+            for suffix in [
+                "#".to_owned(),
+                "#main".to_owned(),
+                "#trial-".to_owned(),
+                format!("#trial-{}", &TRIAL_A[1..]),
+                format!("#trial-{TRIAL_A}0"),
+                format!("#trial-{}", TRIAL_A.to_uppercase()),
+                format!("#trial-{}g", &TRIAL_A[1..]),
+                format!("#trial-{}０", &TRIAL_A[3..]),
+                format!("#trial-{TRIAL_A}#trial-{TRIAL_B}"),
+                format!("#trial-{TRIAL_A}.git"),
+                format!("#trial-{TRIAL_A}/next"),
+                format!("#trial-{TRIAL_A}:refs/heads/main"),
+                format!("#trial-{TRIAL_A}?other"),
+                format!("#trial-{TRIAL_A}\n"),
+                format!("#trial-{TRIAL_A} "),
+                format!("?flag#trial-{TRIAL_A}"),
+                format!("%23trial-{TRIAL_A}"),
+                format!("#refs/heads/kakikake-trial-{TRIAL_A}"),
+            ] {
+                assert_eq!(validate(&format!("{address}{suffix}")), Err(Fault::Invalid));
+            }
+        }
+    }
+}
+
+#[test]
+fn local_hash_is_always_part_of_the_directory_name() {
+    let temp = TempDir::new().unwrap();
+    for tail in ["#data".to_owned(), format!("#trial-{TRIAL_A}")] {
+        let path = temp.path().join(format!("local.git{tail}"));
+        let bare = Repo::fixture(&path).unwrap();
+        let mut git = Git::open(
+            &temp.path().join(format!("peer{tail}")),
+            path.to_str().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(git.repo.remote.branch(), BRANCH);
+        assert!(git.head().unwrap().is_none());
+        let id = git.publish(None, b"local", &Objects::new()).unwrap();
+        assert_eq!(
+            bare.git(
+                &["for-each-ref", "--format=%(objectname) %(refname)"],
+                &[],
+                1024
+            )
+            .unwrap(),
+            format!("{id} {BRANCH}\n").as_bytes()
+        );
+    }
+    assert!(!temp.path().join("local.git").exists());
+}
+
+#[test]
+fn trial_branches_separate_objects_pins_and_refetches_in_one_bare() {
+    let f = Fixture::new();
+    let mut original = f.peer("shared");
+    assert!(original.head().unwrap().is_none());
+    let old_objects = Objects::from([(BODY.into(), original.put(BODY, b"original").unwrap())]);
+    let old = original.publish(None, b"default", &old_objects).unwrap();
+    let branch_a = format!("refs/heads/kakikake-trial-{TRIAL_A}");
+    let branch_b = format!("refs/heads/kakikake-trial-{TRIAL_B}");
+    let similar = format!("{branch_a}-extra");
+    for name in ["refs/heads/main", "refs/tags/keep", &similar] {
+        f.server_git(&["update-ref", name, &old]);
+    }
+    let mut a = f.trial("shared", TRIAL_A);
+    let mut b = f.trial("shared", TRIAL_B);
+    for peer in [&mut a, &mut b] {
+        assert!(peer.pinned.is_none());
+        assert!(peer.repo.ls_remote().unwrap().is_none());
+        assert!(peer.head().unwrap().is_none());
+        assert!(peer.repo.git(&["cat-file", "-e", &old], &[], 64).is_err());
+        assert_eq!(
+            peer.publish(None, b"reuse", &old_objects),
+            Err(Fault::Corrupt)
+        );
+    }
+    let objects_a = Objects::from([(BODY.into(), a.put(BODY, b"trial a").unwrap())]);
+    let first = a.publish(None, b"a1", &objects_a).unwrap();
+    assert!(b.repo.git(&["cat-file", "-e", &first], &[], 64).is_err());
+    let objects_b = Objects::from([(BODY.into(), b.put(BODY, b"trial b").unwrap())]);
+    let other = b.publish(None, b"b1", &objects_b).unwrap();
+    f.server_git(&["pack-refs", "--all"]);
+    let mut second = f.trial("fresh", TRIAL_A);
+    assert_eq!(
+        second.repo.ls_remote().unwrap().unwrap(),
+        format!("{first}\t{branch_a}\n").as_bytes()
+    );
+    let head = second.head().unwrap().unwrap();
+    assert_eq!(head.data, b"a1");
+    assert_eq!(second.parent(), None);
+    for unrelated in [&old, &other] {
+        assert!(
+            second
+                .repo
+                .git(&["cat-file", "-e", unrelated], &[], 64)
+                .is_err()
+        );
+    }
+    assert_eq!(second.read(BODY, &objects_a[BODY]), Err(Fault::Corrupt));
+    second.verify(&first, &objects_a).unwrap();
+    assert_eq!(second.read(BODY, &objects_a[BODY]).unwrap(), b"trial a");
+    let next = second.publish(Some(&first), b"a2", &objects_a).unwrap();
+    assert_eq!(a.head().unwrap().unwrap().revision, next);
+    assert_eq!(a.parent(), Some(first.as_str()));
+    a.verify(&next, &objects_a).unwrap();
+    let mut reopened = f.trial("shared", TRIAL_A);
+    assert_eq!(reopened.pinned.as_ref(), Some(&next));
+    assert_eq!(reopened.head().unwrap().unwrap().data, b"a2");
+    assert_eq!(f.trial("shared", TRIAL_B).pinned.as_ref(), Some(&other));
+    assert_eq!(f.peer("shared").pinned.as_ref(), Some(&old));
+    assert_eq!(b.read(BODY, &objects_b[BODY]).unwrap(), b"trial b");
+    assert_eq!(
+        original.read(BODY, &old_objects[BODY]).unwrap(),
+        b"original"
+    );
+    let refs = f.server_git(&["for-each-ref", "--format=%(refname) %(objectname)"]);
+    let actual: BTreeMap<_, _> = text(&refs)
+        .unwrap()
+        .lines()
+        .map(|line| line.split_once(' ').unwrap())
+        .collect();
+    assert_eq!(
+        actual,
+        BTreeMap::from([
+            (BRANCH, old.as_str()),
+            ("refs/heads/main", &old),
+            ("refs/tags/keep", &old),
+            (similar.as_str(), &old),
+            (branch_a.as_str(), &next),
+            (branch_b.as_str(), &other),
+        ])
+    );
+    for (branch, bytes) in [
+        (BRANCH, "original"),
+        (&branch_a, "trial a"),
+        (&branch_b, "trial b"),
+    ] {
+        assert_eq!(
+            f.server_git(&["cat-file", "blob", &format!("{branch}:{BODY}")]),
+            bytes.as_bytes()
+        );
+    }
+}
+
+#[test]
+fn trial_creation_update_and_deletion_require_the_observed_tip() {
+    let f = Fixture::new();
+    let mut left = f.trial("a", TRIAL_A);
+    let mut right = f.trial("b", TRIAL_A);
+    let mut same = f.trial("c", TRIAL_A);
+    let empty = Objects::new();
+    for git in [&mut left, &mut right, &mut same] {
+        assert!(git.head().unwrap().is_none());
+    }
+    let first = left.publish(None, b"initial", &empty).unwrap();
+    // 同じ秒に同一内容を送った場合の候補を、時計に依存せず再使用する。
+    let creation = left.repo.snapshot(first.clone()).unwrap();
+    assert_eq!(left.push_candidate(&creation), Err(Fault::Stale));
+    assert_eq!(same.publish(None, b"initial", &empty), Err(Fault::Stale));
+    assert_eq!(right.publish(None, b"competing", &empty), Err(Fault::Stale));
+    assert_eq!(right.head().unwrap().unwrap().revision, first);
+    assert_eq!(
+        right.publish(Some(&first), b"unverified", &empty),
+        Err(Fault::Stale)
+    );
+    right.verify(&first, &empty).unwrap();
+    assert_eq!(right.publish(None, b"restart", &empty), Err(Fault::Stale));
+    let next = left.publish(Some(&first), b"update", &empty).unwrap();
+    let update = left.repo.snapshot(next.clone()).unwrap();
+    assert_eq!(left.push_candidate(&update), Err(Fault::Stale));
+    assert_eq!(
+        right.publish(Some(&first), b"conflict", &empty),
+        Err(Fault::Stale)
+    );
+    assert_eq!(right.head().unwrap().unwrap().revision, next);
+    assert_eq!(right.parent(), Some(first.as_str()));
+    right.verify(&next, &empty).unwrap();
+    f.server_git(&["update-ref", BRANCH, &first]);
+    f.server_git(&["update-ref", "-d", left.repo.remote.branch(), &next]);
+    assert_eq!(
+        right.publish(Some(&next), b"removed", &empty),
+        Err(Fault::Stale)
+    );
+    let mut after = f.trial("b", TRIAL_A);
+    assert_eq!(after.head().err(), Some(Fault::Missing));
+    assert_eq!(after.publish(None, b"recreate", &empty), Err(Fault::Stale));
+    assert!(after.tip().unwrap().is_none());
+    assert_eq!(f.peer("b").tip().unwrap(), Some(first));
+}
+
+#[test]
+fn trial_does_not_follow_an_alias() {
+    let f = Fixture::new();
+    let mut trial = f.trial("trial", TRIAL_A);
+    assert!(trial.head().unwrap().is_none());
+    let root = Path::new(&f.remote);
+    fs::write(
+        root.join(trial.repo.remote.branch()),
+        "ref: refs/heads/main\n",
+    )
+    .unwrap();
+    assert_eq!(
+        trial.publish(None, b"alias", &Objects::new()),
+        Err(Fault::Unavailable)
+    );
+    assert!(!root.join("refs/heads/main").exists());
+}
+
+#[test]
+fn trial_does_not_reuse_a_different_or_unbound_cache() {
+    let f = Fixture::new();
+    let cache = f.tmp.path().join("trial");
+    let mut other = f.trial("trial", TRIAL_B);
+    assert!(other.head().unwrap().is_none());
+    let first = other.publish(None, b"bound", &Objects::new()).unwrap();
+    let (dir, _) = other.repo.remote.cache(&cache).unwrap();
+    assert!(matches!(Git::open(&dir, &f.remote), Err(Fault::Invalid)));
+    let marker = dir.join("kakikake-trial");
+    let original = fs::read(&marker).unwrap();
+    fs::write(&marker, vec![b'x'; original.len()]).unwrap();
+    assert_eq!(other.head().err(), Some(Fault::Invalid));
+    let reopen = || Git::connect(&cache, f.trial_remote(TRIAL_B));
+    assert!(matches!(reopen(), Err(Fault::Invalid)));
+    fs::remove_file(&marker).unwrap();
+    assert!(matches!(reopen(), Err(Fault::Invalid)));
+    fs::write(&marker, original).unwrap();
+    let mut restored = reopen().unwrap();
+    assert_eq!(restored.pinned.as_ref(), Some(&first));
+    assert_eq!(restored.head().unwrap().unwrap().revision, first);
+}
+
+#[cfg(windows)]
+#[test]
+fn trial_cache_can_use_the_existing_management_path_limit() {
+    use std::os::windows::ffi::OsStrExt;
+    let f = Fixture::new();
+    let base = f.tmp.path().join("長").join("cache.git");
+    let n = 251usize.saturating_sub(base.as_os_str().encode_wide().count());
+    let label = format!("長{}/cache.git", "長".repeat(n));
+    let mut a = f.trial(&label, TRIAL_A);
+    assert!(a.head().unwrap().is_none());
+    let id = a.publish(None, b"long", &Objects::new()).unwrap();
+    let mut b = f.trial("short", TRIAL_A);
+    assert_eq!(b.head().unwrap().unwrap().revision, id);
+    b.verify(&id, &Objects::new()).unwrap();
+    let next = b.publish(Some(&id), b"longer", &Objects::new()).unwrap();
+    assert_eq!(a.head().unwrap().unwrap().revision, next);
 }
 
 #[test]
@@ -68,6 +365,10 @@ fn accepts_only_github_urls_or_explicit_local_bare_paths() {
         "https://github.com/u/%2e",
     ] {
         assert_eq!(validate(bad), Err(Fault::Invalid));
+        assert_eq!(
+            validate(&format!("{bad}#trial-{TRIAL_A}")),
+            Err(Fault::Invalid)
+        );
     }
     let f = Fixture::new();
     assert_eq!(validate(&f.remote), Ok(()));

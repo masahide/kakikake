@@ -10,6 +10,45 @@ use std::fmt::Write;
 mod overview;
 mod path;
 mod review;
+
+// 削除の応答を交換する仕組みはまだない。配布停止後も全端末の消去を未確認とする。
+pub(super) fn erasure(s: &State) -> Value {
+    erasure_details(s, false)
+}
+
+pub(super) fn erasure_details(s: &State, planned_stop: bool) -> Value {
+    use super::storage::Remote;
+    let mut reasons = vec![];
+    if !s.sync.stopping.is_subset(&s.sync.retired) {
+        reasons.push("stop_unconfirmed");
+    }
+    if !s.quarantines().is_empty() {
+        reasons.push("quarantine_pending");
+    }
+    if planned_stop || !s.sync.retired.is_empty() || !s.sync.stopping.is_empty() {
+        reasons.extend([
+            "working_files_retained",
+            "ledger_retained",
+            "device_erasure_unverified",
+        ]);
+        match &s.settings.remote {
+            Some(Remote::Git(_)) => {
+                reasons.extend(["git_history_retained", "git_cache_unverified"])
+            }
+            Some(Remote::Gcs { .. }) => reasons.extend([
+                "gcs_objects_unverified",
+                "gcs_generations_unverified",
+                "gcs_retention_unverified",
+            ]),
+            None => {}
+        }
+    }
+    json!({
+        "erased":false, "reasons":reasons, "device_acks":null,
+        "known_devices":s.devices.len(),
+        "outside_scope":["independent_copies","physical_media"]
+    })
+}
 #[cfg(test)]
 mod tests;
 
@@ -130,6 +169,20 @@ fn cloud(state: &State, e: &Entry) -> &'static str {
 }
 
 fn version(state: &State, id: &str) -> Result<Report> {
+    if state.sync.pruned.contains(id)
+        && state
+            .entry(id)
+            .map(|e| &e.h)
+            .or_else(|| state.sync.awaiting.get(id))
+            .is_some_and(|h| !suppressed(state, &h.file))
+    {
+        let mut report = Report::new(
+            json!({"ref":id,"path":null,"local":{"state":"history_pruned"},
+            "cloud":{"state":"unconfirmed","at":null},"peers":[],"attachments":[]}),
+        );
+        report.text.push_str("この版の本文は整理済みです。\n");
+        return Ok(report);
+    }
     if let Some(e) = state.entry(id).filter(|e| !suppressed(state, &e.h.file)) {
         let mut report = delivery(state, e, e.detection.as_ref());
         report.text.insert_str(

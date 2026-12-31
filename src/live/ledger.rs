@@ -8,6 +8,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
 
+#[cfg(all(test, windows))]
+mod tests;
+
 const FORMAT: i64 = 1;
 const MAX_SEALS: u64 = 1 << 26;
 
@@ -40,7 +43,7 @@ pub fn home() -> Result<PathBuf> {
 }
 fn locator(root: &Path) -> Result<String> {
     let mut s = root.to_str().ok_or(Error::Invalid)?.replace('\\', "/");
-    if cfg!(windows) {
+    if cfg!(any(windows, target_os = "macos")) {
         s = s.trim_start_matches("//?/").to_lowercase();
     }
     Ok(digest(s.as_bytes()))
@@ -76,7 +79,7 @@ pub fn ensure_separate(a: &Path, b: &Path) -> Result<()> {
             abs.push(t);
         }
         let mut s = abs.to_str().ok_or(Error::Invalid)?.replace('\\', "/");
-        if cfg!(windows) {
+        if cfg!(any(windows, target_os = "macos")) {
             s = s.trim_start_matches("//?/").to_lowercase();
         }
         Ok(format!("{}/", s.trim_end_matches('/')))
@@ -231,6 +234,30 @@ pub fn select_control(path: Option<&Path>) -> Result<PathBuf> {
 
 // 他の作業領域の内部に管理ファイルや復元用の控えを置かない。
 pub fn validate_layout(root: &Path, extra: &[&Path]) -> Result<()> {
+    validate_locations(root, extra, true)
+}
+
+// 復元先とバックアップの控えは、登録済みの別 Vault の作業領域にも置かない。
+pub fn validate_output(path: &Path) -> Result<()> {
+    // 登録情報の直下に限らず、本人が管理用に分けた領域全体を出力先から外す。
+    ensure_separate(home()?.parent().ok_or(Error::Invalid)?, path)?;
+    validate_locations(path, &[], false)
+}
+
+// 確認中に追加された登録も照合する。既存の登録領域がある場合は
+// 出力の確定まで登録を直列化する。単独の復元では初期化を行わない。
+pub fn guard_output(path: &Path) -> Result<Option<File>> {
+    let base = home()?;
+    let guard = if base.try_exists()? {
+        Some(lease(&base, "registry.lock", Duration::from_secs(2))?)
+    } else {
+        None
+    };
+    validate_output(path)?;
+    Ok(guard)
+}
+
+fn validate_locations(root: &Path, extra: &[&Path], registering: bool) -> Result<()> {
     let base = home()?;
     ensure_separate(&base, root)?;
     for (i, p) in extra.iter().enumerate() {
@@ -252,10 +279,16 @@ pub fn validate_layout(root: &Path, extra: &[&Path]) -> Result<()> {
                 .to_str()
                 .is_some_and(|s| s.len() == 64 && is_hex(s))
         {
-            if dir.path() == directory(root)? {
+            if registering && dir.path() == directory(root)? {
                 return Err(Error::Exists);
             }
             let previous = load_state(&dir.path())?.1;
+            if !registering
+                && let Some(super::storage::Remote::Git(ref url)) = previous.settings.remote
+                && Path::new(url).is_absolute()
+            {
+                ensure_separate(Path::new(url), root)?;
+            }
             let old = Path::new(&previous.root);
             ensure_separate(old, root)?;
             for p in extra {
@@ -339,6 +372,22 @@ impl Vault {
         self.commit(&[])
     }
     pub fn commit(&mut self, blocks: &[(&str, &[u8])]) -> Result<()> {
+        self.store(blocks, &[])
+    }
+    // 本文の取り除きと、対応する台帳の遷移を必ず同じトランザクションで行う。
+    pub fn remove_bodies(&mut self, ids: &[&str]) -> Result<()> {
+        self.store(&[], ids)
+    }
+    fn store(&mut self, blocks: &[(&str, &[u8])], remove: &[&str]) -> Result<()> {
+        // 旧版は Transfer の未知フィールドを無視して上書きする。整理済み本文と
+        // 配布停止後の別名・判断を忘れないよう、利用時だけ台帳の読取条件を更新する。
+        let sync = &self.state.sync;
+        if !sync.pruned.is_empty()
+            || !sync.quarantine_resolved.is_empty()
+            || !sync.quarantine_aliases.is_empty()
+        {
+            self.state.format = 2;
+        }
         self.state.local_seals += blocks.len() as u64 + 1;
         if self.state.local_seals > MAX_SEALS {
             return Err(Error::Limit);
@@ -348,6 +397,11 @@ impl Vault {
             .local
             .seal(&["ledger-v1", &locator(&self.root)?], &data)?;
         let tx = self.db.transaction()?;
+        for &id in remove {
+            if tx.execute("DELETE FROM body WHERE id=?1", [id])? != 1 {
+                return Err(Error::Corrupt);
+            }
+        }
         for &(id, bytes) in blocks {
             let sealed = self
                 .local

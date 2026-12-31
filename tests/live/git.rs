@@ -1,9 +1,152 @@
 //! 端末別の NTFS 管理領域と一時 bare で双方向同期を確認する。
 use super::support::Fixture;
+#[cfg(windows)]
+use super::support::Pc;
 use serde_json::json;
 use std::{collections::BTreeSet, fs};
 
 const NOTE: &str = "調査/旅の計画.md";
+
+#[cfg(windows)]
+fn pad_cache_path(pc: &mut Pc, length: usize) {
+    use std::os::windows::ffi::OsStrExt;
+
+    let cache = pc
+        .home
+        .join("vaults-v1")
+        .join("0".repeat(64))
+        .join("cache.git");
+    let extra = length.saturating_sub(cache.as_os_str().encode_wide().count());
+    pc.home.as_mut_os_string().push("長".repeat(extra));
+}
+
+#[test]
+#[cfg(windows)]
+fn long_git_cache_allows_join_and_round_trip() {
+    let f = Fixture::new();
+    let a = f.init();
+    let first = a.create(NOTE, "最初の版");
+    assert_eq!(a.run(&["sync"])["sent"], 1);
+
+    // 既知の失敗例と同じ 205 文字以上にして、pack の絶対パスを MAX_PATH より長くする。
+    let mut b = f.pc("試験端末B");
+    pad_cache_path(&mut b, 205);
+    b.register(&f, "join", &[], 0);
+    b.assert_text(NOTE, &first, "最初の版");
+    b.run(&["sync", "pause"]);
+    let second = b.append(&first, "参加側の追記");
+    assert_eq!(b.run(&["status", &second])["cloud"]["state"], "pending");
+    assert_eq!(b.run(&["sync", "resume"])["sent"], 1);
+    assert_eq!(a.run(&["sync"])["applied"], 1);
+    a.assert_text(NOTE, &second, "最初の版\n参加側の追記");
+    let third = a.append(&second, "作成側の返信");
+    assert_eq!(a.run(&["sync"])["sent"], 1);
+    assert_eq!(b.run(&["sync"])["applied"], 1);
+    b.assert_text(NOTE, &third, "最初の版\n参加側の追記\n作成側の返信");
+    assert_eq!(a.ids(), b.ids());
+}
+
+#[test]
+#[cfg(windows)]
+fn management_path_limit_precedes_registration_and_key_export() {
+    let f = Fixture::new();
+    let mut a = f.pc("作成側");
+    a.root.push("新規");
+    // 非BMP文字も含め、台帳の初期化に必要な -journal と終端の境界を確認する。
+    a.home.as_mut_os_string().push("📒");
+    let short = a.home.clone();
+    for length in [252, 260, 340] {
+        a.home = short.clone();
+        pad_cache_path(&mut a, length);
+        check_path_error(&a, &f, "init");
+        assert!(!a.root.try_exists().unwrap());
+        assert!(!f.key.try_exists().unwrap());
+    }
+    a.home = short;
+    pad_cache_path(&mut a, 251);
+    a.register(&f, "init", &[], 0);
+    assert!(f.key.is_file());
+}
+
+#[cfg(windows)]
+fn check_path_error(pc: &Pc, f: &Fixture, action: &str) {
+    let result = pc.register(f, action, &[], 1);
+    let err = &result["error"];
+    assert_eq!(err["code"], "io_error");
+    assert_eq!(err["reason"], "management_path_too_long");
+    let message = err["message"].as_str().unwrap();
+    for word in [
+        "管理領域",
+        "長すぎ",
+        "原本",
+        "控え",
+        "未送信",
+        "短い",
+        "KAKIKAKE_HOME",
+    ] {
+        assert!(message.contains(word));
+    }
+    assert!(!message.contains("長長"));
+    assert!(!pc.home.try_exists().unwrap());
+}
+
+#[test]
+#[cfg(windows)]
+fn management_path_limit_distinguishes_local_and_git_with_verbatim_paths() {
+    let f = Fixture::new();
+    let mut a = f.pc("拡張表記");
+    let base = a.root.parent().unwrap().canonicalize().unwrap();
+    a.home = base.join("管理");
+    // 拡張表記で台帳が作れても、Git の作業ディレクトリには長すぎる。
+    pad_cache_path(&mut a, 260);
+    check_path_error(&a, &f, "init");
+    assert!(!f.key.try_exists().unwrap());
+    a.local_init(&[], 0);
+}
+
+#[test]
+fn short_management_folder_io_failure_does_not_blame_length() {
+    let mut f = Fixture::new();
+    f.key.push("存在しない親/控え.kr");
+    let a = f.pc("短い場所");
+    let result = a.register(&f, "init", &[], 1);
+    assert_eq!(result["error"]["code"], "io_error");
+    assert!(result["error"].get("reason").is_none());
+    assert!(!f.key.try_exists().unwrap());
+}
+
+#[test]
+#[cfg(windows)]
+fn management_path_limit_preserves_pending_edits_and_original_key_on_join() {
+    let f = Fixture::new();
+    let a = f.init();
+    let first = a.create(NOTE, "送信済み");
+    a.run(&["sync"]);
+    let pending = a.append(&first, "手元の追記");
+    let tip = f.tip();
+    let key_time = fs::metadata(&f.key).unwrap().modified().unwrap();
+    let mut b = f.pc("参加側");
+    let short = b.home.clone();
+    for length in [252, 260, 340] {
+        b.home = short.clone();
+        pad_cache_path(&mut b, length);
+        let duplicate = b.register(&f, "init", &[], 6);
+        assert_eq!(duplicate["error"]["code"], "already_exists");
+        check_path_error(&b, &f, "join");
+        assert!(fs::read_dir(&b.root).unwrap().next().is_none());
+        assert_eq!(fs::metadata(&f.key).unwrap().modified().unwrap(), key_time);
+        assert_eq!(f.tip(), tip);
+    }
+    a.assert_text(NOTE, &pending, "送信済み\n手元の追記");
+    assert_eq!(a.run(&["status", &pending])["cloud"]["state"], "pending");
+    b.home = short;
+    pad_cache_path(&mut b, 251);
+    b.register(&f, "join", &[], 0);
+    b.assert_text(NOTE, &first, "送信済み");
+    assert_eq!(a.run(&["sync"])["sent"], 1);
+    assert_eq!(b.run(&["sync"])["applied"], 1);
+    b.assert_text(NOTE, &pending, "送信済み\n手元の追記");
+}
 
 #[test]
 fn joining_editing_and_receipts_are_separate_steps() {

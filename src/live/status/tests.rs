@@ -290,6 +290,19 @@ fn retired_files_are_absent_from_notifications_and_transfer_queues() {
         })
     );
     assert_eq!(report.data["holds"], json!([]));
+    assert_eq!(report.data["erasure"]["erased"], false);
+    assert_eq!(report.data["erasure"]["device_acks"], Value::Null);
+    assert_eq!(report.data["erasure"]["known_devices"], 2);
+    assert_eq!(
+        report.data["erasure"]["reasons"],
+        json!([
+            "working_files_retained",
+            "ledger_retained",
+            "device_erasure_unverified",
+            "git_history_retained",
+            "git_cache_unverified"
+        ])
+    );
     assert!(report.text.contains("配布停止済み"));
     assert!(report.text.contains("完全削除は未完了"));
 }
@@ -327,6 +340,19 @@ fn unconfirmed_stop_suppresses_details_and_is_counted_only_once() {
     assert!(report.text.contains("kakikake sync"));
     let data = json_for(report, &s, 0);
     assert_eq!(data["purge_counts"], json!({"stopping":1, "retired":1}));
+    assert_eq!(data["erasure"]["erased"], false);
+    assert_eq!(
+        data["erasure"]["reasons"],
+        json!([
+            "stop_unconfirmed",
+            "working_files_retained",
+            "ledger_retained",
+            "device_erasure_unverified",
+            "gcs_objects_unverified",
+            "gcs_generations_unverified",
+            "gcs_retention_unverified"
+        ])
+    );
     assert_eq!(
         data["purges"],
         json!([

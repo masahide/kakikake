@@ -149,6 +149,14 @@ pub struct Transfer {
     pub awaiting: BTreeMap<String, Header>,
     pub receipts: BTreeMap<String, BTreeMap<String, i64>>,
     pub retired: BTreeSet<String>,
+    /// 救出確認または破棄した本文のID。同じ原本への後の保存は別の判断になる。
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub quarantine_resolved: BTreeSet<String>,
+    /// 配布停止後に同一の実体を見た別名。後から置換保存されても新規公開しない。
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub quarantine_aliases: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub pruned: BTreeSet<String>,
     #[serde(default)]
     pub stopping: BTreeSet<String>,
     pub reservations: BTreeMap<String, super::storage::Reservation>,
@@ -191,6 +199,29 @@ pub struct Protection {
 }
 
 impl State {
+    /// この端末でまだ隔離の処理を待っているファイルIDだけを返す。
+    pub fn quarantines(&self) -> BTreeSet<&str> {
+        let open = |id: &str| !self.sync.quarantine_resolved.contains(id);
+        let local = self
+            .versions
+            .iter()
+            .filter(|e| e.sent.is_none() && e.received.is_none() && open(&e.h.id))
+            .map(|e| e.h.file.as_str());
+        let candidates = self
+            .candidates
+            .iter()
+            .filter(|(_, items)| items.iter().any(|item| open(&item.id)))
+            .map(|(file, _)| file.as_str());
+        let pending = self
+            .pending_writes()
+            .filter(|w| (!w.incoming && open(&w.h.id)) || w.observed.as_deref().is_some_and(open))
+            .map(|w| w.h.file.as_str());
+        local
+            .chain(candidates)
+            .chain(pending)
+            .filter(|f| self.sync.retired.contains(*f))
+            .collect()
+    }
     pub fn protections(&self, file: &str) -> BTreeMap<String, Protection> {
         let mut by_digest = BTreeMap::<String, Protection>::new();
         for e in self
@@ -210,7 +241,10 @@ impl State {
         by_digest
     }
     pub fn reindex(&mut self) -> Result<()> {
-        if self.format != 1 || !valid_id(&self.vault) || !self.devices.contains_key(&self.device) {
+        if !matches!(self.format, 1 | 2)
+            || !valid_id(&self.vault)
+            || !self.devices.contains_key(&self.device)
+        {
             return Err(Error::Corrupt);
         }
         self.index.clear();
@@ -267,19 +301,28 @@ impl State {
             .find(|(_, b)| same_path(&b.path, path))
             .map(|(f, b)| (f.as_str(), b))
     }
-    pub fn pending(&self, file: &str) -> bool {
-        self.writes.values().any(|w| {
-            w.h.file == file && matches!(w.step, Step::Prepared | Step::Writing | Step::Blocked)
+    /// 原本を保護し、別の操作を待たせる書き込み。自動回復の対象は
+    /// このうち準備中・書き込み中のものだけで、判断待ちは含めない。
+    pub fn pending_writes(&self) -> impl Iterator<Item = &Write> {
+        self.writes.values().filter(|w| match w.step {
+            Step::Prepared | Step::Writing | Step::Blocked => true,
+            Step::Done | Step::Cancelled => false,
         })
+    }
+    pub fn pending(&self, file: &str) -> bool {
+        self.pending_writes().any(|w| w.h.file == file)
     }
     pub fn waiting(&self, file: &str) -> bool {
         self.sync.awaiting.values().any(|h| h.file == file)
     }
     pub fn visible(&self, v: &Entry) -> bool {
-        v.detection.is_none() && !self.suppressed(&v.h.file)
+        v.detection.is_none() && !self.suppressed(&v.h.file) && !self.sync.pruned.contains(&v.h.id)
     }
     pub fn suppressed(&self, file: &str) -> bool {
         self.sync.retired.contains(file) || self.sync.stopping.contains(file)
+    }
+    pub fn quarantined(&self, file: &str) -> bool {
+        self.sync.retired.contains(file) && self.quarantines().contains(file)
     }
     pub fn in_scope(&self, path: &str) -> bool {
         self.settings.in_scope(path)

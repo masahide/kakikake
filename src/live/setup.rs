@@ -27,6 +27,8 @@ enum Operation {
     Init(Register),
     Join(Register),
     Retry,
+    Export(super::recovery::Export),
+    Prune(super::retention::Prune),
     Scope {
         #[arg(long)]
         default: Option<String>,
@@ -91,6 +93,34 @@ fn abs(p: &Path) -> Result<PathBuf> {
     }
     Ok(std::path::absolute(p)?)
 }
+
+#[cfg(windows)]
+fn check_management_path(root: &Path, remote: Option<&Remote>) -> Result<()> {
+    use std::path::{Component, Prefix};
+    use windows_sys::Win32::Foundation::MAX_PATH;
+
+    // 台帳を WAL に切り替える前に -journal を作る。登録先のハッシュは
+    // 作業フォルダの実在確認で表記が変わっても固定長。
+    let journal = ledger::directory(root)?.join("ledger.db-journal");
+    let Some(Component::Prefix(prefix)) = journal.components().next() else {
+        return Err(Error::Invalid);
+    };
+    let path = journal.to_str().ok_or(Error::Invalid)?;
+    let ordinary = match prefix.kind() {
+        Prefix::Disk(_) => path,
+        // Git の作業場所 cache.git は ledger.db と同じ長さ。拡張表記で
+        // 台帳だけを作れても、Git には通常表記で同じ余裕が必要。
+        Prefix::VerbatimDisk(_) if matches!(remote, Some(Remote::Git(_))) => {
+            path.strip_prefix(r"\\?\").ok_or(Error::Invalid)?
+        }
+        _ => return Ok(()),
+    };
+    if ordinary.encode_utf16().count() >= MAX_PATH as usize {
+        return Err(Error::ManagementPathTooLong);
+    }
+    Ok(())
+}
+
 fn register(args: Register, join: bool, json: bool) -> Result<Output> {
     if !valid_device(&args.device) {
         return Err(Error::Invalid);
@@ -138,7 +168,12 @@ fn register(args: Register, join: bool, json: bool) -> Result<Output> {
     };
     let p = abs(&args.root)?;
     let home = ledger::home()?;
+    if !join && let Some(path) = key_file.as_deref() {
+        ledger::ensure_separate(home.parent().ok_or(Error::Invalid)?, path)?;
+    }
     ledger::ensure_separate(&home, &p)?;
+    #[cfg(windows)]
+    check_management_path(&p, settings.remote.as_ref())?;
     ledger::private_tree(&home)?;
     let _registry = ledger::lease(&home, "registry.lock", Duration::from_secs(2))?;
     ledger::validate_layout(
@@ -165,6 +200,9 @@ fn register(args: Register, join: bool, json: bool) -> Result<Output> {
                 .and_then(|v| v.to_str())
                 .ok_or(Error::Invalid)?,
         )?;
+        #[cfg(unix)]
+        super::crypto::create_private_dir(&parent.join(leaf))?;
+        #[cfg(not(unix))]
         std::fs::create_dir(parent.join(leaf))?;
     }
     let root = fs::root(&p)?;
@@ -243,6 +281,10 @@ pub fn run(selected: Option<PathBuf>, setup: Setup, json: bool) -> Result<Output
     match setup.action {
         Operation::Init(args) if selected.is_none() => register(args, false, json),
         Operation::Join(args) if selected.is_none() => register(args, true, json),
+        Operation::Export(args) => super::recovery::export(selected.as_deref(), args, json),
+        Operation::Prune(args) => {
+            super::retention::run(&ledger::select(selected.as_deref())?, args, json)
+        }
         Operation::Retry => {
             let root = ledger::select(selected.as_deref())?;
             sync::start(&root)?;

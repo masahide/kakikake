@@ -1,12 +1,20 @@
-//! Windows CLI による実ファイルの試験。同期先はテスト専用のローカル bare のみ。
-#![cfg(windows)]
+//! 各 OS の実行ファイルで確認する。同期先はテスト専用のローカル bare のみ。
+#![cfg(any(windows, target_os = "linux", target_os = "macos"))]
 
 #[path = "live/git.rs"]
 mod git;
 #[path = "live/local.rs"]
 mod local;
+#[path = "live/output_boundaries.rs"]
+mod output_boundaries;
+#[path = "live/quarantine.rs"]
+mod quarantine;
+#[path = "live/recovery.rs"]
+mod recovery;
 #[path = "live/resolve.rs"]
 mod resolve;
+#[path = "live/retention.rs"]
+mod retention;
 #[path = "live/scope.rs"]
 mod scope;
 #[path = "live/support.rs"]

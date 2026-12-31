@@ -6,7 +6,7 @@ use std::fs::File;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path};
 
-use rustix::fs::{Mode, OFlags, mkdirat, openat};
+use rustix::fs::{Mode, OFlags, RenameFlags, mkdirat, openat, renameat_with};
 use rustix::process::geteuid;
 use zeroize::Zeroizing;
 
@@ -56,11 +56,46 @@ pub(super) fn with_file<T>(
             Access::Read => OFlags::RDONLY,
             Access::Create => OFlags::RDWR | OFlags::CREATE | OFlags::EXCL,
         };
-    let fd = openat(&parent, name, flags, Mode::RUSR | Mode::WUSR).map_err(|_| CryptoError::Io)?;
+    // 作成中に停止したとき、正式な名前に不完全なキーを残さない。
+    // 途中の専用ファイルはこの親だけで、作成時から所有者のみ読み書き可。
+    let stage = if access == Access::Create {
+        match rustix::fs::statat(&parent, name, rustix::fs::AtFlags::SYMLINK_NOFOLLOW) {
+            Err(rustix::io::Errno::NOENT) => (),
+            _ => return Err(CryptoError::Io),
+        }
+        let mut nonce = [0; 16];
+        getrandom::fill(&mut nonce).map_err(|_| CryptoError::Io)?;
+        Some(format!(".kakikake-{:032x}.tmp", u128::from_le_bytes(nonce)))
+    } else {
+        None
+    };
+    let output = stage.as_deref().map_or(name, OsStr::new);
+    let fd =
+        openat(&parent, output, flags, Mode::RUSR | Mode::WUSR).map_err(|_| CryptoError::Io)?;
     let file = File::from(fd);
     check_owner(&file, false)?;
+    let witness = file.try_clone().map_err(|_| CryptoError::Io)?;
     let result = operation(file)?;
-    if access == Access::Create {
+    if let Some(temporary) = stage {
+        check_owner(&witness, false)?;
+        let written = witness.metadata().map_err(|_| CryptoError::Io)?;
+        let named = rustix::fs::statat(
+            &parent,
+            temporary.as_str(),
+            rustix::fs::AtFlags::SYMLINK_NOFOLLOW,
+        )
+        .map_err(|_| CryptoError::Io)?;
+        if named.st_dev as u64 != written.dev() || named.st_ino as u64 != written.ino() {
+            return Err(CryptoError::Locked);
+        }
+        renameat_with(
+            &parent,
+            temporary.as_str(),
+            &parent,
+            name,
+            RenameFlags::NOREPLACE,
+        )
+        .map_err(|_| CryptoError::Io)?;
         parent.sync_all().map_err(|_| CryptoError::Io)?;
     }
     Ok(result)

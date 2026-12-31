@@ -53,6 +53,8 @@ fn scenario(s: &str) -> Result<Scenario, &'static str> {
 #[derive(Subcommand)]
 enum Command {
     Vault(live::Setup),
+    Restore(live::Restore),
+    Backup(live::Backup),
     Scan,
     Watch(live::Watch),
     Add(live::Add),
@@ -168,6 +170,8 @@ fn dispatch(args: Vec<OsString>, served: Option<(&std::path::Path, Option<&str>)
             Some("show") => Some("show"),
             Some("status") => Some("status"),
             Some("vault") => Some("vault"),
+            Some("restore") => Some("restore"),
+            Some("backup") => Some("backup"),
             Some("watch") => Some("watch"),
             Some("add") => Some("add"),
             Some("sync") => Some("sync"),
@@ -212,6 +216,8 @@ impl Command {
     fn execute(self, scenario: Scenario, json: bool) -> Result<Output, QueryError> {
         match self {
             Command::Vault(_)
+            | Command::Restore(_)
+            | Command::Backup(_)
             | Command::Watch(_)
             | Command::Scan
             | Command::Sync(_)

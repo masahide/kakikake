@@ -11,7 +11,7 @@ pub(super) struct Snapshot {
     pub(super) head: String,
 }
 
-fn hex(value: &str, len: usize) -> bool {
+pub(super) fn hex(value: &str, len: usize) -> bool {
     value.len() == len
         && value
             .bytes()

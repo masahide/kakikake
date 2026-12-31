@@ -1,4 +1,4 @@
-use super::super::model::{Binding, Change, Step, now, same_path};
+use super::super::model::{Binding, Change, now, same_path};
 use super::*;
 use std::collections::BTreeSet;
 use std::io::ErrorKind;
@@ -19,11 +19,7 @@ fn files_at<'a>(s: &'a State, path: &str) -> Result<BTreeSet<&'a str>> {
             files.insert(file.as_str());
         }
     }
-    let writes = s
-        .writes
-        .values()
-        .filter(|w| matches!(w.step, Step::Prepared | Step::Writing | Step::Blocked))
-        .map(|w| &w.h);
+    let writes = s.pending_writes().map(|w| &w.h);
     for h in writes.chain(s.sync.awaiting.values()) {
         if same_path(path, &h.path) {
             files.insert(&h.file);

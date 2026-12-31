@@ -277,11 +277,25 @@ fn serve(root: PathBuf, dir: &Path, opts: &Watch) -> Result<bool> {
     let (tx, rx) = mpsc::sync_channel(256);
     let overflow = Arc::new(AtomicBool::new(false));
     let dropped = overflow.clone();
-    let watcher = notify::recommended_watcher(move |event| {
-        if tx.try_send(event).is_err() {
-            dropped.store(true, Ordering::Release);
-        }
-    })
+    let watcher = notify::RecommendedWatcher::new(
+        move |event: notify::Result<Event>| {
+            // inotify は照合自身の読み取りも通知する。再走査要求・失敗・
+            // 書き込み完了を残し、開くだけで再び全体照合する循環を防ぐ。
+            #[cfg(target_os = "linux")]
+            if event.as_ref().is_ok_and(|e| {
+                matches!(
+                    e.kind,
+                    EventKind::Access(notify::event::AccessKind::Open(_))
+                ) && !e.need_rescan()
+            }) {
+                return;
+            }
+            if tx.try_send(event).is_err() {
+                dropped.store(true, Ordering::Release);
+            }
+        },
+        notify::Config::default().with_follow_symlinks(false),
+    )
     .and_then(|mut w| {
         w.watch(&root, RecursiveMode::Recursive)?;
         Ok(w)

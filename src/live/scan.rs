@@ -1,5 +1,5 @@
 //! 通知はヒントに限る。読めた実体と全バイトで判断し、不明な置換は別に保全する。
-use super::{Error, Result, fs, ledger::Vault, model::*};
+use super::{Error, Result, fs, ledger::Vault, model::*, quarantine};
 use regex::Regex;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -159,6 +159,9 @@ impl Vault {
             by_path.insert(b.path.to_lowercase(), file.clone());
             identities.insert(fs::file_number(&b.identity).to_owned(), file.clone());
         }
+        for (path, file) in &self.state.sync.quarantine_aliases {
+            by_path.insert(path.clone(), file.clone());
+        }
         // 置換済みの候補や中断した作成物を別名で見つけても、未確認のまま
         // 「新規ファイル」として配布しない。除外や配布停止の後も索引に残す。
         for (file, items) in &self.state.candidates {
@@ -170,13 +173,12 @@ impl Vault {
             }
         }
         let mut pending = BTreeSet::new();
-        for w in self
-            .state
-            .writes
-            .values()
-            .filter(|w| matches!(w.step, Step::Writing | Step::Blocked | Step::Prepared))
-        {
-            pending.insert(w.h.path.to_lowercase());
+        for w in self.state.pending_writes() {
+            if self.state.sync.retired.contains(&w.h.file) {
+                by_path.insert(w.h.path.to_lowercase(), w.h.file.clone());
+            } else {
+                pending.insert(w.h.path.to_lowercase());
+            }
             for id in [&w.identity, &w.observed_identity].into_iter().flatten() {
                 identities.insert(fs::file_number(id).to_owned(), w.h.file.clone());
             }
@@ -210,29 +212,42 @@ impl Vault {
                 Some(id) => id.clone(),
                 None => id()?,
             };
-            if self.state.sync.retired.contains(&file)
-                || self.state.sync.stopping.contains(&file)
-                || self.state.pending(&file)
-            {
+            let stopped = self.state.sync.retired.contains(&file);
+            if !stopped && (self.state.sync.stopping.contains(&file) || self.state.pending(&file)) {
                 continue;
             }
-            if !seen.insert(file.clone()) {
+            if !stopped && !seen.insert(file.clone()) {
                 collisions.insert(file);
                 continue;
             }
-            if self.state.missing.remove(&file) {
+            if !stopped && self.state.missing.remove(&file) {
                 changed = true;
             }
             let bound = self.state.bindings.get(&file);
-            let replaced = bound.is_some_and(|b| b.identity != snapshot.identity || b.absent)
+            let replaced = stopped
+                || bound.is_some_and(|b| b.identity != snapshot.identity || b.absent)
                 || self.state.candidates.contains_key(&file);
             let hash = digest(&snapshot.bytes);
+            // 配布停止は原本の監視を止めない。同じ実体の改名を覚え、
+            // 新しい保存は通常の版・送信待ちにせず、暗号化した候補として隔離する。
+            if stopped {
+                if by_name.is_none() {
+                    self.state
+                        .sync
+                        .quarantine_aliases
+                        .insert(norm, file.clone());
+                    changed = true;
+                }
+                if quarantine::recorded(&self.state, &file, &snapshot.identity, &hash) {
+                    continue;
+                }
+            }
             let withdrawn = self
                 .state
                 .withdrawn
                 .remove(fs::file_number(&snapshot.identity));
             changed |= withdrawn;
-            let mut private = withdrawn || !self.state.in_scope(&path);
+            let mut private = stopped || withdrawn || !self.state.in_scope(&path);
             let key = if replaced {
                 let old = self.state.candidates.entry(file.clone()).or_default();
                 if old.last().is_some_and(|x| {

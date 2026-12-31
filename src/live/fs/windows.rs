@@ -23,6 +23,16 @@ fn changed() -> io::Error {
     ErrorKind::InvalidData.into()
 }
 
+pub fn available_bytes(dir: &Path) -> Option<u64> {
+    use std::ptr::null_mut;
+    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+    let path = dir.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>();
+    let mut bytes = 0;
+    // SAFETY: NUL 終端の絶対パスと、呼び出し元が利用可能な容量の出力先のみを渡す。
+    let result = unsafe { GetDiskFreeSpaceExW(path.as_ptr(), &mut bytes, null_mut(), null_mut()) };
+    (result != 0).then_some(bytes)
+}
+
 fn directory(path: &Path) -> io::Result<File> {
     // ディレクトリ自身の書き換えと削除（移動）を共有しない。
     let file = OpenOptions::new()
@@ -135,6 +145,40 @@ pub fn root_identity(root: &Path) -> io::Result<String> {
     handle::identity(file, &handle::info(file, true)?)
 }
 
+/// 確認時の親と一致する間だけ、新しい出力を作れるようにする。
+pub struct PinnedDir {
+    _parents: Parents,
+}
+
+impl PinnedDir {
+    pub fn checked(path: &Path, expected: &str) -> io::Result<Self> {
+        let parents = Parents::pin(path)?;
+        let file = parents.handles.last().ok_or_else(invalid)?;
+        if parents.path != path || handle::identity(file, &handle::info(file, true)?)? != expected {
+            return Err(changed());
+        }
+        Ok(Self { _parents: parents })
+    }
+}
+
+/// 同じ親の中で、全件の読み戻しが済んだ専用ディレクトリだけを公開する。
+/// 確認後に同名のファイルや空のフォルダが現れても置き換えない。
+pub fn publish_directory(stage: &Path, expected: &str, leaf: &str) -> io::Result<()> {
+    use windows_sys::Win32::Storage::FileSystem::DELETE;
+    let _parent = Parents::pin(stage.parent().ok_or_else(invalid)?)?;
+    let dir = OpenOptions::new()
+        .access_mode(FILE_READ_ATTRIBUTES | DELETE)
+        .share_mode(FILE_SHARE_NONE)
+        .custom_flags(NO_FOLLOW | FILE_FLAG_BACKUP_SEMANTICS)
+        .open(stage)?;
+    if handle::path(&dir)? != stage
+        || handle::identity(&dir, &handle::info(&dir, true)?)? != expected
+    {
+        return Err(changed());
+    }
+    handle::rename_new(&dir, leaf)
+}
+
 /// 列挙時は属性だけを要求し、本文を開く権限は要求しない。
 fn inspect(path: &Path) -> io::Result<()> {
     let file = OpenOptions::new()
@@ -242,6 +286,8 @@ enum Mode {
     Read,
     Edit,
     Create,
+    Output,
+    Notice,
 }
 
 fn acquire(root: &Path, rel: &str, mode: Mode) -> io::Result<Guard> {
@@ -252,7 +298,7 @@ fn acquire(root: &Path, rel: &str, mode: Mode) -> io::Result<Guard> {
     }
     let mut parts = rel.split('/');
     let name = parts.next_back().ok_or_else(invalid)?;
-    let new = matches!(mode, Mode::Create);
+    let new = matches!(mode, Mode::Create | Mode::Output);
     for dir in parts {
         parents.enter(dir, new)?;
     }
@@ -261,12 +307,17 @@ fn acquire(root: &Path, rel: &str, mode: Mode) -> io::Result<Guard> {
     options.read(true).custom_flags(NO_FOLLOW);
     match mode {
         Mode::Read => options.share_mode(FILE_SHARE_READ),
-        Mode::Edit | Mode::Create => options
+        Mode::Edit | Mode::Create | Mode::Output | Mode::Notice => options
             .write(true)
             .share_mode(FILE_SHARE_NONE)
             .create_new(new),
     };
-    if new {
+    if matches!(mode, Mode::Output) {
+        options.custom_flags(
+            NO_FOLLOW | windows_sys::Win32::Storage::FileSystem::FILE_FLAG_DELETE_ON_CLOSE,
+        );
+    }
+    if new || matches!(mode, Mode::Notice) {
         use windows_sys::Win32::{
             Foundation::{GENERIC_READ, GENERIC_WRITE},
             Storage::FileSystem::DELETE,
@@ -285,7 +336,11 @@ fn acquire(root: &Path, rel: &str, mode: Mode) -> io::Result<Guard> {
 }
 
 pub fn read(root: &Path, rel: &str) -> io::Result<Snapshot> {
-    acquire(root, rel, Mode::Read)?.snapshot()
+    pin_read(root, rel)?.snapshot()
+}
+
+pub fn pin_read(root: &Path, rel: &str) -> io::Result<Guard> {
+    acquire(root, rel, Mode::Read)
 }
 
 pub fn open(root: &Path, rel: &str) -> io::Result<Guard> {
@@ -296,7 +351,39 @@ pub fn create(root: &Path, rel: &str) -> io::Result<Guard> {
     acquire(root, rel, Mode::Create)
 }
 
+pub use handle::keep_output;
+
+pub struct PendingOutput(Guard);
+impl PendingOutput {
+    pub fn new(root: &Path, rel: &str, bytes: &[u8]) -> io::Result<Self> {
+        let mut guard = acquire(root, rel, Mode::Output)?;
+        guard.write_checked(&[], bytes, false)?;
+        Ok(Self(guard))
+    }
+    pub fn finish(self) -> io::Result<()> {
+        keep_output(&self.0.file)
+    }
+}
+
+pub struct IncompleteNotice(Guard);
+impl IncompleteNotice {
+    pub fn checked(root: &Path, leaf: &str, expected: &str, bytes: &[u8]) -> io::Result<Self> {
+        let mut guard = acquire(root, leaf, Mode::Notice)?;
+        if guard.identity() != expected || guard.snapshot()?.bytes != bytes {
+            return Err(changed());
+        }
+        Ok(Self(guard))
+    }
+    pub fn finish(self) -> io::Result<()> {
+        handle::discard_new(&self.0.file)
+    }
+}
+
 impl Guard {
+    pub fn identity(&self) -> &str {
+        &self.identity
+    }
+
     pub fn publish_new(&mut self, leaf: &str) -> io::Result<()> {
         component(leaf)?;
         let destination = self.path.with_file_name(leaf);
@@ -313,7 +400,7 @@ impl Guard {
             .is_some_and(|s| s.starts_with(".kakikake-") && s.ends_with(".tmp"))
             && self.file.metadata().is_ok_and(|m| m.len() == 0)
         {
-            handle::discard_new(&self.file);
+            let _ = handle::discard_new(&self.file);
         }
     }
     pub fn snapshot(&mut self) -> io::Result<Snapshot> {

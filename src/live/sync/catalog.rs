@@ -28,6 +28,9 @@ pub struct Catalog {
     pub entries: Vec<Object>,
     pub receipts: BTreeMap<String, BTreeMap<String, i64>>,
     pub retired: BTreeSet<String>,
+    /// 本文を整理しても ID と親子関係は残す。未対応の読取側は未知フィールドで停止する。
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub pruned: BTreeSet<String>,
 }
 impl Catalog {
     pub fn empty(vault: String) -> Self {
@@ -40,11 +43,13 @@ impl Catalog {
             entries: vec![],
             receipts: Default::default(),
             retired: Default::default(),
+            pruned: Default::default(),
         }
     }
     pub fn objects(&self) -> Objects {
         self.entries
             .iter()
+            .filter(|o| !self.pruned.contains(&o.h.id))
             .map(|o| (o.name.clone(), o.oid.clone()))
             .collect()
     }
@@ -121,6 +126,20 @@ impl Catalog {
                 return Err(Error::Corrupt);
             }
         }
+        if !self.pruned.is_empty() {
+            let parents = self
+                .entries
+                .iter()
+                .flat_map(|o| o.h.parents.keys())
+                .collect::<BTreeSet<_>>();
+            if self
+                .pruned
+                .iter()
+                .any(|id| !parents.contains(id) || !ids.contains_key(id))
+            {
+                return Err(Error::Corrupt);
+            }
+        }
         Ok(())
     }
     pub fn verify(&self, b: &mut Backend, head: &Head, state: Option<&State>) -> Result<()> {
@@ -139,6 +158,12 @@ impl Catalog {
                 return Err(Error::Corrupt);
             }
             let ids: BTreeSet<_> = self.entries.iter().map(|e| &e.h.id).collect();
+            if t.pruned
+                .iter()
+                .any(|id| ids.contains(id) && !self.pruned.contains(id))
+            {
+                return Err(Error::Corrupt);
+            }
             if s.versions
                 .iter()
                 .filter(|e| e.sent.is_some())
@@ -168,8 +193,9 @@ impl Catalog {
     }
     pub fn note(&self, state: &mut State, head: &Head) -> Result<()> {
         state.devices.extend(self.devices.clone());
-        let changed = state.sync.retired != self.retired;
+        let changed = state.sync.retired != self.retired || state.sync.pruned != self.pruned;
         state.sync.retired = self.retired.clone();
+        state.sync.pruned = self.pruned.clone();
         if changed {
             state.epoch = id()?;
         }

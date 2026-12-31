@@ -65,11 +65,20 @@ fn duplicate_listener_is_rejected_and_an_idle_server_stops() {
     let _again = listen(&id, |b| b).unwrap();
 }
 
+#[cfg(windows)]
 fn raw(name: &str) -> std::fs::File {
     std::fs::OpenOptions::new()
         .read(true)
         .write(true)
         .open(format!(r"\\.\pipe\kakikake-{name}"))
+        .unwrap()
+}
+
+#[cfg(unix)]
+fn raw(name: &str) -> UnixStream {
+    Name::new(name)
+        .unwrap()
+        .connect(Instant::now() + IO_LIMIT)
         .unwrap()
 }
 
@@ -137,9 +146,13 @@ fn client_timeout_does_not_resend_after_delivery() {
         b
     })
     .unwrap();
+    #[cfg(windows)]
+    let me = &User::current().unwrap();
+    #[cfg(unix)]
+    let me = geteuid().as_raw();
     let result = exchange(
         &Name::new(&id).unwrap(),
-        &User::current().unwrap(),
+        me,
         &[0; 4],
         IO_LIMIT,
         Duration::from_millis(90),
@@ -153,11 +166,17 @@ fn client_timeout_does_not_resend_after_delivery() {
 fn a_nonreading_peer_cannot_block_either_writer() {
     use std::io::Write;
     let id = Name::new(&name()).unwrap();
-    let me = User::current().unwrap();
+    #[cfg(windows)]
+    let me = &User::current().unwrap();
+    #[cfg(windows)]
     let _silent = me.create(&id).unwrap();
+    #[cfg(unix)]
+    let me = geteuid().as_raw();
+    #[cfg(unix)]
+    let _silent = id.bind().unwrap();
     let result = exchange(
         &id,
-        &me,
+        me,
         &vec![42; 500_000],
         Duration::from_millis(200),
         IO_LIMIT,
@@ -195,6 +214,7 @@ fn only_one_client_enters_the_handler_at_a_time() {
     });
 }
 
+#[cfg(windows)]
 #[test]
 fn oversize_reply_header_is_rejected_before_allocation() {
     use std::io::Write;
@@ -217,13 +237,50 @@ fn oversize_reply_header_is_rejected_before_allocation() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn oversize_reply_header_is_rejected_before_allocation() {
+    let (mut sender, socket) = UnixStream::pair().unwrap();
+    sender
+        .write_all(&((RESPONSE + 1) as u32).to_le_bytes())
+        .unwrap();
+    let mut frame = Frame {
+        socket: &socket,
+        until: Instant::now() + IO_LIMIT,
+        stop: None,
+    };
+    assert_eq!(error(frame.receive(RESPONSE)), ErrorKind::InvalidData);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_mismatched_expected_owner_never_dispatches_a_request() {
+    let id = name();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let server = listen(&id, move |b| {
+        tx.send(()).unwrap();
+        b
+    })
+    .unwrap();
+    let other = geteuid().as_raw() ^ 1;
+    let result = exchange(&Name::new(&id).unwrap(), other, &[1], IO_LIMIT, IO_LIMIT);
+    assert_eq!(error(result), ErrorKind::PermissionDenied);
+    assert_eq!(call(&id, b"ok").unwrap(), b"ok");
+    drop(server);
+    assert_eq!(rx.iter().count(), 1);
+}
+
 #[test]
 fn an_early_disconnect_does_not_end_the_listener() {
     let id = name();
     let _server = listen(&id, |b| b).unwrap();
+    #[cfg(windows)]
     let name = Name::new(&id).unwrap();
     for _ in 0..16 {
+        #[cfg(windows)]
         drop(connect(&name, Wait::until(Instant::now() + IO_LIMIT)).unwrap());
+        #[cfg(unix)]
+        drop(raw(&id));
     }
     assert_eq!(call(&id, &[0; 3]).unwrap().len(), 3);
 }

@@ -1,8 +1,7 @@
 //! 実際の CLI を再起動し、履歴と NTFS 上の原本を別々に照合する。
 use super::support::Pc;
 use std::{
-    fs::{self, File, OpenOptions},
-    os::windows::fs::OpenOptionsExt,
+    fs::{self, File},
     path::Path,
 };
 
@@ -224,11 +223,7 @@ fn locked_files_cause_partial_results_without_losing_other_results() {
     let first = pc.create(NOTE, "取得できる本文");
     let path = pc.root.join("busy.md");
     fs::write(&path, "途中").unwrap();
-    let exclusive = OpenOptions::new()
-        .read(true)
-        .share_mode(0)
-        .open(&path)
-        .unwrap();
+    let exclusive = super::support::hold_file(&path, false);
     pc.fails(&["scan"], "", 8, "partial_result");
     let visible = pc.cli(&["search", "本文"], "", 8);
     assert_eq!(visible["items"][0]["ref"], first);

@@ -9,12 +9,24 @@ use super::{
     scan,
 };
 use serde_json::json;
-use std::{collections::BTreeSet, io::ErrorKind, path::Path};
+use std::{
+    collections::BTreeSet,
+    io::ErrorKind,
+    path::{Path, PathBuf},
+};
 
 #[derive(clap::Args)]
-#[command(group(clap::ArgGroup::new("choice").args(["same","separate","keep_local","delete","use_ref","stdin","as_path","cancel"]).multiple(false)))]
+#[command(group(clap::ArgGroup::new("choice").args(["same","separate","keep_local","delete","use_ref","stdin","as_path","cancel","discard","rescue","release","defer"]).multiple(false)))]
 pub struct Options {
     pub file: String,
+    #[arg(long)]
+    pub discard: bool,
+    #[arg(long)]
+    pub rescue: Option<PathBuf>,
+    #[arg(long)]
+    pub release: Option<PathBuf>,
+    #[arg(long)]
+    pub defer: bool,
     #[arg(long = "as")]
     as_path: Option<String>,
     #[arg(long)]
@@ -32,9 +44,9 @@ pub struct Options {
     #[arg(long)]
     pub stdin: bool,
     #[arg(long, conflicts_with = "confirm")]
-    preview: bool,
+    pub preview: bool,
     #[arg(long)]
-    confirm: Option<String>,
+    pub confirm: Option<String>,
 }
 
 fn require_absent(root: &Path, path: &str) -> Result<()> {
@@ -67,6 +79,18 @@ fn pin_current(root: &Path, path: &str, current: &fs::Snapshot) -> Result<fs::Gu
 
 pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Result<Output> {
     let mut v = Vault::open(root)?;
+    let quarantine = args.rescue.is_some() || args.release.is_some() || args.defer || args.discard;
+    let ordinary = args.same
+        || args.separate
+        || args.keep_local
+        || args.delete
+        || args.use_ref.is_some()
+        || args.stdin
+        || args.as_path.is_some()
+        || args.cancel;
+    if quarantine || (!ordinary && v.state.quarantined(&args.file)) {
+        return super::quarantine::run(&mut v, args, json);
+    }
     v.recover()?;
     let f = args.file;
     if !valid_id(&f) || v.state.sync.retired.contains(&f) {
@@ -117,11 +141,8 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
     let snapshot = current.as_ref().map(|s| (&s.identity, digest(&s.bytes)));
     let active = v
         .state
-        .writes
-        .values()
-        .filter(|w| {
-            w.h.file == f && matches!(w.step, Step::Writing | Step::Blocked | Step::Prepared)
-        })
+        .pending_writes()
+        .filter(|w| w.h.file == f)
         .cloned()
         .collect::<Vec<_>>();
     let kind = if args.cancel {

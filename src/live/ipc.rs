@@ -3,7 +3,11 @@
 #[path = "ipc/windows.rs"]
 mod platform;
 
-#[cfg(not(windows))]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[path = "ipc/unix.rs"]
+mod platform;
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 mod platform {
     use std::io;
 

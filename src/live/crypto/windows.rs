@@ -7,10 +7,10 @@ use std::ptr::null_mut;
 
 use windows_sys::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Storage::FileSystem::{
-    BY_HANDLE_FILE_INFORMATION, CREATE_NEW, CreateDirectoryW, CreateFileW,
+    BY_HANDLE_FILE_INFORMATION, CREATE_NEW, CreateDirectoryW, CreateFileW, DELETE,
     FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS,
-    FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
-    FILE_TYPE_DISK, GetDriveTypeW, GetFileInformationByHandle, GetFileType,
+    FILE_FLAG_DELETE_ON_CLOSE, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, FILE_SHARE_READ,
+    FILE_SHARE_WRITE, FILE_TYPE_DISK, GetDriveTypeW, GetFileInformationByHandle, GetFileType,
     GetVolumeInformationByHandleW, READ_CONTROL,
 };
 use windows_sys::Win32::System::SystemServices::FILE_PERSISTENT_ACLS;
@@ -49,6 +49,7 @@ pub(super) fn with_file<T>(
     operation: impl FnOnce(File) -> Result<T>,
 ) -> Result<T> {
     let _parents = pin_parents(path, kind == Kind::Managed)?;
+    let recovery_output = access == Access::Create && kind == Kind::Recovery;
     let file = match access {
         Access::Read => OpenOptions::new()
             .read(true)
@@ -64,11 +65,16 @@ pub(super) fn with_file<T>(
                 let handle = unsafe {
                     CreateFileW(
                         name.as_ptr(),
-                        GENERIC_READ | GENERIC_WRITE,
+                        GENERIC_READ | GENERIC_WRITE | if recovery_output { DELETE } else { 0 },
                         0,
                         attributes,
                         CREATE_NEW,
-                        FILE_FLAG_OPEN_REPARSE_POINT,
+                        FILE_FLAG_OPEN_REPARSE_POINT
+                            | if recovery_output {
+                                FILE_FLAG_DELETE_ON_CLOSE
+                            } else {
+                                0
+                            },
                         null_mut(),
                     )
                 };
@@ -82,7 +88,14 @@ pub(super) fn with_file<T>(
     };
     check_type(&file, false)?;
     acl::check(&file, false)?;
-    operation(file)
+    if recovery_output {
+        // 控えの途中でプロセスが終了しても、正式名に途中の内容を残さない。
+        let result = operation(file.try_clone().map_err(|_| CryptoError::Io)?)?;
+        super::super::fs::keep_output(&file).map_err(|_| CryptoError::Io)?;
+        Ok(result)
+    } else {
+        operation(file)
+    }
 }
 
 fn wide(path: &Path) -> Vec<u16> {

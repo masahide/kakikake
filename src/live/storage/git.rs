@@ -41,7 +41,11 @@ pub struct Git {
 
 impl Git {
     pub fn open(cache: &Path, remote: &str) -> Result<Self, Fault> {
-        let repo = Repo::open(cache, Remote::parse(remote)?)?;
+        Self::connect(cache, Remote::parse(remote)?)
+    }
+
+    fn connect(cache: &Path, remote: Remote) -> Result<Self, Fault> {
+        let repo = Repo::open(cache, remote)?;
         let pinned = repo
             .optional(&["rev-parse", "--verify", "--quiet", VERIFIED], 1)?
             .as_deref()
@@ -63,7 +67,7 @@ impl Git {
             .trim_ascii_end()
             .split_once('\t')
             .ok_or(Fault::Corrupt)?;
-        if name != BRANCH {
+        if name != self.repo.remote.branch() {
             return Err(Fault::Corrupt);
         }
         oid(id).map(Some)
@@ -107,7 +111,7 @@ impl Git {
                     "--no-auto-maintenance",
                     "--",
                     &self.repo.remote.url,
-                    BRANCH,
+                    self.repo.remote.branch(),
                 ],
                 &[],
                 4096,
@@ -249,13 +253,24 @@ impl Git {
     ) -> Result<String, Fault> {
         self.check_plan(expected, head, objects)?;
         let candidate = self.repo.commit(expected, head, objects)?;
-        let lease = format!(
-            "--force-with-lease={BRANCH}:{}",
-            expected.unwrap_or_default()
-        );
-        let target = format!("{}:{BRANCH}", candidate.revision);
         self.view = View::Unread;
         self.staged.clear();
+        self.push_candidate(&candidate)?;
+        self.pin(&candidate.revision)?;
+        let id = candidate.revision.clone();
+        self.view = View::Verified(candidate);
+        Ok(id)
+    }
+
+    fn push_candidate(&self, candidate: &Snapshot) -> Result<(), Fault> {
+        // commit で照合した親と送信の条件を必ず一致させる。
+        let expected = candidate.parent.as_deref();
+        let branch = self.repo.remote.branch();
+        let lease = format!(
+            "--force-with-lease={branch}:{}",
+            expected.unwrap_or_default()
+        );
+        let target = format!("{}:{branch}", candidate.revision);
         let result = self.repo.git(
             &[
                 "push",
@@ -270,20 +285,28 @@ impl Git {
             &[],
             8192,
         );
-        if let Err(error) = result {
+        match result {
+            // 競合相手が同一コミットを先に作った場合も Git は「既に同じ」で終了0。
+            // 今回の作成・更新は成立していないので、先頭から再照合する。
+            Ok(report)
+                if report
+                    .split(|b| *b == b'\n')
+                    .any(|row| row.starts_with(b"=\t")) =>
+            {
+                Err(Fault::Stale)
+            }
+            Ok(_) => Ok(()),
             // 応答喪失の可能性もある。明示的な比較ができたときだけ競合と判断する。
-            let actual = self.tip()?;
-            if actual.as_deref() != Some(&candidate.revision) {
-                return Err(if actual.as_deref() != expected {
-                    Fault::Stale
+            Err(error) => {
+                let actual = self.tip()?;
+                if actual.as_ref() == Some(&candidate.revision) {
+                    Ok(())
+                } else if actual.as_deref() != expected {
+                    Err(Fault::Stale)
                 } else {
-                    error
-                });
+                    Err(error)
+                }
             }
         }
-        self.pin(&candidate.revision)?;
-        let id = candidate.revision.clone();
-        self.view = View::Verified(candidate);
-        Ok(id)
     }
 }

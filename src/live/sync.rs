@@ -1,5 +1,5 @@
 mod apply;
-mod catalog;
+pub(super) mod catalog;
 mod transfer;
 use super::{
     super::Output,
@@ -242,6 +242,7 @@ impl Cycle<'_> {
         let mut v = Vault::open(root)?;
         v.recover()?;
         apply::run(&mut v, stats)?;
+        super::retention::apply_pending(&mut v)?;
         v.state.initializing = None;
         v.state.sync.last_success = Some(now());
         v.state.sync.failed = None;
@@ -249,7 +250,12 @@ impl Cycle<'_> {
     }
 }
 
-fn publish(backend: &mut Backend, c: &mut Catalog, key: &Key, base: Option<&Head>) -> Result<Head> {
+pub(super) fn publish(
+    backend: &mut Backend,
+    c: &mut Catalog,
+    key: &Key,
+    base: Option<&Head>,
+) -> Result<Head> {
     c.sequence += 1;
     c.parent = base.map(|h| h.revision.clone());
     let data = c.encode(key)?;
@@ -345,12 +351,38 @@ pub fn purge(
     if preview {
         v.reserve_ticket()?;
         let token = v.preview("purge", &binding)?;
+        let visible = c
+            .entries
+            .iter()
+            .filter(|o| o.h.file == file)
+            .filter_map(|o| v.visible_header(&o.h.id).ok().map(|h| &h.id))
+            .collect::<Vec<_>>();
+        let devices = c.devices.values().collect::<Vec<_>>();
+        let why = if matches!(remote, Remote::Git(_)) {
+            "過去の Git コミットとキャッシュの消去は確認できません。"
+        } else {
+            "GCS のオブジェクト・旧世代・保持期間内のデータの消去は確認できません。"
+        };
         return Ok(success(
             "vault",
             json,
-            json!({"file_id":file,"versions":count,"confirmation_id":token,"erased":false}),
+            json!({"file_id":file,"versions":count,"confirmation_id":token,"erased":false,
+            "visible_refs":visible,"devices":devices,"backend":remote.kind(),"device_acks":null,
+            "erasure":super::status::erasure_details(&v.state,true),
+            "may_require_updated_reader":true,"upgrade_on":["stopped_file_renamed","quarantine_resolved"],
+            "action":"stop_distribution","deletes_working_files":false}),
             format!(
-                "このファイルの公開済み{count}版の配布を停止します。各PCの原本と保存先の履歴は残ります。\n確認ID  {token}\n"
+                "このファイルの公開済み{count}版の配布を停止します。各PCの原本と台帳は残ります。\n表示可能な版  {}\n登録端末  {}\n{why}\n配布停止後の改名を記録した端末や隔離を解除・破棄した端末では、以後その台帳を旧版で開けません。\n確認ID  {token}\n",
+                visible
+                    .iter()
+                    .map(|s| s.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                devices
+                    .iter()
+                    .map(|s| super::error::safe(s))
+                    .collect::<Vec<_>>()
+                    .join("、")
             ),
         ));
     }
@@ -364,6 +396,7 @@ pub fn purge(
     c.entries.retain(|o| {
         if o.h.file == file {
             c.receipts.remove(&o.h.id);
+            c.pruned.remove(&o.h.id);
             false
         } else {
             true
@@ -377,7 +410,7 @@ pub fn purge(
     Ok(success(
         "vault",
         json,
-        json!({"file_id":file,"stopped":true,"erased":false}),
+        json!({"file_id":file,"stopped":true,"erased":false,"erasure":super::status::erasure(&v.state)}),
         "配布停止を登録しました。原本や同期先の履歴は残っており、完全消去は未完了です。\n".into(),
     ))
 }

@@ -1,5 +1,5 @@
 use super::support::Fixture;
-use std::{fs, os::windows::fs::OpenOptionsExt};
+use std::fs;
 
 const NOTE: &str = "draft.md";
 
@@ -173,11 +173,7 @@ fn prepared_append_does_not_resume_after_scope_changed() {
         "blocked-plan",
     ];
     // 読み取りは可能だが、書き込みの排他が取れない状態を作る。
-    let held = fs::File::options()
-        .read(true)
-        .share_mode(1)
-        .open(a.root.join(NOTE))
-        .unwrap();
+    let held = super::support::hold_file(&a.root.join(NOTE), true);
     a.fails(&args, "", 1, "io_error");
     drop(held);
     a.confirm(&["vault", "scope", "--include", NOTE]);

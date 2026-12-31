@@ -75,10 +75,18 @@ pub fn relative(path: &str) -> io::Result<String> {
 #[cfg(windows)]
 #[path = "fs/windows.rs"]
 mod platform;
-#[cfg(not(windows))]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[path = "fs/unix.rs"]
+mod platform;
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 #[path = "fs/unsupported.rs"]
 mod platform;
-pub use platform::{Guard, create, list, open, read, root, root_identity};
+#[cfg(windows)]
+pub use platform::keep_output;
+pub use platform::{
+    Guard, IncompleteNotice, PendingOutput, PinnedDir, available_bytes, create, list, open,
+    pin_read, publish_directory, read, root, root_identity,
+};
 
 #[cfg(test)]
 #[path = "fs/tests.rs"]

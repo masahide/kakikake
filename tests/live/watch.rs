@@ -199,6 +199,10 @@ fn stop_reports_a_busy_file_and_a_later_scan_can_record_it() {
     let path = pc.root.join("編集中.md");
     let watch = Watch::start(&pc);
     let mut writer = fs::File::create_new(&path).unwrap();
+    // Unix で他プロセスの読み取りを止めるには、保存中のアプリも
+    // 協調ロックを保持する必要がある。書き込み用の open だけでは止まらない。
+    #[cfg(unix)]
+    writer.try_lock().unwrap();
     writer.write_all("保存済み・未解放".as_bytes()).unwrap();
     writer.sync_all().unwrap();
     let result = pc.run(&["watch", "stop"]);

@@ -11,6 +11,28 @@ use tempfile::TempDir;
 
 const BRANCH: &str = "refs/heads/kakikake-v1";
 
+pub fn hold_file(path: &Path, readable: bool) -> fs::File {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        fs::File::options()
+            .read(true)
+            .share_mode(u32::from(readable))
+            .open(path)
+            .unwrap()
+    }
+    #[cfg(unix)]
+    {
+        let file = fs::File::open(path).unwrap();
+        if readable {
+            file.try_lock_shared().unwrap();
+        } else {
+            file.try_lock().unwrap();
+        }
+        file
+    }
+}
+
 fn isolated(program: &str, dir: &Path) -> Command {
     let mut cmd = Command::new(program);
     cmd.current_dir(dir).env_clear();
@@ -29,10 +51,14 @@ fn isolated(program: &str, dir: &Path) -> Command {
     }
     cmd.env("TEMP", dir)
         .env("TMP", dir)
+        .env("TMPDIR", dir)
         .env("HOME", dir)
         .env("USERPROFILE", dir)
         .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", "NUL")
+        .env(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        )
         .env("GIT_ALLOW_PROTOCOL", "file")
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GCM_INTERACTIVE", "never");
@@ -83,7 +109,7 @@ impl Fixture {
     }
 
     pub fn git(&self, args: &[&str]) -> Vec<u8> {
-        let mut cmd = isolated("git.exe", &self.remote);
+        let mut cmd = isolated(if cfg!(windows) { "git.exe" } else { "git" }, &self.remote);
         cmd.args(["-c", "core.hooksPath=/dev/null", "--git-dir=."])
             .args(args);
         let result = execute(cmd, "");
@@ -197,9 +223,17 @@ impl Pc {
     }
 
     pub fn cli(&self, args: &[&str], input: &str, expected: i32) -> Value {
+        self.execute_cli(args, input, expected, true)
+    }
+
+    pub fn detached(&self, args: &[&str], expected: i32) -> Value {
+        self.execute_cli(args, "", expected, false)
+    }
+
+    fn execute_cli(&self, args: &[&str], input: &str, expected: i32, selected: bool) -> Value {
         let mut cmd = isolated(env!("CARGO_BIN_EXE_kakikake"), self.root.parent().unwrap());
         cmd.env("KAKIKAKE_HOME", &self.home);
-        if !matches!(args, ["vault", "init" | "join", ..]) {
+        if selected && !matches!(args, ["vault", "init" | "join", ..]) {
             cmd.arg("--vault").arg(&self.root);
         }
         cmd.args(args).arg("--json");

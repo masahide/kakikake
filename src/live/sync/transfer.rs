@@ -37,6 +37,7 @@ pub fn receive(root: &Path, backend: &mut Backend, c: &Catalog, expected: &Head)
         return Ok(0);
     }
     let mut i = 0;
+    let mut bodies = 0;
     while i < todo.len() {
         let n = end_batch(&todo[i..], |o| o.h.size);
         if n == 0 {
@@ -45,9 +46,12 @@ pub fn receive(root: &Path, backend: &mut Backend, c: &Catalog, expected: &Head)
         let batch = &todo[i..i + n];
         let objects: Objects = batch
             .iter()
+            .filter(|o| !c.pruned.contains(&o.h.id))
             .map(|o| (o.name.clone(), o.oid.clone()))
             .collect();
+        bodies += objects.len();
         let received = match backend {
+            _ if objects.is_empty() => BTreeMap::new(),
             Backend::Git(g) => g.read_many(&objects)?,
             Backend::Gcs(_) => objects
                 .into_iter()
@@ -70,7 +74,7 @@ pub fn receive(root: &Path, backend: &mut Backend, c: &Catalog, expected: &Head)
         accept_batch(&mut v, batch, generation, received)?;
         i += n;
     }
-    Ok(i)
+    Ok(bodies)
 }
 
 fn accept_batch(
@@ -97,6 +101,11 @@ fn accept_batch(
         {
             return Err(Error::Raced);
         }
+        if s.sync.pruned.contains(&h.id) {
+            parents.insert(&h.id);
+            data.push((h, None, obj.sent, None));
+            continue;
+        }
         let sealed = received.remove(&obj.name).ok_or(Error::Corrupt)?;
         let ctx = catalog::context(&s.vault, h, &obj.name);
         let b = Zeroizing::new(v.shared.open(&ctx, &sealed)?);
@@ -105,14 +114,16 @@ fn accept_batch(
         }
         let detection = scan::detect(&h.path, &b);
         parents.insert(&h.id);
-        data.push((h, b, obj.sent, detection));
+        data.push((h, Some(b), obj.sent, detection));
     }
 
     // 保存だけ完了した場合も awaiting のまま。再開時は既存の暗号文を上書きせず、
     // 同じ一覧から再取得した原文と読み戻し結果を照合してから受信を確定する。
     let mut blocks = Vec::new();
     for (h, b, _, _) in &data {
-        if !v.has_body(&h.id)? {
+        if let Some(b) = b
+            && !v.has_body(&h.id)?
+        {
             blocks.push((h.id.as_str(), b.as_slice()));
         }
     }
@@ -120,17 +131,19 @@ fn accept_batch(
         v.commit(&blocks)?;
     }
     for (h, b, _, _) in &data {
-        if Zeroizing::new(v.bytes(h)?).as_slice() != b.as_slice() {
+        if let Some(b) = b
+            && Zeroizing::new(v.bytes(h)?).as_slice() != b.as_slice()
+        {
             return Err(Error::Corrupt);
         }
     }
-    for (h, _, sent, detection) in data {
+    for (h, body, sent, detection) in data {
         v.state.push(Entry {
             h: h.clone(),
             private: false,
             detection,
             sent: Some(sent),
-            received: Some(now()),
+            received: body.map(|_| now()),
         })?;
         v.state.sync.awaiting.remove(&h.id);
     }

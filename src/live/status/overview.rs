@@ -100,25 +100,21 @@ fn purges(s: &State, report: &mut Report) -> Result<()> {
         "erasure_unverified"
     };
     let mut quarantines = Vec::new();
-    let local_changes = s
-        .versions
-        .iter()
-        .filter(|e| e.sent.is_none() && e.received.is_none())
-        .map(|e| &e.h.file)
-        .collect::<BTreeSet<_>>();
+    let waiting = s.quarantines();
     for id in &s.sync.retired {
         if !valid_id(id) {
             return Err(Error::Corrupt);
         }
         entries.push(json!({"file_id":id,"state":"retired","erased":false,"reason":reason}));
-        if local_changes.contains(id) || s.candidates.contains_key(id) || s.pending(id) {
+        if waiting.contains(id.as_str()) {
             quarantines.push(json!({
                 "quarantine_id":id, "device":device(s, &s.device), "reason":"local_changes_after_stop"
             }));
-            writeln!(report.text, "  隔離中  {id}  このPCに未送信の変更または保留があります。原本を同期範囲外に保全してください。").unwrap();
+            writeln!(report.text, "  隔離中  {id}  未送信の変更または保留があります。sync resolve {id} --preview で選択肢を確認できます。").unwrap();
         }
     }
     report.data["quarantines"] = json!(quarantines);
+    report.data["erasure"] = super::erasure(s);
     let retired = s.sync.retired.len();
     if !entries.is_empty() {
         writeln!(
@@ -223,6 +219,33 @@ fn conflicts(v: &Vault, report: &mut Report) -> Result<Vec<Value>> {
 
 pub(super) fn summary(v: &Vault) -> Result<Report> {
     let mut report = snapshot(&v.state)?;
+    let storage = super::super::retention::storage(v)?;
+    writeln!(
+        report.text,
+        "台帳と補助ファイル {} バイト　履歴の原文 {} バイト　整理候補 {} バイト",
+        storage["local"]["used_bytes"],
+        storage["local"]["history_bytes"],
+        storage["local"]["reclaimable_bytes"]
+    )
+    .unwrap();
+    if let Some(bytes) = storage["local"]["available_bytes"].as_u64() {
+        writeln!(report.text, "管理先の空き {bytes} バイト").unwrap();
+    } else {
+        report.text.push_str("管理先の空きは不明です。\n");
+    }
+    report
+        .text
+        .push_str("整理候補は原文の合計です。実際に増える空き容量は不明です。\n");
+    match &v.state.settings.remote {
+        Some(Remote::Git(_)) => report
+            .text
+            .push_str("Gitの過去のコミットには暗号文が残ります。同期先の空きは未確認です。\n"),
+        Some(Remote::Gcs { .. }) => report
+            .text
+            .push_str("GCSの旧世代、保持設定と空きは未確認です。\n"),
+        None => (),
+    }
+    report.data["storage"] = storage;
     report.data["conflicts"] = json!(conflicts(v, &mut report)?);
     Ok(report)
 }
@@ -238,6 +261,7 @@ pub(super) fn snapshot(s: &State) -> Result<Report> {
     let last = s.sync.last_success.map(stamp);
     let unknown = json!({"used_bytes":null,"history_bytes":null,"available_bytes":null,"reclaimable_bytes":null});
     let mut report = Report::new(json!({
+        "management_format":s.format, "requires_updated_reader":s.format==2,
         "scope":scope, "scope_at":null, "last_sync_success":last, "sync_stop":null,
         "holds":[], "quarantines":[], "recording_failures":[], "scan_failed":false,
         "storage":{"local":unknown,"cloud":unknown}
@@ -245,6 +269,11 @@ pub(super) fn snapshot(s: &State) -> Result<Report> {
     report
         .text
         .push_str("記録済みの状況  作業中のファイルは再照合していません。\n");
+    if s.format == 2 {
+        report
+            .text
+            .push_str("この台帳は整理・隔離に対応した版で開いてください。\n");
+    }
     writeln!(report.text, "同期範囲  {label}").unwrap();
     writeln!(report.text, "同期の最終成功時刻  {}", when(&last)).unwrap();
     let mut steps = vec![];
@@ -276,7 +305,6 @@ pub(super) fn snapshot(s: &State) -> Result<Report> {
     if !report.data["scans"].as_array().unwrap().is_empty() {
         steps.push("送信保留の版は、このPCで検出の理由を確認してください。");
     }
-    report.text.push_str("このPCとクラウドの容量  未確認\n");
     for step in &steps {
         writeln!(report.text, "次の操作  {step}").unwrap();
     }

@@ -1,13 +1,17 @@
 //! 明示的に初期化した実ファイルのVault。デモの履歴や短いIDとは共有しない。
 mod add;
 mod crypto;
+mod destination;
 mod error;
 mod fs;
 mod ipc;
 mod ledger;
 mod model;
+mod quarantine;
 mod read;
+mod recovery;
 mod resolve;
+mod retention;
 mod scan;
 mod setup;
 mod status;
@@ -22,6 +26,7 @@ use self::{
     ledger::Vault,
 };
 use super::{Command, Output};
+pub(super) use recovery::{Backup, Restore};
 use serde_json::json;
 use std::{
     ffi::OsString,
@@ -53,6 +58,12 @@ pub(super) fn run(
     served: Option<(&Path, Option<&str>)>,
     json: bool,
 ) -> Result<Output> {
+    if matches!(cmd, Command::Restore(_) | Command::Backup(_)) {
+        if served.is_some() {
+            return Err(Error::Invalid);
+        }
+        return recovery::run(selected.as_deref(), cmd, json);
+    }
     if let Command::Vault(setup) = cmd {
         if served.is_some() {
             return Err(Error::Invalid);

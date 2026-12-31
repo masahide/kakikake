@@ -27,15 +27,35 @@ impl Vault {
         Ok(first.clone())
     }
     pub fn visible_header(&self, id: &str) -> Result<&Header> {
-        let entry = self.state.entry(id).ok_or(Error::NotFound)?;
-        if !self.state.visible(entry) {
+        let Some(entry) = self.state.entry(id) else {
+            return Err(match self.state.sync.awaiting.get(id) {
+                Some(h) if !self.state.suppressed(&h.file) => {
+                    if self.state.sync.pruned.contains(id) {
+                        Error::HistoryPruned
+                    } else {
+                        Error::NotDownloaded
+                    }
+                }
+                _ => Error::NotFound,
+            });
+        };
+        if entry.detection.is_some() || self.state.suppressed(&entry.h.file) {
             return Err(Error::Withheld);
+        }
+        if self.state.sync.pruned.contains(id) {
+            return Err(Error::HistoryPruned);
         }
         Ok(&entry.h)
     }
     pub fn bound_bytes(&self, binding: &Binding) -> Result<Vec<u8>> {
         let first = binding.bases.first().ok_or(Error::Corrupt)?;
-        self.bytes(self.visible_header(first)?)
+        let entry = self.state.entry(first).ok_or(Error::Corrupt)?;
+        if entry.detection.is_some() || self.state.suppressed(&entry.h.file) {
+            return Err(Error::Withheld);
+        }
+        // 受信確認済みでも原本への反映が保留されていることがある。
+        // 整理通知を受けた旧基点は、原本の照合に限って反映完了まで使う。
+        self.bytes(&entry.h)
     }
     pub fn check_binding(&self, b: &Binding) -> Result<Vec<u8>> {
         if b.absent {
@@ -60,10 +80,10 @@ impl Vault {
             return Err(Error::Reused);
         }
         if self.state.pending(&plan.h.file)
-            || self.state.writes.values().any(|w| {
-                same_path(&w.h.path, &plan.h.path)
-                    && matches!(w.step, Step::Writing | Step::Prepared | Step::Blocked)
-            })
+            || self
+                .state
+                .pending_writes()
+                .any(|w| same_path(&w.h.path, &plan.h.path))
         {
             return Err(Error::InDoubt);
         }

@@ -63,14 +63,21 @@ impl View {
                 // even when it prevents a previously readable parent appearing.
                 // Excluded headers still supersede their parents. They do not make
                 // a local search fail. An explicit show reports not_downloaded.
+                let pruned = state.sync.pruned.contains(&header.id);
+                // 整理済みの本文は既に配布対象外。検索の除外理由だけを残す。
                 let scan = if scan::detect_text(&header.path).is_some()
-                    || (files.is_none() && blocked.contains(&header.id))
+                    || (!pruned && files.is_none() && blocked.contains(&header.id))
                 {
                     ScanState::Held
                 } else {
                     ScanState::Allowed
                 };
-                view.insert(state, header, None, scan, Body::NotDownloaded)
+                let body = if pruned {
+                    Body::Pruned
+                } else {
+                    Body::NotDownloaded
+                };
+                view.insert(state, header, None, scan, body)
                     .map_err(|e| if snapshot.pages > 0 { Error::Cursor } else { e })?;
             }
         }
@@ -160,6 +167,9 @@ fn content(v: &Ledger<'_>, entry: &model::Entry) -> (ScanState, Body) {
     let h = &entry.h;
     if scan::detect_text(&h.path).is_some() {
         return (ScanState::Held, Body::Unreadable);
+    }
+    if v.state.sync.pruned.contains(&h.id) {
+        return (ScanState::Allowed, Body::Pruned);
     }
     if h.change == model::Change::Deleted {
         return (ScanState::Allowed, Body::Deleted);

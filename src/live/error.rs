@@ -4,15 +4,22 @@ use serde_json::{Value, json};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
     Io,
+    ManagementPathTooLong,
     Invalid,
     Cursor,
     Locked,
     Withheld,
     Corrupt,
     NeedInput,
+    SharedPrune,
+    SharedPruneChanged,
     Confirm,
+    QuarantineChanged,
     InDoubt,
+    IncompleteOutput,
     NotFound,
+    HistoryPruned,
+    NotDownloaded,
     Path,
     Stale,
     Conflict,
@@ -40,6 +47,16 @@ impl Error {
                 1,
                 "io_error",
                 "ファイルか管理領域を確認できません。保存先と権限を確認してください。",
+            ),
+            Self::ManagementPathTooLong => (
+                1,
+                "io_error",
+                "管理領域のパスが長すぎるため、登録前に停止しました。原本・未送信の編集・元の管理領域・控えを残し、短い別の KAKIKAKE_HOME を指定してください。参加には同じ控えを使います。",
+            ),
+            Self::IncompleteOutput => (
+                1,
+                "io_error",
+                "救出先に出力未完了の印があります。隔離は解除せず、新しい場所へ救出し直してください。",
             ),
             Self::InDoubt => (
                 1,
@@ -72,6 +89,16 @@ impl Error {
                 "登録時と同じフォルダか確認できません。ファイルの変更と同期を停止しました。",
             ),
             Self::NotFound => (3, "ref_not_found", "このPCでは指定の版が見つかりません。"),
+            Self::HistoryPruned => (
+                3,
+                "history_pruned",
+                "この版の本文は整理済みです。別に残した控えを確認してください。",
+            ),
+            Self::NotDownloaded => (
+                3,
+                "not_downloaded",
+                "このPCにはまだ本文がありません。status で同期範囲と受信状況を確認してください。",
+            ),
             Self::Path => (3, "path_not_found", "指定のファイルが見つかりません。"),
             Self::Locked => (
                 4,
@@ -88,10 +115,25 @@ impl Error {
                 "content_withheld",
                 "認証情報の可能性があるため、表示や送信、追記を止めました。",
             ),
+            Self::QuarantineChanged => (
+                5,
+                "confirmation_required",
+                "隔離中の原本が変わりました。scan で記録してから、救出先と対象を再確認してください。",
+            ),
             Self::NeedInput => (
                 5,
                 "needs_input",
                 "対象や保存先の指定が必要です。--help で設定手順を確認してください。",
+            ),
+            Self::SharedPrune => (
+                5,
+                "needs_input",
+                "同期先の履歴整理は全端末に影響します。全端末を対応版で揃え、--shared --preview で確認してください。",
+            ),
+            Self::SharedPruneChanged => (
+                5,
+                "confirmation_required",
+                "同期先の一覧が変わり、端末や対象を確認できません。整理は行っていません。sync で照合し、同じ日数で vault prune --shared --preview をやり直してください。",
             ),
             Self::Scope => (
                 5,
@@ -167,12 +209,15 @@ impl Error {
     }
     pub fn output(self, cmd: &str, as_json: bool) -> Output {
         let (code, key, msg) = self.info();
-        let mut out = success(
-            cmd,
-            as_json,
-            json!({"error":{"code":key,"message":msg}}),
-            String::new(),
-        );
+        let mut error = json!({"code":key,"message":msg});
+        if self == Self::ManagementPathTooLong {
+            error["reason"] = json!("management_path_too_long");
+        }
+        if self == Self::SharedPruneChanged {
+            error["reason"] = json!("shared_catalog_changed");
+            error["next"] = json!(["sync", "vault prune --shared --preview"]);
+        }
+        let mut out = success(cmd, as_json, json!({"error":error}), String::new());
         out.code = code;
         if !as_json {
             out.stderr = format!("{msg}（{key}）\n");

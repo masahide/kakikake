@@ -1,5 +1,7 @@
 //! バックグラウンドの記録を起動する。親CLIの出力パイプを子に渡さない。
-use super::{Error, Path, Result, Watch};
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+use super::Error;
+use super::{Path, Result, Watch};
 #[cfg(windows)]
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 #[cfg(windows)]
@@ -13,6 +15,8 @@ use windows_sys::Win32::{
 pub struct Process {
     #[cfg(windows)]
     handle: OwnedHandle,
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    child: std::cell::RefCell<std::process::Child>,
 }
 
 impl Process {
@@ -87,11 +91,41 @@ impl Process {
         }
     }
 
-    #[cfg(not(windows))]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    pub fn spawn(dir: &Path, root: &Path, opts: &Watch) -> Result<Self> {
+        use std::os::unix::process::CommandExt;
+        use std::process::{Command, Stdio};
+        let mut command = Command::new(std::env::current_exe()?);
+        command
+            .current_dir(dir)
+            .arg("--vault")
+            .arg(root)
+            .args(["watch", "run", "--interval-ms"])
+            .arg(opts.interval_ms.to_string())
+            .arg("--sync-interval-secs")
+            .arg(opts.sync_interval_secs.to_string())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        // SAFETY: fork と exec の間では、端末から切り離す setsid だけを実行する。
+        // 失敗時も確保やログ出力はせず errno を親へ返す。
+        unsafe {
+            command.pre_exec(|| rustix::process::setsid().map(|_| ()).map_err(Into::into));
+        }
+        Ok(Self {
+            child: std::cell::RefCell::new(command.spawn()?),
+        })
+    }
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    pub fn exited(&self) -> Result<bool> {
+        Ok(self.child.borrow_mut().try_wait()?.is_some())
+    }
+
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     pub fn spawn(_: &Path, _: &Path, _: &Watch) -> Result<Self> {
         Err(Error::Invalid)
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     pub fn exited(&self) -> Result<bool> {
         Err(Error::Invalid)
     }

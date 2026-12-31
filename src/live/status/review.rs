@@ -1,5 +1,4 @@
 //! 同じファイルに複数の保留があっても、最後に見つけた理由で上書きしない。
-use super::super::model::Step;
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -61,13 +60,11 @@ pub(super) fn holds(s: &State, downloads: &BTreeSet<&str>, report: &mut Report) 
     for (file, candidates) in &s.candidates {
         entries.insert((file, "identity_unknown"), candidates.first().map(|c| c.at));
     }
-    for w in s.writes.values() {
-        if matches!(w.step, Step::Prepared | Step::Writing | Step::Blocked) {
-            entries.insert(
-                (&w.h.file, "write_in_doubt"),
-                (!w.incoming).then_some(w.h.at),
-            );
-        }
+    for w in s.pending_writes() {
+        entries.insert(
+            (&w.h.file, "write_in_doubt"),
+            (!w.incoming).then_some(w.h.at),
+        );
     }
     let mut reviews = vec![];
     for ((file, code), since) in entries {

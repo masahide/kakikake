@@ -16,6 +16,38 @@ receipt=.kakikake-preview
 fail() { printf 'Kakikake: %s\n' "$*" >&2; exit 1; }
 exists() { [ -e "$1" ] || [ -L "$1" ]; }
 
+# Only trust release metadata packaged with these scripts.
+select_release() {
+    [ "$1" != "$version" ] || return 0
+    while read -r release win notices ja en linux_tar linux_exe mac_tar mac_exe; do
+        [ "$release" = "$1" ] || continue
+        version=$release
+        notice_sha=$notices
+        guide_sha=$ja
+        guide_en_sha=$en
+        if [ "$en" = - ]; then guide_en_sha=; fi
+        if [ "$system" = Darwin ]; then
+            archive_sha=$mac_tar
+            binary_sha=$mac_exe
+        else
+            archive_sha=$linux_tar
+            binary_sha=$linux_exe
+        fi
+        return 0
+    done <<'RELEASES'
+# Previous release hashes
+RELEASES
+    fail 'Unsupported Kakikake release.'
+}
+
+active_release() {
+    link=$(readlink "$parent/bin/kakikake") || fail 'Missing Kakikake command link.'
+    case "$link" in
+        ../v*/kakikake) link=${link#../}; printf '%s\n' "${link%/kakikake}" ;;
+        *) fail 'Unknown Kakikake command link.' ;;
+    esac
+}
+
 platform() {
     user_id=$(id -u)
     [ "$user_id" != 0 ] || fail 'Use a regular user account, without sudo.'
@@ -456,9 +488,29 @@ remove_path() {
 remove_preview() {
     operation=remove
     platform
+    inactive=0
+    if [ -z "${KAKIKAKE_INSTALL_DIR+x}" ] && [ -n "${HOME:-}" ]; then
+        parent=$HOME/.kakikake-preview
+        active=
+        if [ -d "$parent" ]; then
+            check_parent "$HOME"
+            check_parent "$parent"
+            if exists "$parent/.kakikake-path-changing"; then fail 'Incomplete PATH change.'; fi
+            if exists "$parent/.kakikake-path"; then
+                [ ! -L "$parent/bin" ] || fail 'Unknown command directory.'
+                active=$(active_release)
+                (select_release "$active")
+            fi
+        fi
+        chosen=${KAKIKAKE_UNINSTALL_VERSION:-${active:-$version}}
+        select_release "$chosen"
+        if [ -n "$active" ] && [ "$active" != "$version" ]; then inactive=1; fi
+    elif [ -n "${KAKIKAKE_UNINSTALL_VERSION:-}" ]; then
+        fail 'Select either the standard release or a custom directory.'
+    fi
     locate
     if ! exists "$dest"; then
-        if [ "$custom" = 0 ] && { exists "$parent/.kakikake-path" || exists "$parent/.kakikake-path-changing"; }; then
+        if [ "$inactive" = 0 ] && [ "$custom" = 0 ] && { exists "$parent/.kakikake-path" || exists "$parent/.kakikake-path-changing"; }; then
             fail 'Incomplete PATH installation. Check the preview directory.'
         fi
         printf 'Kakikake %s not found at %s. Nothing removed.\n' "$version" "$dest"
@@ -468,7 +520,8 @@ remove_preview() {
     check_idle "$dest"
     trap cleanup_path EXIT
     trap 'exit 1' HUP INT TERM
-    prepare_path
+    managed=0
+    if [ "$inactive" = 0 ]; then prepare_path; fi
     # Detach the verified directory before removing any file. A failed or
     # interrupted removal stays visible to the next run, including install.
     mkdir "$pending" || fail 'Cannot reserve a private removal directory.'

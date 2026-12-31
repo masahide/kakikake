@@ -3,7 +3,8 @@
 param(
     [Parameter(Mandatory)][string]$ReleaseDir,
     [Parameter(Mandatory)][string]$Version,
-    [Parameter(Mandatory)][string]$ManifestSha256
+    [Parameter(Mandatory)][string]$ManifestSha256,
+    [string]$PreviousArchive
 )
 & {
     $ErrorActionPreference = 'Stop'
@@ -69,6 +70,20 @@ param(
     Assert-Trial (($offline + $removeCode) -notmatch '\.GetAsync\(|Invoke-WebRequest|Invoke-RestMethod|DownloadString\(|DownloadData\(') 'offline substitution'
     $installer = [scriptblock]::Create($offline)
     $uninstaller = [scriptblock]::Create($removeCode)
+    # Build an offline fixture using the prior zip and the pinned member hashes.
+    # Never run a second installer from the supplied directory.
+    if ($PreviousArchive) {
+        $previousZip = (Get-Item -LiteralPath $PreviousArchive).FullName
+        Assert-Trial ([IO.Path]::GetFileName($previousZip) -cmatch '^kakikake-(v[0-9]+\.[0-9]+\.[0-9]+)-windows-x64\.zip$') 'previous archive name'
+        $previousTag = $Matches[1]
+        $line = @($offline.Split([char]10) | Where-Object { $_.StartsWith("$previousTag ") })
+        Assert-Trial ($line.Count -eq 1) 'supported previous release'
+        $parts = $line[0].Split(' ')
+        $prior = $offline.Replace($Version, $previousTag).Replace($zipHash, (Get-Digest $previousZip))
+        $prior = $prior.Replace($files['kakikake.exe'], $parts[1]).Replace($files['THIRD-PARTY-NOTICES.txt'], $parts[2])
+        $prior = $prior.Replace($files['README-ja.md'], $parts[3]).Replace($files['README.md'], $parts[4].Trim('-'))
+        $previousInstaller = [scriptblock]::Create($prior)
+    }
     $trial = @{ requests = 0; scenario = 'good'; checks = 0 }
     $trial.Key = [pscustomobject]@{ Raw = ''; Kind = 'Missing'; Writes = 0; Denied = $false }
     $trial.Hive = [pscustomobject]@{ Key = $trial.Key }
@@ -382,7 +397,7 @@ param(
         Assert-Trial ([IO.File]::ReadAllText("$env:KAKIKAKE_INSTALL_DIR\late.txt") -ceq 'keep') 'foreign file at commit'
         [IO.File]::Delete("$env:KAKIKAKE_INSTALL_DIR\late.txt")
         Assert-Trial ((Get-Fingerprint $env:KAKIKAKE_INSTALL_DIR) -ceq $prior) 'restore marks on concurrent addition'
-        $deleteFolder = 'if (![KakikakePreview.Files]::Disposition($directory, $true))'
+        $deleteFolder = 'if (![KakikakePreview.FilesV2]::Disposition($directory, $true))'
         $foreign = '[IO.File]::WriteAllText("$dest\late.txt","keep")'
         $late = Get-Variant $removeCode $deleteFolder ($foreign + [char]10 + $deleteFolder)
         Invoke-Trial 'partial removal is not success' $false 0 -Variant $late -Message 'incomplete.*1 item'
@@ -549,7 +564,34 @@ param(
             Assert-Trial ([IO.File]::ReadAllText("$prior\kakikake.cmd") -ceq 'existing') 'other command preserved'
             [IO.File]::Delete("$prior\kakikake.cmd")
             Assert-Trial (![IO.Directory]::Exists($site) -and $key.Raw -ceq $original) 'no conflict writes'
-            Invoke-Trial 'default package and command' $true 1
+            if ($PreviousArchive) {
+                & {
+                    $Version = $previousTag
+                    $archive = $previousZip
+                    Invoke-Trial 'install earlier version' $true 1 -Variant $previousInstaller
+                }
+                Invoke-Trial 'remove active earlier version' $true 0 -Uninstall
+                Assert-Trial (![IO.Directory]::Exists($bin) -and $key.Raw -ceq $original) 'older command removed'
+                & {
+                    $Version = $previousTag
+                    $archive = $previousZip
+                    Invoke-Trial 'install earlier version for update' $true 1 -Variant $previousInstaller
+                }
+                $earlier = "$env:LOCALAPPDATA\KakikakePreview\$previousTag"
+                $beforeUpgrade = Get-Fingerprint $earlier
+                $oldBin = Get-Fingerprint $bin
+                $failSwitch = Get-Variant $offline '            Set-CommandPath' '            throw "switch failed"'
+                Invoke-Trial 'restore prior command after switch error' $false 1 -Variant $failSwitch -Message 'switch failed'
+                Assert-Trial ((Get-Fingerprint $bin) -ceq $oldBin) 'original command restored'
+                Invoke-Trial 'upgrade without another download' $true 0
+                Assert-Trial ((Get-Fingerprint $earlier) -ceq $beforeUpgrade) 'old installation retained'
+                $env:KAKIKAKE_UNINSTALL_VERSION = $previousTag
+                try { Invoke-Trial 'remove inactive earlier version' $true 0 -Uninstall }
+                finally { $env:KAKIKAKE_UNINSTALL_VERSION = $null }
+                Assert-Trial (![IO.Directory]::Exists($earlier) -and [IO.Directory]::Exists($bin)) 'keep active command'
+            } else {
+                Invoke-Trial 'default package and command' $true 1
+            }
             $before = Get-Fingerprint $site
             Assert-Trial ($key.Kind -eq 'ExpandString' -and $key.Raw -ceq ($original + $bin) -and
                           $env:PATH -ceq ($initialPath + ';' + $bin)) 'expanded raw value and process path'
@@ -740,7 +782,7 @@ param(
     Assert-Trial (!([IO.File]::GetAttributes($target) -band [IO.FileAttributes]::ReparsePoint)) 'local target'
     $null = New-Item -Path $root -ItemType Directory
     $saved = @{}
-    foreach ($name in 'TEMP','TMP','LOCALAPPDATA','KAKIKAKE_HOME','KAKIKAKE_INSTALL_DIR','PATH') {
+    foreach ($name in 'TEMP','TMP','LOCALAPPDATA','KAKIKAKE_HOME','KAKIKAKE_INSTALL_DIR','KAKIKAKE_UNINSTALL_VERSION','PATH') {
         $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
     }
     try {
@@ -750,6 +792,7 @@ param(
         }
         $env:PATH = (@($shellDirs) + "$env:SystemRoot\System32" + $env:SystemRoot) -join ';'
         $env:TEMP = $root
+        $env:KAKIKAKE_UNINSTALL_VERSION = $null
         $env:TMP = $root
         $env:LOCALAPPDATA = [IO.Path]::Combine($root, 'local')
         $env:KAKIKAKE_HOME = [IO.Path]::Combine($root, 'managed')

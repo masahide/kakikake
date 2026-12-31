@@ -24,9 +24,23 @@ pub(super) fn render(
     licenses: &[u8],
 ) -> Result<Assets> {
     let mut result = Assets::new();
+    // One row per published stable release. Windows exe, notices, JA/EN guides,
+    // then archive and executable for Linux and macOS. A dash means no EN guide.
+    let previous = include_str!("previous.txt").replace("\r\n", "\n");
+    let row = Regex::new(
+        r"^v[0-9]+\.[0-9]+\.[0-9]+( [0-9a-f]{64}){3} (-|[0-9a-f]{64})( [0-9a-f]{64}){4}$",
+    )?;
+    let mut seen = std::collections::HashSet::new();
+    for line in previous.lines() {
+        ensure!(
+            row.is_match(line) && seen.insert(line.split(' ').next().unwrap()),
+            "invalid previous release metadata"
+        );
+    }
     for name in SCRIPTS {
         let mut script = String::from_utf8(read(&root().join(name))?)?;
         ensure!(!script.contains('\r'), "expected LF in {name}");
+        replace_one(&mut script, "^# Previous release hashes$", previous.trim())?;
         if name.ends_with(".ps1") {
             replace_one(
                 &mut script,

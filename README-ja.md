@@ -22,6 +22,10 @@ curl -fsSL https://github.com/masahide/kakikake/releases/latest/download/install
 
 Mac・Linux ではターミナルを開き直すか、`. "$HOME/.kakikake-preview/env"` を実行します。
 
+## アップグレード
+
+標準のインストール先で v0.2.0 または v0.3.1 を使っている場合は、各フォルダで自動記録を停止し、上のインストールコマンドをもう一度実行します。Mac・Linux では使用中のファイルを確認するため `lsof` が必要です。旧版のファイルとインストール記録を照合してから、PATH 上のコマンドを新版へ切り替えます。旧版のフォルダは残ります。更新後、必要なフォルダで `kakikake watch start` を実行してください。
+
 ## 表示言語
 
 [開発ビルド](./docs/development/build-ja.md)では `kakikake --lang ja --help` で日本語、`kakikake --lang en --help` で英語の使い方を表示します。普段使う言語は[環境変数 `KAKIKAKE_LANG`](./docs/guide/README-ja.md#表示言語を選ぶ) で指定できます。
@@ -45,7 +49,7 @@ kakikake setup
 
 自動記録を使っている場合は `kakikake watch stop` で停止します。メモ、履歴、キーファイルは残ります。
 
-以下は最新の正式版用です。旧版やプレリリースを削除する場合は、[インストールした版のリリース](https://github.com/masahide/kakikake/releases)にある `uninstall.ps1` または `uninstall.sh` を使ってください。
+標準のインストール先では、現在使っている版を削除します。更新後に残した旧版だけを削除するには、新しいターミナルで環境変数 `KAKIKAKE_UNINSTALL_VERSION` に対象の版（例 `v0.3.1`）を指定してから、以下を実行してください。現在使っている別の版の PATH は維持されます。対応する旧版は v0.2.0 と v0.3.1 です。指定した環境変数は作業後に解除してください。カスタムのインストール先とプレリリースには[その版のアンインストーラー](https://github.com/masahide/kakikake/releases)を使います。
 
 **Windows**
 

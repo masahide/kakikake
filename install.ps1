@@ -47,6 +47,22 @@ namespace KakikakePreview {
         'kakikake.exe' = '0c3674c154daae013e3d889bd27e95eb737bd6e478cb364628f1f7d540c1cced'
     }
     if ($englishGuideHash) { $hashes['README.md'] = $englishGuideHash }
+    $packages = @{ $version = $hashes }
+    $previous = @'
+# Previous release hashes
+'@
+    foreach ($row in $previous.Split([char]10)) {
+        if ($row.StartsWith('#')) { continue }
+        $fields = $row.Trim().Split(' ')
+        if ($fields[0] -eq $version) { continue }
+        $files = [ordered]@{
+            'README-ja.md' = $fields[3]
+            'THIRD-PARTY-NOTICES.txt' = $fields[2]
+            'kakikake.exe' = $fields[1]
+        }
+        if ($fields[4] -ne '-') { $files['README.md'] = $fields[4] }
+        $packages[$fields[0]] = $files
+    }
     $receipt = '.kakikake-install'
     $names = @($hashes.Keys) + $receipt
     # Compare components before opening anything, including absent directories.
@@ -117,7 +133,7 @@ namespace KakikakePreview {
     Assert-LocalDrive $drive
 
     # Pin every directory from the drive root down, without following links.
-    if (!('KakikakePreview.Files' -as [type])) {
+    if (!('KakikakePreview.FilesV2' -as [type])) {
         Add-Type -TypeDefinition @'
 using System;
 using System.IO;
@@ -126,7 +142,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
 namespace KakikakePreview {
-    public static class Files {
+    public static class FilesV2 {
         [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
         static extern SafeFileHandle CreateFile(string path, uint access, uint share,
             IntPtr security, uint mode, uint flags, IntPtr template);
@@ -141,11 +157,15 @@ namespace KakikakePreview {
         static extern bool GetFileInformationByHandleEx(SafeFileHandle file, int kind, [Out] byte[] data, uint size);
 
         public static SafeFileHandle Open(string path, bool dir, bool remove) {
-            return Open(path, dir, remove, false);
+            return Open(path, dir, remove, false, false);
         }
         public static SafeFileHandle Open(string path, bool dir, bool remove, bool metadataOnly) {
+            return Open(path, dir, remove, metadataOnly, false);
+        }
+        public static SafeFileHandle Open(string path, bool dir, bool remove, bool metadataOnly, bool writing) {
             // OPEN_REPARSE_POINT, OPEN_NO_RECALL, BACKUP_SEMANTICS.
             uint access = metadataOnly ? 0x80u : (dir ? 0x81u : 0x80000000u);
+            if (writing) access |= 0x40000000u; // GENERIC_WRITE excludes running images
             if (remove) access |= 0x10000u; // DELETE
             SafeFileHandle h = CreateFile(path, access, remove && !dir ? 0u : 1u,
                 IntPtr.Zero, 3, 0x02300000u, IntPtr.Zero);
@@ -214,24 +234,24 @@ namespace KakikakePreview {
         foreach ($homePath in $storage) {
             $path = $homePath.Substring(0, 3)
             Assert-LocalDrive $path
-            $base = [KakikakePreview.Files]::Open($path, $true, $false, $true)
+            $base = [KakikakePreview.FilesV2]::Open($path, $true, $false, $true)
             if (!$base) { throw 'The storage drive is unavailable.' }
             $storagePins.Add($base)
             foreach ($part in $homePath.Substring(3).Split('\')) {
                 if (!$part) { continue }
                 $path = [IO.Path]::Combine($path, $part)
-                $pin = [KakikakePreview.Files]::Open($path, $true, $false, $true)
+                $pin = [KakikakePreview.FilesV2]::Open($path, $true, $false, $true)
                 if (!$pin) { break }
                 $storagePins.Add($pin)
             }
         }
         $parent = $drive
-        $root = [KakikakePreview.Files]::Open($parent, $true, $false)
+        $root = [KakikakePreview.FilesV2]::Open($parent, $true, $false)
         if (!$root) { throw 'The local drive is unavailable.' }
         $pins.Add($root)
         for ($index = 0; $index -lt $parts.Length - 1; $index++) {
             $parent = [IO.Path]::Combine($parent, $parts[$index])
-            $pin = [KakikakePreview.Files]::Open($parent, $true, $false)
+            $pin = [KakikakePreview.FilesV2]::Open($parent, $true, $false)
             if (!$pin) { return $false }
             $pins.Add($pin)
         }
@@ -248,9 +268,9 @@ namespace KakikakePreview {
 
     function Get-ReceiptBytes($Directory) {
         $prefix = "Kakikake $version windows-x64"
-        $identity = $dest.ToUpperInvariant() + '|' + [KakikakePreview.Files]::Identity($Directory, $true)
+        $identity = $dest.ToUpperInvariant() + '|' + [KakikakePreview.FilesV2]::Identity($Directory, $true)
         foreach ($name in $names) {
-            $identity += '|' + [KakikakePreview.Files]::Identity($streams[$name].SafeFileHandle, $false)
+            $identity += '|' + [KakikakePreview.FilesV2]::Identity($streams[$name].SafeFileHandle, $false)
         }
         $sha = [Security.Cryptography.SHA256]::Create()
         try {
@@ -276,7 +296,7 @@ namespace KakikakePreview {
         Assert-Members
         foreach ($name in $names) {
             $path = [IO.Path]::Combine($dest, $name)
-            $handle = [KakikakePreview.Files]::Open($path, $false, $Remove)
+            $handle = [KakikakePreview.FilesV2]::Open($path, $false, $Remove)
             try {
                 $streams[$name] = [IO.FileStream]::new($handle, [IO.FileAccess]::Read)
             } catch {
@@ -314,9 +334,9 @@ namespace KakikakePreview {
     }
 
     function Get-PathReceipt([string]$Ownership) {
-        $identity = $bin.ToUpperInvariant() + '|' + [KakikakePreview.Files]::Identity($plan.Directory, $true)
+        $identity = $bin.ToUpperInvariant() + '|' + [KakikakePreview.FilesV2]::Identity($plan.Directory, $true)
         foreach ($name in $binNames) {
-            $identity += '|' + [KakikakePreview.Files]::Identity($plan.Streams[$name].SafeFileHandle, $false)
+            $identity += '|' + [KakikakePreview.FilesV2]::Identity($plan.Streams[$name].SafeFileHandle, $false)
         }
         $header = 'Kakikake PATH 1 ' + $Ownership
         $proof = Get-TextDigest ($header + '|' + $identity)
@@ -329,12 +349,24 @@ namespace KakikakePreview {
         Assert-Members
     }
 
-    function Open-Bin([bool]$Remove) {
-        $plan.Directory = [KakikakePreview.Files]::Open($bin, $true, $Remove)
+    function Get-PackagePath([string]$Release) {
+        if (!$packages.ContainsKey($Release)) { throw 'Unsupported Kakikake release.' }
+        $path = ConvertTo-LocalPath "$previewRoot\$Release"
+        foreach ($homePath in $storage) {
+            if (($path + '\').StartsWith($homePath + '\', [StringComparison]::OrdinalIgnoreCase) -or
+                ($homePath + '\').StartsWith($path + '\', [StringComparison]::OrdinalIgnoreCase)) {
+                throw 'Keep installation and Kakikake data storage in separate folders.'
+            }
+        }
+        return $path
+    }
+
+    function Open-Bin([bool]$Remove, [bool]$Updating = $false) {
+        $plan.Directory = [KakikakePreview.FilesV2]::Open($bin, $true, $Remove)
         if (!$plan.Directory) { return }
         Assert-BinMembers
         foreach ($name in $binNames) {
-            $handle = [KakikakePreview.Files]::Open([IO.Path]::Combine($bin, $name), $false, $Remove)
+            $handle = [KakikakePreview.FilesV2]::Open([IO.Path]::Combine($bin, $name), $false, $Remove, $false, $Updating)
             try { $plan.Streams[$name] = [IO.FileStream]::new($handle, [IO.FileAccess]::Read) }
             catch { $handle.Dispose(); throw }
         }
@@ -350,7 +382,12 @@ namespace KakikakePreview {
         if ($text -cne (Get-PathReceipt $plan.Ownership)) { throw 'Command receipt mismatch.' }
         $exe = $plan.Streams['kakikake.exe']
         if ($exe.Length -gt 16MB) { throw 'Unexpected command size.' }
-        Assert-Digest $exe $hashes['kakikake.exe'] 'command'
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try { $actual = [BitConverter]::ToString($sha.ComputeHash($exe)).Replace('-', '') }
+        finally { $sha.Dispose() }
+        $versions = @($packages.Keys | Where-Object { $packages[$_]['kakikake.exe'] -eq $actual })
+        if ($versions.Count -ne 1) { throw 'Unknown or changed command. Keep the existing installation.' }
+        $plan.Active = $versions[0]
         Assert-BinMembers
     }
 
@@ -402,7 +439,20 @@ namespace KakikakePreview {
 
     function Get-CommandPathPlan([bool]$Ready, [bool]$Remove) {
         if (!$default) { return }
-        if ($Ready) { Open-Bin $Remove }
+        if ($Ready) {
+            Open-Bin $false
+            if ($plan.Directory -and $Remove) {
+                $active = $plan.Active
+                Close-CommandPath
+                $plan.Streams = [ordered]@{}
+                $plan.Directory = $null
+                if ($env:KAKIKAKE_UNINSTALL_VERSION -and $active -cne $env:KAKIKAKE_UNINSTALL_VERSION) {
+                    return
+                }
+                Open-Bin $true
+                if (!$plan.Directory -or $plan.Active -cne $active) { throw 'Command changed during removal.' }
+            }
+        }
         if ($Remove -and !$plan.Directory) { return }
         if (!$Remove) {
             foreach ($cmd in Get-Command -Name 'kakikake','kakikake.exe' -All -ErrorAction SilentlyContinue) {
@@ -661,44 +711,127 @@ namespace KakikakePreview {
 '@
     }
 
+    function Confirm-PreviousPackage([string]$version) {
+        $dest = Get-PackagePath $version
+        $hashes = $packages[$version]
+        $names = @($hashes.Keys) + $receipt
+        $streams = [ordered]@{}
+        $directory = [KakikakePreview.FilesV2]::Open($dest, $true, $false)
+        if (!$directory) { throw 'Missing previous installation. Keep the current command.' }
+        try { Open-Installation $directory $false }
+        finally {
+            foreach ($item in $streams.Values) { $item.Dispose() }
+            $directory.Dispose()
+        }
+    }
+
+    function Write-CommandFiles {
+        foreach ($name in $binNames) {
+            $tmp = '.kk-' + [guid]::NewGuid().ToString('N') + '.tmp'
+            $handle = [KakikakePreview.Create]::NewChild($plan.Directory, $tmp, $false)
+            try { $plan.Streams[$name] = [IO.FileStream]::new($handle, [IO.FileAccess]::ReadWrite) }
+            catch {
+                $null = [KakikakePreview.FilesV2]::Disposition($handle, $true)
+                $handle.Dispose()
+                throw
+            }
+        }
+        $copy = $plan.Streams['kakikake.exe']
+        $streams['kakikake.exe'].Position = 0
+        $streams['kakikake.exe'].CopyTo($copy)
+        $copy.Flush($true)
+        Assert-Digest $copy $hashes['kakikake.exe'] 'command'
+    }
+
+    function Write-CommandReceipt {
+        # NTFS can restore a former creation timestamp when a name is reused.
+        # Bind the receipt to both objects only after their final renames.
+        $mark = $plan.Streams['.kakikake-path']
+        $record = Get-PathReceipt $plan.Ownership
+        $bytes = [Text.Encoding]::ASCII.GetBytes($record)
+        $mark.Write($bytes, 0, $bytes.Length)
+        $mark.Flush($true)
+        Assert-Digest $mark (Get-TextDigest $record) 'command receipt'
+    }
+
+    function Update-Command {
+        # Reopen with exclusive delete access and revalidate before switching.
+        $active = $plan.Active
+        Confirm-PreviousPackage $active
+        foreach ($item in $plan.Streams.Values) { $item.Dispose() }
+        $plan.Directory.Dispose()
+        $plan.Streams = [ordered]@{}
+        Open-Bin $true $true
+        if (!$plan.Directory -or $plan.Active -cne $active) { throw 'Command changed during update.' }
+        $old = $plan.Streams
+        $new = [ordered]@{}
+        $saved = @()
+        $complete = $false
+        try {
+            $plan.Streams = $new
+            Write-CommandFiles
+            # Rename only pinned objects. Never replace a competing entry.
+            foreach ($name in $binNames) {
+                [KakikakePreview.Create]::Publish($old[$name].SafeFileHandle, ('.kk-' + [guid]::NewGuid().ToString('N') + '.bak'))
+                $saved += $name
+            }
+            foreach ($name in '.kakikake-path','kakikake.exe') {
+                [KakikakePreview.Create]::Publish($new[$name].SafeFileHandle, $name)
+            }
+            Write-CommandReceipt
+            Set-CommandPath
+            $complete = $true
+        } finally {
+            try {
+                if (!$complete) {
+                    foreach ($item in $new.Values) {
+                        $null = [KakikakePreview.FilesV2]::Disposition($item.SafeFileHandle, $true)
+                        $item.Dispose()
+                    }
+                    foreach ($name in $saved) {
+                        [KakikakePreview.Create]::Publish($old[$name].SafeFileHandle, $name)
+                    }
+                } else {
+                    foreach ($item in $old.Values) {
+                        if (![KakikakePreview.FilesV2]::Disposition($item.SafeFileHandle, $true)) {
+                            throw 'Command updated, but a backup remains in bin.'
+                        }
+                    }
+                }
+            } finally {
+                foreach ($item in $old.Values) { $item.Dispose() }
+            }
+        }
+        Assert-BinMembers
+        "Updated Kakikake $active to $version. The earlier version folder was retained."
+    }
+
     function Install-Command {
         if (!$default) { return }
+        if ($plan.Directory -and $plan.Active -cne $version) {
+            Update-Command
+            return
+        }
         if (!$plan.Directory) {
             $parent = $pins[$parts.Length - 1]
             $plan.Directory = [KakikakePreview.Create]::NewChild($parent, 'bin', $true)
             $verified = $false
             try {
-                foreach ($name in $binNames) {
-                    $temporary = '.kk-' + [guid]::NewGuid().ToString('N') + '.tmp'
-                    $handle = [KakikakePreview.Create]::NewChild($plan.Directory, $temporary, $false)
-                    try { $plan.Streams[$name] = [IO.FileStream]::new($handle, [IO.FileAccess]::ReadWrite) }
-                    catch {
-                        $null = [KakikakePreview.Files]::Disposition($handle, $true)
-                        $handle.Dispose()
-                        throw
-                    }
-                }
-                $copy = $plan.Streams['kakikake.exe']
-                $streams['kakikake.exe'].Position = 0
-                $streams['kakikake.exe'].CopyTo($copy)
-                $copy.Flush($true)
-                Assert-Digest $copy $hashes['kakikake.exe'] 'command'
+                Write-CommandFiles
                 $mark = $plan.Streams['.kakikake-path']
-                $record = [Text.Encoding]::ASCII.GetBytes((Get-PathReceipt $plan.Ownership))
-                $mark.Write($record, 0, $record.Length)
-                $mark.Flush($true)
-                Assert-Digest $mark (Get-TextDigest ([Text.Encoding]::ASCII.GetString($record))) 'command receipt'
+                $copy = $plan.Streams['kakikake.exe']
                 [KakikakePreview.Create]::Publish($mark.SafeFileHandle, '.kakikake-path')
                 [KakikakePreview.Create]::Publish($copy.SafeFileHandle, 'kakikake.exe')
+                Write-CommandReceipt
                 Assert-BinMembers
                 $verified = $true
             } finally {
                 if (!$verified) {
                     foreach ($item in $plan.Streams.Values) {
-                        $null = [KakikakePreview.Files]::Disposition($item.SafeFileHandle, $true)
+                        $null = [KakikakePreview.FilesV2]::Disposition($item.SafeFileHandle, $true)
                         $item.Dispose()
                     }
-                    $null = [KakikakePreview.Files]::Disposition($plan.Directory, $true)
+                    $null = [KakikakePreview.FilesV2]::Disposition($plan.Directory, $true)
                 }
             }
         }
@@ -713,7 +846,7 @@ namespace KakikakePreview {
         $ready = Open-Parents
         Get-CommandPathPlan $ready $false
         if ($ready) {
-            $existing = [KakikakePreview.Files]::Open($dest, $true, $false)
+            $existing = [KakikakePreview.FilesV2]::Open($dest, $true, $false)
             if ($existing) {
                 $pins.Add($existing)
                 try {
@@ -742,7 +875,7 @@ namespace KakikakePreview {
             try {
                 $streams[$name] = [IO.FileStream]::new($handle, [IO.FileAccess]::ReadWrite)
             } catch {
-                $null = [KakikakePreview.Files]::Disposition($handle, $true)
+                $null = [KakikakePreview.FilesV2]::Disposition($handle, $true)
                 $handle.Dispose()
                 throw
             }
@@ -778,17 +911,17 @@ namespace KakikakePreview {
         Close-CommandPath
         foreach ($stream in $streams.Values) {
             if ($created -and !$published) {
-                $null = [KakikakePreview.Files]::Disposition($stream.SafeFileHandle, $true)
+                $null = [KakikakePreview.FilesV2]::Disposition($stream.SafeFileHandle, $true)
             }
             $stream.Dispose()
         }
         if ($created) {
-            if (!$published -and ![KakikakePreview.Files]::Disposition($created, $true)) {
+            if (!$published -and ![KakikakePreview.FilesV2]::Disposition($created, $true)) {
                 Write-Warning "Check the unfinished installation at $dest"
             }
             $created.Dispose()
         }
-        if ($preview -and !$published) { $null = [KakikakePreview.Files]::Disposition($preview, $true) }
+        if ($preview -and !$published) { $null = [KakikakePreview.FilesV2]::Disposition($preview, $true) }
         foreach ($pin in $pins) { $pin.Dispose() }
         foreach ($pin in $storagePins) { $pin.Dispose() }
     }

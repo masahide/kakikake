@@ -43,6 +43,8 @@ Use the standard Markdown filename for English and append `-ja` before `.md` for
 
 ### Publish by pushing a tag
 
+Before a stable release, verify the preceding stable distribution and add its row to `probes/src/release/previous.txt` if missing. Columns are the tag followed by lowercase SHA-256 digests of the Windows executable, notices, Japanese guide, English guide (`-` if absent), Linux archive and executable, then Mac archive and executable. All four generated scripts use this list to verify earlier installations.
+
 Create a new tag on the commit to publish and push the tag. For example, to release `v0.2.0` from the current commit, run
 
 ```sh

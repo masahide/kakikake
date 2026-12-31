@@ -96,7 +96,7 @@ $after
 | --- | --- |
 | 保存側でエラー | 変更を開いたままにして、エラーを控えます。`Invoke-KakikakeTrial --vault $notes watch stop` で止めます。開いている内容を別名で安全な場所に残してください。Kakikake は保存できなかった入力を回収できません |
 | 一時的に読み取れない、終了8、`unreadable` | 編集側が書き込みを終えてファイルを閉じるまでは未確認です。常駐中は解放後に自動で再照合します。停止した場合は原本を残し、読み取れる状態になってから `Invoke-KakikakeTrial --vault $notes scan` と `Invoke-KakikakeTrial --vault $notes status --path "散歩.md"` で確認します |
-| `identity_unknown` | 同じ名前の別ファイルに置き換わった可能性があります。旧版と新しい原本を両方残してください。開発版では[継続を承認したメモ](../../guide/sync.md#同名ファイルの置き換えと競合)に限り、以後の置換保存を自動で結び付けられます |
+| `identity_unknown` | 置き換え前のファイルと新しい原本を両方残し、`Invoke-KakikakeTrial --vault $notes status` で理由と次の操作を確認します。開発ビルドでは[置換保存を同じ文書の変更として記録](../../guide/sync.md#同名ファイルの置き換えと競合)しますが、保留を設定した場所や監視の空白などで判断できない場合は確認を待ちます |
 | 停止が不明、`final_scan_complete` が `False` | `Invoke-KakikakeTrial --vault $notes watch status` で確認し、実行中なら `Invoke-KakikakeTrial --vault $notes watch stop` を使います。最後の照合が未完了なら、上の停止後の手順で再確認します。端末を閉じるだけでは常駐の停止を確認できません |
 
 短時間に書き換えられたすべての中間状態を残す機能はありません。確認できるのはファイルを安定して読み取れた時点の内容です。アプリが複数回に分けてファイルを閉じる場合、どこまでが一度の保存かを判別できません。

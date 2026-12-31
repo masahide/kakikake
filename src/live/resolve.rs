@@ -6,7 +6,7 @@ use super::{
     fs,
     ledger::Vault,
     model::*,
-    replacement, scan,
+    scan,
 };
 use serde_json::json;
 use std::{
@@ -33,8 +33,6 @@ pub struct Options {
     cancel: bool,
     #[arg(long)]
     same: bool,
-    #[arg(long, requires = "same")]
-    remember: bool,
     #[arg(long)]
     separate: bool,
     #[arg(long)]
@@ -73,13 +71,16 @@ fn check_cancel(root: &Path, original: &str, candidates: &[Candidate]) -> Result
 fn pin_current(root: &Path, path: &str, current: &fs::Snapshot) -> Result<fs::Guard> {
     let mut guard = fs::open(root, path)?;
     let now = guard.snapshot()?;
-    if now.identity != current.identity || now.bytes != current.bytes {
+    if now.identity != current.identity
+        || now.parent_id != current.parent_id
+        || now.bytes != current.bytes
+    {
         return Err(Error::Stale);
     }
     Ok(guard)
 }
 
-// 手動解決と承認済みの置換は同じ検証・親子関係・再検査を使う。
+// 手動解決と自動で継続する置換は同じ検証・親子関係・再検査を使う。
 pub(super) fn matches_current(item: &Candidate, path: &str, current: &fs::Snapshot) -> bool {
     current.identity == item.identity && digest(&current.bytes) == item.digest && item.path == path
 }
@@ -201,7 +202,9 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
     if scan::detect_text(&path).is_some() && !args.cancel {
         return Err(Error::Withheld);
     }
-    let snapshot = current.as_ref().map(|s| (&s.identity, digest(&s.bytes)));
+    let snapshot = current
+        .as_ref()
+        .map(|s| (&s.identity, &s.parent_id, digest(&s.bytes)));
     let active = v
         .state
         .pending_writes()
@@ -227,17 +230,8 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
     } else {
         return Err(Error::NeedInput);
     };
-    let remember = if args.remember {
-        if !args.same || !v.state.can_remember(&f, &path) {
-            return Err(Error::Conflict);
-        }
-        Some(replacement::Rule::document(&v, &f, &path)?)
-    } else {
-        None
-    };
     let action = digest(&serde_json::to_vec(&(
         &f,
-        &remember,
         kind,
         &heads,
         &before,
@@ -432,16 +426,12 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
         } else {
             ""
         };
-        let warning = remember.as_ref().map(|_| replacement::WARNING);
-        let future = warning
-            .map(|msg| format!("この端末で次回以降の置換保存も承認します。{msg}\n"))
-            .unwrap_or_default();
         return Ok(success(
             "sync",
             json,
-            json!({"confirmation_id":token,"resolution":kind,"path":display,"file_id":f,"heads":ids,"candidates":candidates.len(),"writes":active.len(),"private":private,"remember":args.remember,"warning":warning}),
+            json!({"confirmation_id":token,"resolution":kind,"path":display,"file_id":f,"heads":ids,"candidates":candidates.len(),"writes":active.len(),"private":private}),
             format!(
-                "{}  {kind}  現在の候補 {}件　置換候補 {}件　保留した操作 {}件\n{notice}{future}確認ID  {token}\n",
+                "{}  {kind}  現在の候補 {}件　置換候補 {}件　保留した操作 {}件\n{notice}確認ID  {token}\n",
                 display.as_deref().unwrap_or(&f),
                 ids.len(),
                 candidates.len(),
@@ -516,14 +506,7 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
                 }
             }
             let key = b.bases[0].clone();
-            if let Some(rule) = remember {
-                if !rule.valid_for(&v, &f, &b.path) {
-                    return Err(Error::Stale);
-                }
-                v.state.remember(rule)?;
-            } else if args.separate {
-                v.state.forget_document(&f);
-            }
+            b.parent_id = Some(current.ok_or(Error::Stale)?.parent_id);
             v.state.candidates.remove(&f);
             v.state.bindings.insert(result_file.clone(), b);
             v.state.missing.remove(&f);
@@ -532,7 +515,6 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
         }
         "delete" => {
             require_absent(root, &path)?;
-            v.state.forget_document(&f);
             if heads.iter().all(|id| {
                 v.state
                     .entry(id)
@@ -610,6 +592,7 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
                     Binding {
                         path,
                         identity: s.identity,
+                        parent_id: Some(s.parent_id),
                         bases: vec![key.clone()],
                         absent: false,
                     },

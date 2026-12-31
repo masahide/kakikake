@@ -16,15 +16,7 @@ pub(super) fn next(s: &State, file: &str, code: &str) -> String {
     let resolve = format!("kakikake sync resolve {file}");
     match code {
         "identity_unknown" => {
-            let mut steps = vec![format!("今回だけ同じファイルの続きとして扱うなら {resolve} --same --preview")];
-            if let Some(c) = s.candidates.get(file).and_then(|items| items.last())
-                && s.can_remember(file, &c.path)
-            {
-                steps.push(format!("今後の置換保存も続きとして扱うなら {resolve} --same --remember --preview\n  {}", super::super::replacement::WARNING));
-            }
-            steps.push(format!("別ファイルとして残すなら {resolve} --separate --preview"));
-            steps.push(format!("元のファイルも置換候補もなく、候補の保留を取り下げるなら {resolve} --cancel --preview"));
-            steps.join("\n  ")
+            format!("同じファイルの続きとして扱うなら {resolve} --same --preview\n  別ファイルとして残すなら {resolve} --separate --preview\n  元のファイルも置換候補もなく、候補の保留を取り下げるなら {resolve} --cancel --preview")
         }
         "path_occupied" if s.bindings.contains_key(file) => {
             "このPCでファイル名を変更して kakikake scan を実行するか、未反映のバージョンを別名で保存してください。".into()

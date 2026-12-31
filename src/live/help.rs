@@ -52,17 +52,21 @@ Ubuntu・macOS では端末用キーを本人だけが読めるファイルに�
         "replacement" => {
             r#"Kakikake  Vim などで同じ名前のファイルを置き換えて保存するとき
 
-  kakikake replacement allow --path note.md --preview
-  kakikake replacement allow --folder notes --preview
-  kakikake replacement list
-  kakikake replacement revoke --path note.md --preview
-  kakikake replacement revoke --folder notes --preview
+デフォルトでは、同じ親フォルダの同じ相対パスへの置換保存を同じ文書の変更として記録します。
+テキスト、画像、PDF が対象です。内容が同じならバージョンは増えません。
+同名の別文書への差し替えも編集として同期されることがあります。文書が入れ替わる場所では、
+差し替える前に hold で置換保存を保留するよう設定してください。auto でデフォルトに戻せます。
 
-指定した文書、または指定フォルダ直下のテキストだけが対象です。承認はこの端末のこの Vault だけに残ります。
-同名の別文書への差し替えも編集として同期され得ます。文書が入れ替わる場所では承認しないでください。
+  kakikake replacement hold --path note.md --preview
+  kakikake replacement hold --folder notes --preview
+  kakikake replacement list
+  kakikake replacement auto --path note.md --preview
+  kakikake replacement auto --folder notes --preview
+
+--path は指定したファイル、--folder は指定フォルダの直下だけが対象です。設定はこの端末のこの Vault だけに残ります。
 対象を確認し、--preview を --confirm <確認ID> に置き換えて確定します。既存の保留は変わりません。
-最初の置換を保留中なら kakikake sync resolve <保留ID> --same --remember --preview で今後も承認できます。
-今回だけなら --same、別の文書にする場合は --separate を使います。
+自動記録の開始前の置き換え、監視の空白、同名の競合などで判断できない場合は、auto でも保留します。
+保留の理由と次の操作は kakikake status --path note.md で確認できます。
 "#
         }
         "sync" => {
@@ -76,8 +80,8 @@ Ubuntu・macOS では端末用キーを本人だけが読めるファイルに�
   kakikake sync resolve <保留ID> --as <空いている相対パス> --preview  同名のファイルがある場合に別名で保存
   kakikake sync resolve <保留ID> --cancel --preview  ファイルがない未完了の書き込みを取り消す
 
-同名ファイルを以前の続きと確認できたら --same、別の文書として扱うなら --separate を選びます。
-次回から同じ場所の置換保存も続きと扱うには --same --remember を使います。解除は kakikake replacement --help を参照してください。
+保留した同名ファイルを以前の続きと確認できたら --same、別の文書として始めるなら --separate を選びます。
+この判断は今回の候補だけに適用されます。今後の置換保存を保留するには kakikake replacement --help を参照してください。
 Unix のロックは協調式です。他のアプリで保存中は追記・同期しないでください。
 画像と PDF で検査できるのは名前と一部の平文だけです。画像中の文字や圧縮された本文は読めません。
 

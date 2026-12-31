@@ -299,7 +299,7 @@ pub struct Guard {
     file: File,
     path: PathBuf,
     identity: String,
-    _parents: Parents,
+    parents: Parents,
     just_published: bool,
 }
 
@@ -367,7 +367,7 @@ fn acquire(root: &Path, rel: &str, mode: Mode) -> io::Result<Guard> {
         file,
         path,
         identity,
-        _parents: parents,
+        parents,
         just_published: false,
     })
 }
@@ -459,8 +459,10 @@ impl Guard {
         if self.file.read(&mut [0])? != 0 || before != state(&self.file, &self.path)? {
             return Err(changed());
         }
+        let parent = self.parents.current()?;
         Ok(Snapshot {
             identity: before.identity,
+            parent_id: handle::identity(parent, &handle::info(parent, true)?)?,
             bytes,
         })
     }

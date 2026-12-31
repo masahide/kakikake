@@ -1,15 +1,9 @@
-//! 置換保存を承認した後も、自動で結び付けたり配布したりできない場合。
+//! 既定の置換保存でも、自動で結び付けたり配布したりできない場合。
 use super::support::{Fixture, Pc, hold_file};
 use serde_json::json;
 use std::fs;
 
 const NOTE: &str = "note.md";
-
-fn approved(pc: &Pc, path: &str) -> String {
-    let first = pc.create(path, "初稿");
-    pc.confirm(&["replacement", "allow", "--path", path]);
-    first
-}
 
 fn replace(pc: &Pc, text: &str) {
     let temp = pc.root.join("save.tmp");
@@ -24,7 +18,7 @@ fn original_under_another_name_prevents_continuation_even_outside_tracked_format
         let tmp = tempfile::tempdir().unwrap();
         let pc = Pc::local(&tmp);
         pc.local_init(&[], 0);
-        let first = approved(&pc, NOTE);
+        let first = pc.create(NOTE, "初稿");
         fs::rename(pc.root.join(NOTE), pc.root.join(alias)).unwrap();
         fs::write(pc.root.join(NOTE), "別の原本").unwrap();
         for _ in 0..2 {
@@ -48,7 +42,7 @@ fn a_link_at_the_old_path_cannot_turn_the_original_into_an_unrelated_move() {
     let tmp = tempfile::tempdir().unwrap();
     let pc = Pc::local(&tmp);
     pc.local_init(&[], 0);
-    let first = approved(&pc, NOTE);
+    let first = pc.create(NOTE, "初稿");
     let original = pc.root.join(NOTE);
     fs::rename(&original, pc.root.join("a.md")).unwrap();
     fs::write(&original, "未確認").unwrap();
@@ -62,13 +56,12 @@ fn a_link_at_the_old_path_cannot_turn_the_original_into_an_unrelated_move() {
 }
 
 #[test]
-fn swapping_two_approved_originals_preserves_both_histories() {
+fn swapping_two_originals_preserves_both_histories() {
     let tmp = tempfile::tempdir().unwrap();
     let pc = Pc::local(&tmp);
     pc.local_init(&[], 0);
-    let first = approved(&pc, NOTE);
+    let first = pc.create(NOTE, "初稿");
     let second = pc.create("other.md", "別の文書");
-    pc.confirm(&["replacement", "allow", "--path", "other.md"]);
     let a = pc.root.join(NOTE);
     let b = pc.root.join("other.md");
     let stage = pc.root.join("swap.tmp");
@@ -95,7 +88,7 @@ fn replacing_the_parent_directory_invalidates_the_location() {
     let pc = Pc::local(&tmp);
     pc.local_init(&[], 0);
     let path = "notes/note.md";
-    let first = approved(&pc, path);
+    let first = pc.create(path, "初稿");
     // 旧親を Vault の外に退避し、別名実体の検出だけでは判定できない状況を作る。
     fs::rename(pc.root.join("notes"), tmp.path().join("old")).unwrap();
     fs::create_dir(pc.root.join("notes")).unwrap();
@@ -114,7 +107,7 @@ fn unreadable_or_linked_sibling_blocks_automatic_continuation() {
         let tmp = tempfile::tempdir().unwrap();
         let pc = Pc::local(&tmp);
         pc.local_init(&[], 0);
-        let first = approved(&pc, NOTE);
+        let first = pc.create(NOTE, "初稿");
         let other = pc.create("z.md", "別の文書");
         let sibling = pc.root.join("z.md");
         let alias = tmp.path().join("alias.md");
@@ -145,7 +138,7 @@ fn a_confirmed_deletion_does_not_authorize_recreation() {
     let tmp = tempfile::tempdir().unwrap();
     let pc = Pc::local(&tmp);
     pc.local_init(&[], 0);
-    approved(&pc, NOTE);
+    pc.create(NOTE, "初稿");
     fs::remove_file(pc.root.join(NOTE)).unwrap();
     pc.run(&["scan"]);
     let status = pc.run(&["status"]);
@@ -166,7 +159,7 @@ fn a_confirmed_deletion_does_not_authorize_recreation() {
 fn replacement_after_distribution_stops_is_quarantined() {
     let f = Fixture::new();
     let a = f.init();
-    let original = approved(&a, NOTE);
+    let original = a.create(NOTE, "初稿");
     a.run(&["sync"]);
     let stopped = a.confirm(&["vault", "purge", "--file", &original]);
     replace(&a, "配布停止後の変更");
@@ -184,7 +177,7 @@ fn replacement_after_distribution_stops_is_quarantined() {
 fn restoring_excluded_bytes_or_replacing_with_detected_content_never_sends_them() {
     let f = Fixture::new();
     let a = f.init();
-    let first = approved(&a, NOTE);
+    let first = a.create(NOTE, "初稿");
     a.run(&["sync"]);
     a.confirm(&["vault", "scope", "--exclude", NOTE]);
     fs::write(a.root.join(NOTE), "対象外の原稿").unwrap();
@@ -212,13 +205,17 @@ fn restoring_excluded_bytes_or_replacing_with_detected_content_never_sends_them(
 }
 
 #[test]
-fn approved_offline_replacement_branches_from_the_working_version() {
+fn offline_replacement_branches_from_the_working_version() {
     let f = Fixture::new();
     let a = f.init();
-    let first = approved(&a, NOTE);
+    let first = a.create(NOTE, "初稿");
     a.run(&["sync"]);
     let b = f.join("試験端末B");
-    assert_eq!(b.run(&["replacement", "list"])["rules"], json!([]));
+    b.confirm(&["replacement", "hold", "--path", NOTE]);
+    b.run(&["sync"]);
+    a.run(&["sync"]);
+    // B の保留指定は A の置換保存には影響しない。
+    assert_eq!(a.run(&["replacement", "list"])["rules"], json!([]));
     a.run(&["sync", "pause"]);
     let remote = b.append(&first, "相手の追記");
     b.run(&["sync"]);

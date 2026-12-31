@@ -34,7 +34,7 @@ fn fixture() -> State {
         bindings: Default::default(),
         writes: Default::default(),
         candidates: Default::default(),
-        replacements: Default::default(),
+        replacement_holds: Default::default(),
         withdrawn: Default::default(),
         missing: Default::default(),
         holds: Default::default(),
@@ -68,6 +68,7 @@ fn fixture() -> State {
     state.bindings.insert(
         FILE.into(),
         Binding {
+            parent_id: None,
             path: PATH.into(),
             identity: "first".into(),
             bases: vec![ID.into()],
@@ -466,7 +467,6 @@ fn every_distinct_hold_keeps_its_reason_and_preview_choices() {
         }
     }
     assert!(!report.text.contains("hidden.md"));
-    assert!(!report.text.contains("--remember"));
     assert!(review::next(&s, FILE, "remote_move").contains("--keep-local"));
     assert!(review::next(&s, FILE, "write_in_doubt").contains("--cancel"));
     assert!(review::next(&s, FILE, "conflict").contains("--use"));

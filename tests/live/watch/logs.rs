@@ -120,12 +120,8 @@ fn successful_sync_still_reports_an_unsent_replacement() {
     let working = &path["working_copy"];
     assert_eq!(working["reason"], "identity_unknown");
     assert_eq!(working["unsent"], true);
-    assert!(
-        working["next_step"]
-            .as_str()
-            .unwrap()
-            .contains("--same --remember --preview")
-    );
+    let step = working["next_step"].as_str().unwrap();
+    assert!(step.contains("--same --preview") && step.contains("--separate --preview"));
     assert!(path["cloud"].is_null());
 
     let logs = pc.run(&["watch", "logs"]).to_string();

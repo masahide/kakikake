@@ -197,9 +197,6 @@ impl Catalog {
         state.sync.retired = self.retired.clone();
         state.sync.pruned = self.pruned.clone();
         if changed {
-            for file in &self.retired {
-                state.forget_document(file);
-            }
             state.epoch = id()?;
         }
         state.sync.receipts = self.receipts.clone();

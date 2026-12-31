@@ -33,23 +33,30 @@ fn expect_no_upload(pc: &Pc) {
 }
 
 #[test]
-fn approved_replacements_reach_a_peer_once_per_edit_until_revoked() {
+fn same_path_replacements_reach_a_peer_by_default_until_held() {
     exercise_replacements(replace);
 }
 
 #[test]
-fn a_burst_of_saves_records_the_final_text_once() {
-    let tmp = tempfile::tempdir().unwrap();
-    let pc = Pc::local(&tmp);
-    pc.local_init(&[], 0);
+fn a_burst_of_replacement_notifications_sends_the_final_text_once() {
+    let f = Fixture::new();
+    let pc = f.init();
     let first = pc.create(NOTE, "初稿");
-    pc.confirm(&["replacement", "allow", "--path", NOTE]);
-    let watch = Watch::start(&pc);
+    pc.run(&["sync"]);
+    let peer = f.join("試験端末B");
+    let _local = Watch::start(&pc);
+    let _peer = Watch::start(&peer);
     for n in 0..12 {
         replace(&pc, &format!("連続保存 {n}"));
     }
-    eventually(|| pc.ids().len() > 1 || pc.run(&["status"])["holds"] != json!([]));
-    drop(watch);
+    eventually(|| {
+        pc.run(&["watch", "logs"])["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|event| event["trigger"] == "notification")
+    });
+    eventually(|| fs::read_to_string(peer.root.join(NOTE)).as_deref().ok() == Some("連続保存 11"));
     assert_eq!(pc.run(&["status"])["holds"], json!([]));
     assert_eq!(pc.run(&["scan"])["recorded"], 0);
     let current = pc.run(&["status", "--path", NOTE]);
@@ -57,6 +64,7 @@ fn a_burst_of_saves_records_the_final_text_once() {
     assert_eq!(entry["items"][0]["text"], "連続保存 11");
     assert_eq!(entry["items"][0]["previous_refs"], json!([first]));
     assert_eq!(pc.ids().len(), 2);
+    assert_eq!(pc.ids(), peer.ids());
 }
 
 #[test]
@@ -65,7 +73,6 @@ fn a_replacement_while_stopped_and_its_next_edit_stay_pending_across_restarts() 
     let pc = Pc::local(&tmp);
     pc.local_init(&[], 0);
     let first = pc.create(NOTE, "初稿");
-    pc.confirm(&["replacement", "allow", "--path", NOTE]);
     drop(Watch::start(&pc));
     replace(&pc, "停止中の保存");
     let watch = Watch::start(&pc);
@@ -92,7 +99,7 @@ fn a_replacement_while_stopped_and_its_next_edit_stay_pending_across_restarts() 
 
 #[test]
 #[ignore = "PATH に Vim がある環境で実行"]
-fn vim_replacement_saves_reach_a_peer_once_per_edit_until_revoked() {
+fn vim_replacement_saves_reach_a_peer_by_default_until_held() {
     #[cfg(unix)]
     use std::os::unix::fs::MetadataExt;
     use std::process::{Command, Stdio};
@@ -140,7 +147,6 @@ fn exercise_replacements(save: fn(&Pc, &str)) {
     a.run(&["sync"]);
     let b = f.join("試験端末B");
     b.assert_text(NOTE, &first, "初稿");
-    a.confirm(&["replacement", "allow", "--path", NOTE]);
     let _local = Watch::start(&a);
     let _peer = Watch::start(&b);
 
@@ -170,8 +176,8 @@ fn exercise_replacements(save: fn(&Pc, &str)) {
         assert_eq!(pc.ids().len(), 4);
     }
 
-    a.confirm(&["replacement", "revoke", "--path", NOTE]);
-    save(&a, "承認解除後");
+    a.confirm(&["replacement", "hold", "--path", NOTE]);
+    save(&a, "保留設定後");
     eventually(|| a.run(&["status"])["holds"][0]["reason"] == "identity_unknown");
     expect_no_upload(&a);
     assert_eq!(a.ids(), b.ids());

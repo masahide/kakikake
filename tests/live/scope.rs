@@ -191,6 +191,7 @@ fn unconfirmed_replacement_never_bypasses_a_distribution_stop_by_renaming() {
     let id = a.create(NOTE, "配布済み");
     a.run(&["sync"]);
     let b = f.join("端末B");
+    b.confirm(&["replacement", "hold", "--path", NOTE]);
     b.run(&["sync", "pause"]);
     fs::write(b.root.join("uncommitted.tmp"), "保留する原本").unwrap();
     fs::rename(b.root.join("uncommitted.tmp"), b.root.join(NOTE)).unwrap();

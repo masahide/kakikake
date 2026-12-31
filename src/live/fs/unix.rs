@@ -367,6 +367,7 @@ impl Guard {
         }
         Ok(Snapshot {
             identity: self.id.clone(),
+            parent_id: self.parent.id.clone(),
             bytes,
         })
     }

@@ -23,6 +23,7 @@ pub struct Listing {
 
 pub struct Snapshot {
     pub identity: String,
+    pub parent_id: String,
     pub bytes: Vec<u8>,
 }
 

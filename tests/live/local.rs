@@ -165,6 +165,7 @@ fn ambiguous_replacement_keeps_identity_hold_after_a_second_rename() {
     let pc = Pc::local(&tmp);
     pc.local_init(&[], 0);
     let first = pc.create(NOTE, "初稿");
+    pc.confirm(&["replacement", "hold", "--path", NOTE]);
     let original = pc.root.join(NOTE);
     let replacement = pc.root.join("replacement.tmp");
     fs::write(&replacement, "新しい内容").unwrap();

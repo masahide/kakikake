@@ -234,7 +234,7 @@ fn register(args: Register, join: bool, json: bool) -> Result<Output> {
         bindings: Default::default(),
         writes: Default::default(),
         candidates: Default::default(),
-        replacements: Default::default(),
+        replacement_holds: Default::default(),
         withdrawn: Default::default(),
         missing: Default::default(),
         holds: Default::default(),
@@ -332,7 +332,7 @@ pub fn run(selected: Option<PathBuf>, setup: Setup, json: bool) -> Result<Output
                     // 除外中の未記録の編集を、範囲を広げる前に旧設定で保存する。
                     if v.state.settings.excluded.iter().any(|x| next.in_scope(x)) {
                         v.recover()?;
-                        // 常駐の通知状態を共有しない設定変更では置換を自動承認しない。
+                        // 常駐の通知状態を共有しない設定変更では置換を保留する。
                         if v.scan_checked(&std::sync::atomic::AtomicBool::new(true))?
                             .incomplete
                         {

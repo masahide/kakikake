@@ -227,13 +227,72 @@ fn failed_state_update_rolls_back_insertions_and_removals_together_with_state() 
 }
 
 #[test]
-fn a_scan_during_a_notification_gap_cannot_promote_a_replacement() {
+fn older_bindings_use_the_known_root_and_learn_subfolders_only_from_originals() {
     isolated(|root| {
         let mut v = Vault::open(root).unwrap();
+        disk::create_dir(root.join("sub")).unwrap();
+        disk::write(root.join("sub/known.md"), "初稿").unwrap();
+        disk::write(root.join("sub/unknown.md"), "初稿").unwrap();
+        assert_eq!(v.scan().unwrap().captured, 2);
+        // 旧台帳には親 ID がなく、開発版では許可だけを保存していた。
+        let mut old = serde_json::to_value(&v.state).unwrap();
+        for binding in old["bindings"].as_object_mut().unwrap().values_mut() {
+            binding.as_object_mut().unwrap().remove("parent_id");
+        }
+        old["replacements"] =
+            serde_json::json!([{"path":"sub","file":null,"parent_id":"previous"}]);
+        v.state = serde_json::from_value(old).unwrap();
+        v.state.reindex().unwrap();
+        assert!(v.state.replacement_holds.is_empty());
+        for path in ["メモ.md", "sub/unknown.md"] {
+            disk::write(root.join(path).with_extension("tmp"), "次稿").unwrap();
+        }
+        for path in ["メモ.md", "sub/unknown.md"] {
+            disk::rename(root.join(path).with_extension("tmp"), root.join(path)).unwrap();
+        }
+        let stats = v.scan().unwrap();
+        assert_eq!(stats.captured, 1);
+        assert_eq!(stats.identity_unknown, 1);
+        assert_eq!(
+            v.state.candidates.values().next().unwrap()[0].path,
+            "sub/unknown.md"
+        );
+        drop(v);
+        let mut v = Vault::open(root).unwrap();
+        disk::write(root.join("sub/save.tmp"), "次稿").unwrap();
+        disk::rename(root.join("sub/save.tmp"), root.join("sub/known.md")).unwrap();
+        assert_eq!(v.scan().unwrap().captured, 1);
+        assert_eq!(v.scan().unwrap().identity_unknown, 1);
+    });
+}
+
+#[test]
+fn a_modify_notification_can_cover_a_replacement_and_an_in_place_edit() {
+    isolated(|root| {
+        let mut v = Vault::open(root).unwrap();
+        disk::write(root.join("edit.md"), "初稿").unwrap();
+        assert_eq!(v.scan().unwrap().captured, 1);
+        disk::write(root.join("edit.md"), "上書き").unwrap();
+        disk::write(root.join("save.tmp"), "置換").unwrap();
+        disk::rename(root.join("save.tmp"), root.join("メモ.md")).unwrap();
+        let stats = v
+            .modified(
+                vec!["edit.md".into(), "メモ.md".into()],
+                &std::sync::atomic::AtomicBool::new(false),
+            )
+            .unwrap();
+        assert_eq!(stats.captured, 2);
+        assert_eq!(stats.held, 0);
+        assert_eq!(v.scan().unwrap().captured, 0);
+        assert_eq!(v.state.versions.len(), 4);
+    });
+}
+
+#[test]
+fn a_scan_during_a_notification_gap_cannot_promote_a_replacement() {
+    isolated(|root| {
+        let v = Vault::open(root).unwrap();
         let old = v.state.versions[0].h.clone();
-        let rule = super::super::replacement::Rule::document(&v, &old.file, &old.path).unwrap();
-        v.state.remember(rule).unwrap();
-        v.save().unwrap();
         drop(v);
         disk::write(root.join("save.tmp"), "通知の欠落中").unwrap();
         disk::rename(root.join("save.tmp"), root.join(&old.path)).unwrap();
@@ -257,9 +316,6 @@ fn interrupted_automatic_resolution_leaves_the_candidate_and_its_base_intact() {
     isolated(|root| {
         let mut v = Vault::open(root).unwrap();
         let old = v.state.versions[0].h.clone();
-        let rule = super::super::replacement::Rule::document(&v, &old.file, &old.path).unwrap();
-        v.state.remember(rule).unwrap();
-        v.save().unwrap();
         disk::write(root.join("save.tmp"), "変更後").unwrap();
         disk::rename(root.join("save.tmp"), root.join(&old.path)).unwrap();
         // 候補の永続化には成功し、昇格のトランザクションだけ失敗する。

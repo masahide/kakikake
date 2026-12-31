@@ -118,7 +118,7 @@ pub(super) fn run(
         return sync::command(&root, s, input, json, gap);
     }
     if let Command::Replacement(options) = cmd {
-        return replacement::run(&root, options, json);
+        return replacement::run(&root, options, json, gap);
     }
     let mut v = Vault::open(&root)?;
     if v.state.initializing.is_some() {

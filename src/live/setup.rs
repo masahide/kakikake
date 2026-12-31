@@ -1,4 +1,6 @@
 //! 登録と参加。作業フォルダ、同期キーのファイル、送信先は別の領域とする。
+mod one_password;
+
 use super::{
     super::Output,
     Error, Result,
@@ -7,7 +9,7 @@ use super::{
     fs,
     ledger::{self, Vault},
     model::*,
-    scan,
+    op, scan,
     storage::Remote,
     sync,
 };
@@ -26,7 +28,8 @@ pub struct Setup {
 enum Operation {
     Init(Register),
     Join(Register),
-    Retry,
+    Retry(one_password::Retry),
+    KeyUpload(one_password::Upload),
     Export(super::recovery::Export),
     Prune(super::retention::Prune),
     Scope {
@@ -67,6 +70,8 @@ struct Register {
     private: bool,
     #[arg(long)]
     key_file: Option<PathBuf>,
+    #[command(flatten)]
+    op: op::Options,
     #[arg(long)]
     default: Option<String>,
     #[arg(long)]
@@ -142,7 +147,19 @@ fn register(args: Register, join: bool, json: bool) -> Result<Output> {
     if let Some(r) = &remote {
         r.validate()?;
     }
-    if (remote.is_some() && args.key_file.is_none()) || (remote.is_none() && join) {
+    let use_op = args.op.is_set();
+    if use_op {
+        if args.key_file.is_some() {
+            return Err(Error::Invalid);
+        }
+        if join {
+            args.op.validate_read()?;
+        } else {
+            args.op.validate_create()?;
+        }
+        args.op.check_executable()?;
+    }
+    if (remote.is_some() && args.key_file.is_none() && !use_op) || (remote.is_none() && join) {
         return Err(Error::NeedInput);
     }
     let key_file = args.key_file.as_deref().map(abs).transpose()?;
@@ -181,7 +198,11 @@ fn register(args: Register, join: bool, json: bool) -> Result<Output> {
         &locations.iter().map(|v| v.as_path()).collect::<Vec<_>>(),
     )?;
     let (vault, key) = if join {
-        let (vault, key) = Key::import(key_file.as_deref().ok_or(Error::NeedInput)?)?;
+        let (vault, key) = if use_op {
+            args.op.load()?
+        } else {
+            Key::import(key_file.as_deref().ok_or(Error::NeedInput)?)?
+        };
         // 誤ったキーでローカル設定も既存の一覧も変えない。
         sync::verify_join(
             &home,
@@ -226,7 +247,8 @@ fn register(args: Register, join: bool, json: bool) -> Result<Output> {
         vault,
         root: root.to_str().ok_or(Error::Invalid)?.to_string(),
         root_id: fs::root_identity(&root)?,
-        initializing: settings.remote.is_some().then_some(join),
+        initializing: (settings.remote.is_some() || use_op).then_some(join),
+        op_registration: use_op.then(|| args.op.registration()).transpose()?,
         device: device.clone(),
         devices: [(device, args.device)].into(),
         settings,
@@ -246,6 +268,10 @@ fn register(args: Register, join: bool, json: bool) -> Result<Output> {
         index: Default::default(),
     };
     let mut v = Vault::create(root.clone(), state, key)?;
+    if use_op {
+        drop(_registry);
+        return one_password::initialize(v, args.op, json);
+    }
     let stats = v.scan()?;
     let configured = v.state.settings.remote.is_some();
     drop(v);
@@ -286,11 +312,8 @@ pub fn run(selected: Option<PathBuf>, setup: Setup, json: bool) -> Result<Output
         Operation::Prune(args) => {
             super::retention::run(&ledger::select(selected.as_deref())?, args, json)
         }
-        Operation::Retry => {
-            let root = ledger::select(selected.as_deref())?;
-            sync::start(&root)?;
-            registered(&root, json)
-        }
+        Operation::Retry(args) => one_password::retry(selected.as_deref(), args, json),
+        Operation::KeyUpload(args) => one_password::upload(selected.as_deref(), args, json),
         Operation::Scope {
             default,
             exclude,

@@ -16,6 +16,22 @@ GitHub は空の専用リポジトリを非公開で用意し、設定を確認�
 試験用に URL 末尾に #trial-<小文字16進32桁> を付けたら、参加時も同じ末尾が必要です。
 ローカルのベアリポジトリは絶対パスを指定します。GCS は --gcs gs://bucket/prefix です。
 
+1Password で同期キーを管理する場合
+  kakikake vault init <フォルダ> --device <端末名> --git <GitHub URL> --private --op-account <アカウントID> --op-vault <保管庫ID>
+  kakikake vault join <フォルダ> --device <端末名> --git <同じURL> --private --op-account <アカウントID> --op-vault <保管庫ID> --op-document <同期キーのDocument ID>
+  kakikake --vault <登録済みフォルダ> vault key-upload --key-file <既存の同期キー> --op-account <アカウントID> --op-vault <保管庫ID> --preview
+
+init は新しい Document に保存し、読み戻してから同期します。join には保存後に表示された ID を使います。
+key-upload は既存の同期キーを保存し、元のファイルを残します。--preview を --confirm <確認ID> に置き換えて確定します。
+1Password の ID は26文字の英小文字と数字です。アカウントIDは英大文字も使えます。
+PATH 上の op を使います。実行ファイルを選ぶ場合は --op-exe <絶対パス> を追加します。WSL から Windows 側の op.exe も使えます。
+
+保存結果が不明なら、指定した保管庫で Kakikake Sync <vault_id> を探します。
+  init で作成済みなら kakikake --vault <フォルダ> vault retry --op-document <Document ID> で照合
+  未作成と確認できた場合だけ kakikake --vault <フォルダ> vault retry --op-create で同じキーを保存
+  key-upload で作成済みなら --op-document <Document ID> を追加し、再度プレビューと確認を行って照合
+保存が確認済みで初回同期だけが中断した場合は、オプションなしの vault retry で再開します。
+
 Windows はローカル NTFS、WSL は Linux 側、macOS はローカルの専用領域を使います。
 作業ファイルは平文です。履歴の本文と送信内容を暗号化します。同期キーは作業フォルダの外に保管します。
 Ubuntu・macOS では端末用キーを本人だけが読めるファイルに保存します。OS による暗号化はありません。
@@ -162,6 +178,14 @@ Unix のロックは協調式です。他のアプリで保存中は追記・同
   kakikake backup create --to <新規フォルダ> --key-file <復元キーの保存先> [--history] [--deleted] --preview
   kakikake backup verify --from <バックアップ> --key-file <復元キーのファイル>
 
+1Password で復元キーを管理する場合
+  kakikake backup create --to <新規フォルダ> --op-account <アカウントID> --op-vault <保管庫ID> [--history] [--deleted] --preview
+  kakikake backup verify --from <バックアップ> --op-account <アカウントID> --op-vault <保管庫ID> --op-document <復元キーのDocument ID>
+
+バックアップごとに新しい復元キーを保存します。表示された Document ID を対応するバックアップと一緒に控えます。
+保存結果が不明なら再作成せず、保管庫で Kakikake Backup <backup_id> を探し、Document の ID で backup verify を実行します。
+PATH 上の op 以外を使う場合は --op-exe <絶対パス> を追加します。
+
 保存後に scan し、作業フォルダ、データフォルダ、同期先の外にある新しい絶対パスを指定します。
 --history は通常削除済みの履歴も含みます。内容を確認し、同じ条件で --preview を
 --confirm <確認ID> に置き換えます。作成後は同じ復元キーで backup verify を実行してください。
@@ -173,10 +197,13 @@ Unix のロックは協調式です。他のアプリで保存中は追記・同
 
   kakikake restore <バージョンID> --to <新規ファイル>
   kakikake restore --from <バックアップ> --key-file <復元キーのファイル> --to <新規フォルダ>
+  kakikake restore --from <バックアップ> --op-account <アカウントID> --op-vault <保管庫ID> --op-document <復元キーのDocument ID> --to <新規フォルダ>
   kakikake restore --from cloud --git <ローカルのベアリポジトリの絶対パス> --key-file <同期キーのファイル> --to <新規フォルダ> [--history] [--deleted]
   kakikake vault export --to <新規フォルダ> [--history] [--deleted] --preview
 
 同期先からの復元はローカルのベアリポジトリ、または --gcs <URI> --gcs-emulator 127.0.0.1:<ポート> だけです。
+--from cloud でも --key-file <同期キーのファイル> の代わりに --op-account <アカウントID> --op-vault <保管庫ID> --op-document <同期キーのDocument ID> が使えます。
+PATH 上の op 以外を使う場合は --op-exe <絶対パス> を追加します。
 作業フォルダ、データフォルダ、同期先の外にある新しい絶対パスを指定します。既存のフォルダは空でも使えません。
 記録済みのバージョンが対象です。保存後に scan し、complete と omissions を確認してください。
 削除したファイルもエクスポートするには --deleted が必要です。

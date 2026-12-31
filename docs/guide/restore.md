@@ -10,6 +10,8 @@ kakikake restore バージョンID --to "$HOME/previous.txt"
 
 ## フォルダを暗号化して保存する
 
+復元キーの保管方法を選びます。以下はファイルに保存する手順です。開発ビルドで 1Password に保管する場合は[復元キーをバックアップごとに保存する](./1password.md#復元キーをバックアップごとに保存する)に進みます。
+
 編集を終えたら `kakikake scan` で最新の変更を記録します。次のコマンドで、履歴を含めた保存内容と出力先を表示します。
 
 ```sh
@@ -22,7 +24,7 @@ kakikake backup create --to "$HOME/backup" --key-file "$HOME/backup.key" --histo
 
 ## バックアップから復元する
 
-バックアップと対応する復元キーを指定します。`restored` にファイルが復元され、今の作業フォルダは変わりません。
+バックアップと対応する復元キーを指定します。キーを 1Password に保存した場合は[対応する Document の ID](./1password.md#復元キーをバックアップごとに保存する)を使います。`restored` にファイルが復元され、今の作業フォルダは変わりません。
 
 ```sh
 kakikake restore --from "$HOME/backup" --key-file "$HOME/backup.key" --to "$HOME/restored"

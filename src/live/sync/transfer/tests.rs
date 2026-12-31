@@ -44,6 +44,7 @@ fn fixture() -> (State, Catalog) {
         format: State::FORMAT,
         vault: num(100),
         initializing: None,
+        op_registration: None,
         root: String::new(),
         root_id: String::new(),
         device: num(200),

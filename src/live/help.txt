@@ -5,7 +5,8 @@ Kakikake  ファイルの変更を記録し、以前のバージョンを開く
 はじめに
   vault init <フォルダ> --device <端末名>  この端末で記録を始める
   vault join                               別の端末から同期に参加する
-  既存のファイルを取り込む場合や GitHub を使う場合は kakikake vault --help
+  vault key-upload                         手元の同期キーを 1Password に保存する
+  既存ファイルの取り込み、GitHub 同期、1Password の指定は kakikake vault --help
 
 記録と同期
   scan                  今すぐ保存内容を記録する

@@ -4,7 +4,7 @@
 
 ## 対応環境とバージョン
 
-[インストール](../../README.md#インストール)で入る本体は [v0.1.0-preview.1](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1) です。コマンド別のヘルプ、`watch logs`、[置換保存の自動記録と保留設定](./sync.md#同名ファイルの置き換えと競合)、[同期パック](../design/sync-protocol.md#同期パック)は[開発ビルド](../development/build.md)で使えます。
+[インストール](../../README.md#インストール)で入る本体は [v0.1.0-preview.1](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1) です。コマンド別のヘルプ、`watch logs`、[置換保存の自動記録と保留設定](./sync.md#同名ファイルの置き換えと競合)、[同期パック](../design/sync-protocol.md#同期パック)、[1Password 連携](./1password.md)は[開発ビルド](../development/build.md)で使えます。
 
 | 動作を確認した環境 | 必要なもの |
 | --- | --- |
@@ -26,9 +26,10 @@
 
 作業ファイルは平文です。Kakikake は履歴の本文と同期データを暗号化します。端末用キーは Windows では DPAPI、Mac・Linux では所有者専用ファイルで保護します。
 
-- **同期キー**（`.recovery`）は、ほかの端末から同期に参加するときに使います。パスワードなしで使えるため、作業フォルダ、リポジトリ、チャットに入れず、安全な経路で本人の端末に渡します。
-- 受け取り先では自分だけが読める通常ファイルにします。Mac・Linux の例は `chmod 600 "$HOME/notes.recovery"` です。Windows は本人専用のフォルダにコピーします。
+- **同期キー**は、ほかの端末から同期に参加するときに使います。パスワードなしで使えるため、作業フォルダ、リポジトリ、チャットに入れないでください。
+- `.recovery` ファイルで渡すときは、安全な経路で本人の端末にコピーし、自分だけが読める通常ファイルにします。Mac・Linux の例は `chmod 600 "$HOME/notes.recovery"` です。Windows は本人専用のフォルダにコピーします。
 - **復元キー**はバックアップごとに作成されます。対応するバックアップが分かるようにし、別の安全な場所に保管してください。
+- [1Password で管理する](./1password.md)場合は、本人だけが読める保管庫を使います。同期キーとバックアップごとの復元キーは別々の Document に保存します。通常の自動記録や同期は端末内のキーで動きます。
 
 ## 同期先
 

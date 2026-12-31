@@ -13,6 +13,7 @@ fn history(path: &str, shared: bool, deleted: bool) -> State {
         format: State::FORMAT,
         vault: "f".repeat(32),
         initializing: None,
+        op_registration: None,
         root: String::new(),
         root_id: String::new(),
         device: device.clone(),

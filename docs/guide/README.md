@@ -1,6 +1,6 @@
 # Kakikake の使い方
 
-[インストール](../../README.md#インストール) ／ [この端末で始める](./first-use.md) ／ [複数端末で同期する](./sync.md) ／ [バックアップと復元](./restore.md) ／ [注意事項](./notes.md)
+[インストール](../../README.md#インストール) ／ [この端末で始める](./first-use.md) ／ [複数端末で同期する](./sync.md) ／ [バックアップと復元](./restore.md) ／ [1Password でキーを管理する](./1password.md) ／ [注意事項](./notes.md)
 
 ## 以前の文章を探す
 

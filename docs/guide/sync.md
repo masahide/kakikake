@@ -8,6 +8,8 @@
 
 GitHub で同期専用の**空の非公開リポジトリ**を作り、各端末から Git で接続できるようにします。以下の `OWNER/REPO` を自分の所有者名とリポジトリ名に置き換えます。
 
+以下は同期キーをファイルで渡す手順です。開発ビルドでは [1Password で登録・参加](./1password.md)するか、[手元の同期キーを 1Password に保存](./1password.md#手元の同期キーを保存する)することもできます。
+
 ### 1台目で登録する
 
 登録と同時に暗号化した履歴の送信が始まり、ホームフォルダに同期キー `notes.recovery` が作られます。すでに `notes` にあるファイルも送る場合は、末尾に `--include-existing` を付けます。
@@ -52,7 +54,7 @@ kakikake status
 | 保存した内容が履歴に出ない | `kakikake scan` で記録。`kakikake status --path test.txt` でファイルと履歴を比較 |
 | 送信済みだが相手に届かない | 受信側で `kakikake sync` を実行し、`kakikake status` で競合や保留を見る |
 | 同期を一時停止している | `kakikake sync resume` で再開 |
-| 初回の通信が中断した | [接続設定](./notes.md#同期先)を確認し、登録済みなら `kakikake vault retry` で再開 |
+| 初回の通信が中断した | [接続設定](./notes.md#同期先)を確認し、登録済みなら `kakikake vault retry` で再開。1Password への保存が未確認なら先に[保存結果を確認](./1password.md#保存できたか分からないとき) |
 
 ### 同名ファイルの置き換えと競合
 

@@ -21,6 +21,7 @@ impl Fixture {
             format: State::FORMAT,
             vault: id(100),
             initializing: None,
+            op_registration: None,
             root: String::new(),
             root_id: String::new(),
             device: id(101),

@@ -13,7 +13,7 @@ use super::{
     fs,
     ledger::{self, Vault},
     model::*,
-    scan,
+    op, scan,
 };
 use plan::{Include, Item, Plan};
 use serde_json::json;
@@ -22,14 +22,14 @@ use zeroize::Zeroizing;
 
 #[derive(clap::Args)]
 pub struct Restore {
-    #[arg(conflicts_with_all = ["from", "history", "deleted", "key_file", "git", "gcs", "gcs_emulator"])]
+    #[arg(conflicts_with_all = ["from", "history", "deleted", "key_file", "git", "gcs", "gcs_emulator", "op_account", "op_vault", "op_document", "op_exe"])]
     reference: Option<String>,
     #[arg(long, required_unless_present = "reference")]
     from: Option<PathBuf>,
     #[arg(long)]
     to: PathBuf,
-    #[arg(long)]
-    key_file: Option<PathBuf>,
+    #[command(flatten)]
+    key: KeyOptions,
     #[arg(long, conflicts_with = "gcs")]
     git: Option<PathBuf>,
     #[arg(long, requires = "gcs_emulator")]
@@ -62,15 +62,55 @@ enum BackupAction {
     Create {
         #[command(flatten)]
         args: Export,
-        #[arg(long)]
-        key_file: PathBuf,
+        #[command(flatten)]
+        key: KeyOptions,
     },
     Verify {
         #[arg(long)]
         from: PathBuf,
-        #[arg(long)]
-        key_file: PathBuf,
+        #[command(flatten)]
+        key: KeyOptions,
     },
+}
+
+#[derive(clap::Args)]
+struct KeyOptions {
+    #[arg(long, conflicts_with_all = ["op_account", "op_vault", "op_document", "op_exe"])]
+    key_file: Option<PathBuf>,
+    #[command(flatten)]
+    op: op::Options,
+}
+
+impl KeyOptions {
+    fn separate_from(&self, path: &Path) -> Result<()> {
+        if let Some(file) = &self.key_file {
+            ledger::ensure_separate(path, file)?;
+        }
+        Ok(())
+    }
+
+    fn load(&self) -> Result<(String, Key)> {
+        if let Some(file) = &self.key_file {
+            return Ok(Key::import(file)?);
+        }
+        self.op.load()
+    }
+
+    fn annotate(&self, output: Output, json: bool) -> Result<Output> {
+        if let Some(document) = &self.op.op_document {
+            self.op.annotate(output, document, json)
+        } else {
+            Ok(output)
+        }
+    }
+}
+
+// 1Password への保存を、キー出力先のない平文エクスポートと混同しない。
+#[derive(serde::Serialize)]
+#[serde(untagged)]
+enum KeyTarget<'a> {
+    File(Destination),
+    Password(&'a op::Options),
 }
 
 fn local(selected: Option<&Path>) -> Result<Vault> {
@@ -84,11 +124,24 @@ fn local(selected: Option<&Path>) -> Result<Vault> {
 pub fn run(selected: Option<&Path>, cmd: Command, json: bool) -> Result<Output> {
     match cmd {
         Command::Backup(Backup {
-            action: BackupAction::Create { args, key_file },
-        }) => create(selected, args, Some(key_file), json),
+            action: BackupAction::Create { args, key },
+        }) => {
+            let target = if let Some(file) = &key.key_file {
+                KeyTarget::File(Destination::new(file)?)
+            } else {
+                if !key.op.is_set() {
+                    return Err(Error::Invalid);
+                }
+                key.op.validate_create()?;
+                KeyTarget::Password(&key.op)
+            };
+            create(selected, args, Some(target), json)
+        }
         Command::Backup(Backup {
-            action: BackupAction::Verify { from, key_file },
-        }) if selected.is_none() => archive::read(&from, &key_file, None, json),
+            action: BackupAction::Verify { from, key },
+        }) if selected.is_none() && (key.key_file.is_some() || key.op.is_set()) => {
+            archive::read(&from, &key, None, json)
+        }
         Command::Restore(args) => {
             let dest = Destination::new(&args.to)?;
             if let Some(reference) = args.reference {
@@ -116,7 +169,10 @@ pub fn run(selected: Option<&Path>, cmd: Command, json: bool) -> Result<Output> 
             if selected.is_some() {
                 return Err(Error::Invalid);
             }
-            let key = args.key_file.as_deref().ok_or(Error::NeedInput)?;
+            let key = &args.key;
+            if key.key_file.is_none() && !key.op.is_set() {
+                return Err(Error::NeedInput);
+            }
             if from == Path::new("cloud") {
                 let remote = match (args.git, args.gcs, args.gcs_emulator) {
                     (Some(p), None, None) => cloud::local_git(&p, key, &dest)?,
@@ -148,13 +204,12 @@ pub fn export(selected: Option<&Path>, args: Export, json: bool) -> Result<Outpu
 fn create(
     selected: Option<&Path>,
     args: Export,
-    key_file: Option<PathBuf>,
+    key: Option<KeyTarget<'_>>,
     json: bool,
 ) -> Result<Output> {
     let mut v = local(selected)?;
     let dest = Destination::new(&args.to)?;
-    let key = key_file.as_deref().map(Destination::new).transpose()?;
-    if let Some(k) = &key {
+    if let Some(KeyTarget::File(k)) = &key {
         ledger::ensure_separate(&dest.path, &k.path)?;
     }
     let mut include = args.include;
@@ -182,19 +237,67 @@ fn create(
     if args.preview {
         v.reserve_ticket()?;
         let ticket = v.preview(action, &binding)?;
-        return report(command, &plan, Some((&ticket, &dest, &key)), json);
+        return report(command, &plan, Some((&ticket, &dest, key.as_ref())), json);
     }
-    v.confirm(
-        action,
-        &binding,
-        args.confirm.as_deref().ok_or(Error::Confirm)?,
-    )?;
-    if let Some(k) = key {
-        archive::create(&v, &dest, &plan, &k)?;
+    let ticket = args.confirm.as_deref().ok_or(Error::Confirm)?;
+    v.confirm(action, &binding, ticket)?;
+    if let Some(target) = key {
+        let vault = match &target {
+            KeyTarget::File(_) => id()?,
+            KeyTarget::Password(op) => {
+                op.check_executable()?;
+                // 出力先が移動された場合にも、同じ確認IDで別のキーを発行しない。
+                v.state.epoch = id()?;
+                v.save()?;
+                backup_id(ticket)
+            }
+        };
+        let backup_key = archive::create(&v, &dest, &plan, &target, &vault)?;
+        if let KeyTarget::Password(op) = target {
+            // ロック解除を待つ間、作業フォルダも台帳も占有しない。応答が失われても
+            // 暗号文は指定先に残り、同じ出力先では新しいキーを発行できない。
+            drop(_root);
+            drop(v);
+            let output = op
+                .save(&backup_key, &vault, op::Purpose::Backup)
+                .and_then(|document| {
+                    op.annotate(report(command, &plan, None, json)?, &document, json)
+                });
+            return identify_backup(output, &vault, json);
+        }
     } else {
         output_local(&v, &dest, &plan)?;
     }
     report(command, &plan, None, json)
+}
+
+// 毎回ランダムな確認票から、プレビューでも示せる公開の識別子だけを作る。
+// バックアップを暗号化する専用キーは確定後に独立して生成する。
+fn backup_id(ticket: &str) -> String {
+    digest(ticket.as_bytes())[..32].to_owned()
+}
+
+fn identify_backup(result: Result<Output>, vault: &str, json: bool) -> Result<Output> {
+    let step = match &result {
+        Ok(_) => None,
+        Err(Error::OpUnavailable) => Some("1Password CLI を起動できず、復元キーは保存されませんでした。元の記録を残し、実行環境を確認してから新しい出力先にバックアップを作成してください。".to_owned()),
+        Err(_) => Some(format!("暗号化した出力と元の記録を残してください。再作成せず、1Password で「Kakikake Backup {vault}」を探し、その Document ID を --op-document に指定して kakikake backup verify を実行してください。")),
+    };
+    let mut out = result.unwrap_or_else(|e| e.output("backup", json));
+    if json {
+        let mut data: serde_json::Value = serde_json::from_str(&out.stdout)?;
+        data["backup_id"] = json!(vault);
+        if let Some(step) = step {
+            data["next_step"] = json!(step);
+        }
+        out.stdout = format!("{data}\n");
+    } else if let Some(step) = step {
+        out.stderr
+            .push_str(&format!("バックアップID  {vault}\n{step}\n"));
+    } else {
+        out.stdout.push_str(&format!("バックアップID  {vault}\n"));
+    }
+    Ok(out)
 }
 
 fn body(v: &Vault, item: &Item) -> Result<Zeroizing<Vec<u8>>> {
@@ -220,7 +323,7 @@ fn write_index(dir: &mut Plaintext<'_>, plan: &Plan) -> Result<()> {
     Ok(())
 }
 
-type Preview<'a> = (&'a str, &'a Destination, &'a Option<Destination>);
+type Preview<'a> = (&'a str, &'a Destination, Option<&'a KeyTarget<'a>>);
 
 fn report(command: &str, plan: &Plan, preview: Option<Preview<'_>>, json: bool) -> Result<Output> {
     use std::fmt::Write;
@@ -260,12 +363,26 @@ fn report(command: &str, plan: &Plan, preview: Option<Preview<'_>>, json: bool) 
         data["confirmation_id"] = json!(ticket);
         data["to"] = json!(path);
         writeln!(message, "出力予定  {}", safe(path)).unwrap();
-        if let Some(key) = key {
+        if let Some(KeyTarget::File(key)) = key {
             let file = key.path.to_str().ok_or(Error::Invalid)?;
             data["key_file"] = json!(file);
             writeln!(message, "復元キーの保存先  {}", safe(file)).unwrap();
             message.push_str("作成後はバックアップと復元キーを指定して kakikake backup verify を実行してください。\n");
             data["verify_with_key_file"] = json!(true);
+        } else if let Some(KeyTarget::Password(op)) = key {
+            let account = op.op_account.as_deref().ok_or(Error::NeedInput)?;
+            let vault = op.op_vault.as_deref().ok_or(Error::NeedInput)?;
+            let id = backup_id(ticket);
+            data["op_account"] = json!(account);
+            data["op_vault"] = json!(vault);
+            data["backup_id"] = json!(id);
+            writeln!(
+                message,
+                "復元キーの保存先  1Password  アカウント {account}  保管庫 {vault}"
+            )
+            .unwrap();
+            writeln!(message, "バックアップID  {id}").unwrap();
+            message.push_str("このバックアップ専用の復元キーを新しい Document に保存します。作成後は Document ID を指定して kakikake backup verify を実行してください。\n");
         } else {
             message.push_str("暗号化されていないファイルを出力します。\n");
             message.push_str(super::destination::GUIDANCE);

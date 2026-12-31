@@ -30,6 +30,8 @@ pub enum Error {
     Paused,
     Quota,
     Auth,
+    OpUnavailable,
+    OpUncertain,
     Raced,
     Scope,
     Limit,
@@ -178,6 +180,16 @@ impl Error {
                 7,
                 "auth_expired",
                 "同期先の認証または権限を確認してから再試行してください。",
+            ),
+            Self::OpUnavailable => (
+                7,
+                "op_unavailable",
+                "1Password CLI で操作できません。実行ファイル、ロック解除、指定した ID と権限を確認してください。キーファイルへの切り替えは行っていません。",
+            ),
+            Self::OpUncertain => (
+                7,
+                "op_unconfirmed",
+                "1Password への保存を確認できません。作成を繰り返さず、指定した保管庫で対応する Document を確認してください。",
             ),
             Self::Quota => (
                 7,

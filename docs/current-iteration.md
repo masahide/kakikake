@@ -11,6 +11,7 @@
 | 本人とPM | 本人が仕事に戻りやすくなったかは**未判定**。架空の課題で原文に戻れた事例はある | いつもの道具で詰まった後、当時の原文を読んで次の行動が変わった実例。断念や誤認も含める |
 | PM | [M3](./live-maintenance-validation.md) は**全OSで新規の隔離領域と架空メモに限る**。WSL UbuntuとMacは同梱の手順で試せる。WindowsのM3は常駐を起動しない同梱例に限る。旧版の台帳・控えと混用しない。共有履歴の整理は停止中を含め他端末にも影響する | [日常利用](./user-spec.md#試作と日常利用の境界)、実データの収集・送信は保留 |
 | 本人とPM | 本人の承認を受け既存履歴を保ったまま[本体](https://github.com/masahide/kakikake)を公開し、[試用版 v0.1.0-preview.1](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1)を掲載した。同期試験先は非公開のまま | [導入・デモ・取り除き方](./first-use.md)と[配布確認](./release-validation.md)を参照。導入だけでは常駐や同期を開始しない。署名・公証なし。試すのは架空メモに限る |
+| PM | Windows PowerShell 5.1 で v0.1.0-preview.1 の導入が止まったとの報告を受けた。[修正候補の独立判定](../tasks/inner/035-powershell-candidate-qa.md)を受けて、Windows 用の導入・撤去と照合一覧に限り v0.1.0-preview.2 の配布対象とする。本体の版は従来のまま | [修正と配布の記録](../tasks/outer/030-windows-powershell-compat.md)。旧手順の再試行は案内しない。短い1行は公開後、5.1 と 7 の両方で実URLからの独立確認ができてから案内する |
 | PM | [Windows M4](./live-watch-windows.md) の常駐試用は、x64・通常権限でローカルNTFS上に作った専用の新規領域で、同期先を登録せず、同じ架空メモの保存と追記を試す同梱手順に限る。別ファイルへの置換は元の版に自動で結び付けない | [保存への影響](../tasks/outer/023-save-interference.md)を再び観測したら常駐を止める。Windows M3での常駐、ほかの操作との併用、日常のメモの利用は保留 |
 | 内ループ責任者と独立QA | [M3](../tasks/inner/017-m3-qa.md)で拒否されたWindowsの保存を[M4](./live-windows-watch-validation.md)で再確認。[独立QA](../tasks/inner/019-windows-watch-qa.md)は65合格・失敗0・保留1。常駐なしを含む13,096回の保存で再試行なし | 保存中の検索は一部結果になり得る。保存後は手動の再操作なしで最終版を確認。Windowsのシンボリックリンクは作成権限がなく未確認 |
 
@@ -23,6 +24,7 @@
 | 優先度 | 必要な成果 |
 | --- | --- |
 | 区切りで保存 | [追加開発のコミットとプッシュ](../tasks/outer/024-save-milestone.md)。Windowsの保存対策と独立QAの判断がそろった時点で本体へ反映し、後で確定する検証記録も区別して扱う |
+| P1 導入の修正 | [Windows PowerShell 5.1 の導入失敗と短縮した案内](../tasks/outer/030-windows-powershell-compat.md)。導入と撤去の両方を扱い、5.1 と 7 で掲載する1行から実際に試せるか確かめる |
 | P1 導入 | [3環境での1行導入と最初の案内](../tasks/outer/025-first-use-guide.md)、[導入したものだけを取り除く手順](../tasks/outer/027-uninstaller.md)、[本体の公開とGitHub Releases](../tasks/outer/026-public-release.md)。手元での確認と公開したURLからの結果を分ける |
 | 体制 | [内ループ責任者の直接管理](../tasks/outer/028-direct-management.md)と[PMによる中継の是正](../tasks/outer/029-loop-correction.md)。作業を引き継ぎ、監視役の再点検を受ける |
 | P1 | [Windowsで保存を妨げないこと](../tasks/outer/023-save-interference.md)、[長いパスでの参加](../tasks/outer/004-git-path.md)、[リンクの独立QA](../tasks/outer/005-link-qa.md)、[物理PC間の往復](../tasks/outer/006-two-pcs.md)、[復元と取り出し](../tasks/outer/007-recovery-export.md)、[障害時の回復](../tasks/outer/008-interruption.md)、[隔離した編集の扱い](../tasks/outer/009-quarantine.md) |
@@ -133,3 +135,5 @@
 | 04:27〜04:34　専用の監視役 | 新しい運用文書は整合。責任者の直接依頼、進捗確認、独立QAの返却と受領を照合。公開対象と方針は適合 | 実装からの最終受領まで中継是正の解除は保留。公開前に本体の最終差分を確認し、配布候補の変更時は該当範囲を再判定する |
 | 04:37　専用の監視役 | **PMによる定常中継への依存は是正済み。** [責任者の記録](../tasks/outer/028-direct-management.md)と[実装](../tasks/inner/030-recheck-release-files.md)・[独立QA](../tasks/inner/031-release-contents-qa.md)の票で、責任者からの直接依頼、担当の受領、進捗確認、返却と責任者の最終受領を照合。PMの可視行動に再発なし | 同じQAへの[追加依頼](../tasks/inner/032-verify-release-qa.md)も直接実施。過去の観測不足は維持。実際の不合格からの差し戻しは新体制ではまだ未観測 |
 | 04:37〜04:44　専用の監視役・PM | 監視役は[本体の最終点検](../tasks/outer/026-public-release.md)と中継の再発がないことを確認し、公開済み手順の限定案内を適合と判定。PMは本体のみ公開、試験先は非公開、タグと公開時点の本体が[同じ版](https://github.com/masahide/kakikake/commit/7b977955c4576255111e326c0ffaefbbacbe9212)であることを確認 | [公開後の取得結果](./release-validation.md)は責任者が別の記録として保存する。Windowsの実物リンク3条件の独立QA保留を維持。監視の終点と残件は専用チャットに記録 |
+| 05:06〜05:07　専用の監視役・PM | 前回の監視終了後、本人から初回の導入失敗の報告があった。監視役は旧版での失敗を以前の試験結果と区別する方針を適合と判定。PMは[修正と案内の短縮](../tasks/outer/030-windows-powershell-compat.md)を責任者に委ねた | 初回点検時は委任前。今回の直接依頼と結果受領、修正版の公開前と引き渡し前に再点検する |
+| 05:10〜05:15　専用の監視役 | [旧版の差し戻し](../tasks/inner/034-powershell-repro-qa.md)と、同じ独立QAへの[修正版の再判定依頼](../tasks/inner/035-powershell-candidate-qa.md)が責任者と担当の間で直接行われた。PMの中継はなかった | 前回は未観測だった差し戻し後の再依頼を確認。旧版の失敗はプロパティを参照できない条件を模したもので、本人の環境でそうなった理由は未確定 |

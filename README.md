@@ -6,14 +6,14 @@
 
 ## 初めての方へ
 
-**試用版 `v0.1.0-preview.1` は架空のメモ専用です。** [GitHub Releases](https://github.com/masahide/kakikake/releases) でこの版と自分の環境のファイルが見えることを確認してください。未掲載の場合は実行できません。1行目は公開されたスクリプトを取得して実行します。[中身の確認・対象環境・取り除き方](./docs/first-use.md)を先に読めます。
+**試用版は架空のメモ専用です。** 導入の1行は GitHub Releases からスクリプトを取得して実行します。先に[中身の確認・対象環境・取り除き方](./docs/first-use.md)を読めます。[試用版の本体](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1)は3環境とも `v0.1.0-preview.1` です。
 
 ### Windows x64
 
-ローカル NTFS の PC で **64ビット版の Windows PowerShell 5.1 または PowerShell 7** を開き、次の1行で M4 を導入します。Windows 標準の 5.1 で導入、デモ、撤去まで試せます。
+ローカル NTFS の PC で **64ビット版の Windows PowerShell 5.1 または PowerShell 7** を開き、次の1行で M4 を導入します。`OSArchitecture` のエラーで止まった場合もこの行で再試行できます。実行ポリシーの変更は不要です。
 
 ```powershell
-Invoke-RestMethod -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.1/install.ps1 | Invoke-Expression
+irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.2/install.ps1 | iex
 ```
 
 成功したら、次の1行で架空の記録を読み返せます。
@@ -21,6 +21,19 @@ Invoke-RestMethod -UseBasicParsing https://github.com/masahide/kakikake/releases
 ```powershell
 & "$env:LOCALAPPDATA\KakikakePreview\v0.1.0-preview.1\kakikake.exe" --demo show r2 --lines 2-2
 ```
+
+[Windows の修正版 `v0.1.0-preview.2`](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.2) は導入・撤去スクリプトだけの更新です。導入済みの M4 はそのまま使えます。
+
+<details>
+<summary>Windows の試用版を取り除く</summary>
+
+[停止と撤去の注意点](./docs/first-use.md#取り除く)を確認し、導入先の外で次の1行を実行します。以前のスクリプトで導入した同じ M4 も対象です。試験用のメモ、記録や鍵は残ります。
+
+```powershell
+irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.2/uninstall.ps1 | iex
+```
+
+</details>
 
 ### Apple Silicon Mac と Linux x86_64
 

@@ -1,13 +1,44 @@
+# Windows install script v0.1.0-preview.2 for the unchanged preview.1 package.
 # Kakikake v0.1.0-preview.1 / Windows x64 M4. No startup, profile or PATH changes.
 & {
     # Shared checks for the two standalone release scripts.
     $ErrorActionPreference = 'Stop'
     Set-StrictMode -Version Latest
+    $platformError = 'Kakikake M4 requires 64-bit PowerShell on native Windows x64.'
     if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT -or
-        [IntPtr]::Size -ne 8 -or
-        [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64' -or
-        $PSVersionTable.PSVersion -lt [version]'5.1') {
-        throw 'Kakikake M4 requires 64-bit PowerShell on Windows x64.'
+        [IntPtr]::Size -ne 8 -or $PSVersionTable.PSVersion -lt [version]'5.1') {
+        throw $platformError
+    }
+    # Keep this separate from the file helpers that preview.1 may have loaded.
+    try {
+        if (!('KakikakePreview.M4PlatformV2' -as [type])) {
+            Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+namespace KakikakePreview {
+    public static class M4PlatformV2 {
+        [DllImport("kernel32.dll", ExactSpelling=true)]
+        static extern IntPtr GetCurrentProcess();
+        [DllImport("kernel32.dll", ExactSpelling=true)]
+        static extern bool IsWow64Process2(IntPtr process, out ushort machine, out ushort native);
+
+        public static bool Query(out ushort machine, out ushort native) {
+            return IsWow64Process2(GetCurrentProcess(), out machine, out native);
+        }
+    }
+}
+'@
+        }
+        [uint16]$processMachine = 0xffff
+        [uint16]$nativeMachine = 0
+        $detected = [KakikakePreview.M4PlatformV2]::Query([ref]$processMachine, [ref]$nativeMachine)
+    } catch {
+        throw "Could not query the Windows machine type with IsWow64Process2. $platformError"
+    }
+    # IMAGE_FILE_MACHINE_UNKNOWN means a native process on a successful call.
+    # Require IMAGE_FILE_MACHINE_AMD64 on the host, even for an x64 process.
+    if (!$detected -or $processMachine -ne 0 -or $nativeMachine -ne 0x8664) {
+        throw $platformError
     }
     $version = 'v0.1.0-preview.1'
     $hashes = [ordered]@{

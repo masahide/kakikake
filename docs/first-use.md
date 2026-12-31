@@ -6,7 +6,7 @@
 
 ## 先に確認すること
 
-[GitHub Releases](https://github.com/masahide/kakikake/releases) に `v0.1.0-preview.1` と下記ファイルが掲載されている場合に使えます。ソースコードの ZIP には実行物はありません。Rust、管理者権限、GitHub のログインは不要です。
+[本体と3環境のアーカイブ](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1)は `v0.1.0-preview.1` です。[Windows の導入と撤去](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.2)だけ `v0.1.0-preview.2` を使います。Mac・Ubuntu のスクリプトは従来どおりです。ソースコードの ZIP には実行物はありません。Rust、管理者権限、GitHub のログインは不要です。
 
 | 確認した環境 | 試用版と取得するファイル | 必要なもの |
 | --- | --- | --- |
@@ -20,7 +20,17 @@
 
 ## 導入してデモを読む
 
-[READMEの自分の環境の欄](../README.md#初めての方へ)で導入の1行を実行し、版と導入先の表示を確認します。表示がない場合やエラーが出た場合は次のコマンドに進みません。導入中に、スクリプトに記載された SHA-256 とアーカイブ・展開ファイルを照合します。再実行時に同じ内容ならそのまま使えます。既存の別のフォルダは上書きしません。
+**Windows x64** では次の1行を実行します。以前に `OSArchitecture` のエラーで止まった場合も、この行でやり直せます。`irm` と `iex` は PowerShell 標準の `Invoke-RestMethod` と `Invoke-Expression` の短縮形です。5.1 でも使えるよう `-UseBasicParsing` を残しています。実行ポリシーやプロファイルは変更しません。Arm 版 Windows と32ビット版 PowerShell は対象外です。Windows の機種を判定できない場合は処理を中止します。
+
+```powershell
+irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.2/install.ps1 | iex
+```
+
+新しいスクリプトでも表示される本体の版とフォルダは `v0.1.0-preview.1` です。導入済みの M4 は一つのままです。入れ直す必要はありません。
+
+**Mac・Ubuntu** では [READMEの導入の1行](../README.md#apple-silicon-mac-と-linux-x86_64)を実行します。
+
+どの環境でも、版と導入先の表示を確認します。表示がない場合やエラーが出た場合は次のコマンドに進みません。導入中に、スクリプトに記載された SHA-256 とアーカイブ・展開ファイルを照合します。再実行時に同じ内容ならそのまま使えます。既存の別のフォルダは上書きしません。
 
 | 環境 | 既定の導入先 |
 | --- | --- |
@@ -61,8 +71,10 @@ cd "$HOME/.kakikake-preview/v0.1.0-preview.1"
 
 **Windows x64 の Windows PowerShell 5.1 または PowerShell 7（64ビット版）**
 
+旧版または修正版のスクリプトで導入した同じ `v0.1.0-preview.1` の M4 を取り除きます。既定以外の導入先を選んだ場合は、導入時と同じ `KAKIKAKE_INSTALL_DIR` を指定してください。ほかの場所を探して消すことはありません。
+
 ```powershell
-Invoke-RestMethod -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.1/uninstall.ps1 | Invoke-Expression
+irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.2/uninstall.ps1 | iex
 ```
 
 **Mac・Ubuntu の bash または zsh**

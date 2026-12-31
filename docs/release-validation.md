@@ -2,6 +2,8 @@
 
 [初回の手順](./first-use.md) ／ [導入](../tasks/outer/025-first-use-guide.md) ／ [撤去](../tasks/outer/027-uninstaller.md) ／ [本体の公開](../tasks/outer/026-public-release.md)
 
+**Windows でこれから試す方へ**　このページは初回公開時の記録です。公開後に Windows PowerShell 5.1 で導入が停止する報告がありました。現在の[導入・撤去の手順](./first-use.md)と[Windows スクリプトの修正記録](./windows-powershell-compat.md)を参照してください。
+
 ## 対象と判定の単位
 
 Windows は [M4](./live-windows-watch-validation.md) の同期先なしの架空メモの例、Ubuntu と Mac は [M3](./live-maintenance-validation.md) の新しい試験領域に限る。Windows M3 の実行物は配布対象から外した。Windows の初回例と GitHub の別端末間試験は異なる条件である。実データ・既存の台帳への適用や移行、業務利用、本人への効果は判定していない。
@@ -35,8 +37,8 @@ Windows は [M4](./live-windows-watch-validation.md) の同期先なしの架空
 
 | 導入・撤去・照合 | 固定した SHA-256 |
 | --- | --- |
-| [install.ps1](../install.ps1) | `cb657eada869636a1e8146c41e29841f0f3fa079c7022bc12dffcbec20a9b32f` |
-| [uninstall.ps1](../uninstall.ps1) | `2f75fb1c4c71394afe2fa0b6f14df11db52bbeba3a95a9dffb8f01bc4aa707d6` |
+| [当時の install.ps1](https://github.com/masahide/kakikake/blob/v0.1.0-preview.1/install.ps1) | `cb657eada869636a1e8146c41e29841f0f3fa079c7022bc12dffcbec20a9b32f` |
+| [当時の uninstall.ps1](https://github.com/masahide/kakikake/blob/v0.1.0-preview.1/uninstall.ps1) | `2f75fb1c4c71394afe2fa0b6f14df11db52bbeba3a95a9dffb8f01bc4aa707d6` |
 | [install.sh](../install.sh) | `31dbcf78ee6f0dfcb147ecf1bf4e897b2a6aef47f70461111d86acc8b5550a4d` |
 | [uninstall.sh](../uninstall.sh) | `8e5c8cfe258f1083fb3c133a586b9f85443bf74de3791ff8151a83f56f1032eb` |
 | `SHA256SUMS` | `e9d428776eaad952b5b726f63e25adab7372d55ae0d3a1ea0101ce3473ca96f2` |
@@ -98,7 +100,7 @@ Ubuntu・Mac では、取得前の固定アーカイブを渡す方法で、導�
 ## 再確認のための資料
 
 - [表示の抽出](../probes/third_party_notices.py)と[その前提](../tasks/inner/021-third-party-notices.md#再実行)を確認し、固定原版3個と表示を用意する。アーカイブは `target/kakikake-m3` と `target/kakikake-m4`、表示は `target/inner-notices` に置く。
-- [梱包処理](../probes/release_assets.py)を `python -I -B probes/release_assets.py --complete` で実行する。異なる既存ファイルの上書きはしない。圧縮ライブラリが異なるとアーカイブのハッシュが変わる場合がある。ハッシュが一致しないものは別の候補として確認する。
+- 初回公開時の8点を生成するには、[当時のソースとスクリプト](https://github.com/masahide/kakikake/tree/v0.1.0-preview.1)で `python -I -B probes/release_assets.py --complete` を実行する。異なる既存ファイルの上書きはしない。圧縮ライブラリが異なるとアーカイブのハッシュが変わる場合がある。ハッシュが一致しないものは別の候補として確認する。
 - [Windows 導入の回帰試験](../probes/windows_install.ps1) ／ [Unix 導入の回帰試験](../probes/unix_install.py)。公開URLからの取得試験と区別する。
 
 ### 取得した8点を実行せずに確かめる

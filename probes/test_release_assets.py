@@ -75,6 +75,41 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "eight"):
             release.verify(self.folder, self.expected)
 
+    def test_windows_script_update_does_not_mix_versions(self):
+        original = next(n for n in self.assets if n.endswith(".zip"))
+        digest = release.digest(self.assets[original])
+        version = release.VERSION
+        release_url = f"https://github.com/masahide/kakikake/releases/download/{version}/{original}"
+        package = f"{release.WINDOWS_UPDATE}\n$version = '{version}'\n".encode()
+        folder = self.folder.parent / "update"
+        folder.mkdir()
+        for name in ("install.ps1", "uninstall.ps1"):
+            data = package + self.assets[name]
+            if name == "install.ps1":
+                data += release_url.encode()
+            (folder / name).write_bytes(data)
+        with patch.object(release, "WINDOWS_ZIP", digest):
+            files = release.windows_update(folder)
+            self.assertEqual(set(files), {"install.ps1", "uninstall.ps1", "SHA256SUMS"})
+            expected = release.digest(files["SHA256SUMS"])
+            (folder / "SHA256SUMS").write_bytes(files["SHA256SUMS"])
+            release.verify(folder, expected, windows_scripts=True)
+            with self.assertRaisesRegex(ValueError, "eight"):
+                release.verify(folder, expected)
+            with self.assertRaisesRegex(ValueError, "three"):
+                release.verify(self.folder, self.expected, windows_scripts=True)
+            for name, data in (
+                ("install.ps1", files["install.ps1"].replace(b"/download/", b"/wrong/")),
+                ("install.ps1", files["install.ps1"].replace(digest.encode(), b"other")),
+                ("uninstall.ps1", files["uninstall.ps1"].replace(package, b"")),
+                ("uninstall.ps1", files["uninstall.ps1"].replace(b"$version =", b"$other =")),
+            ):
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    release.check_windows_update({**files, name: data})
+            (folder / "install.ps1").write_bytes(files["install.ps1"] + b"x")
+            with self.assertRaisesRegex(ValueError, "changed release"):
+                release.verify(folder, expected, windows_scripts=True)
+
     def test_hard_link(self):
         try:
             os.link(self.folder / "install.sh", self.folder.parent / "other")

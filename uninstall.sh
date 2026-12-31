@@ -1,5 +1,5 @@
 #!/bin/sh
-# Kakikake v0.1.0-preview.3 scripts for M3. Run in a fresh sh, never source this file.
+# Run in a fresh sh, never source this file.
 # The installer and uninstaller use the same destination and receipt checks.
 set -eu
 umask 077
@@ -223,7 +223,7 @@ esac
 ENV
 }
 
-# Separate from the version's four files so the original receipt remains valid.
+# The command receipt records the PATH entries managed by Kakikake.
 path_receipt() {
     printf '%s\n%s\n' "$login" "$kinds"
     printf '%s\n' "$path_id" "$login" "$kinds" | digest
@@ -470,8 +470,8 @@ remove_preview() {
     rmdir "$pending"
     if exists "$dest"; then fail 'The original destination is present. Inspect it before continuing.'; fi
     trap - EXIT HUP INT TERM
-    printf 'Removed Kakikake %s (M3) from %s\n' "$version" "$dest"
-    printf 'Parent directory, trial data, keys and other settings were left in place.\n'
+    printf 'Removed Kakikake %s from %s\n' "$version" "$dest"
+    printf 'Parent directory, data, keys and other settings were left in place.\n'
 }
 
 # Keep the call last so a partial transfer cannot start a removal.

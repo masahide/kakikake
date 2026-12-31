@@ -1,25 +1,23 @@
 # Windows only. Run in a fresh, ordinary PowerShell process with -NoProfile.
 # The release URL must never be contacted by this regression.
+param(
+    [Parameter(Mandatory)][string]$ReleaseDir,
+    [Parameter(Mandatory)][string]$Version,
+    [Parameter(Mandatory)][string]$ManifestSha256
+)
 & {
     $ErrorActionPreference = 'Stop'
     Set-StrictMode -Version Latest
     $repo = [IO.Directory]::GetParent($PSScriptRoot).FullName
     $target = [IO.Path]::Combine($repo, 'target')
-    $previous = [IO.Path]::Combine($target, 'inner-release', 'from-github')
-    $archive = [IO.Path]::Combine($previous, 'kakikake-v0.1.0-preview.1-windows-x64.zip')
-    $oldSource = [IO.Path]::Combine($previous, 'install.ps1')
-    $oldRemove = [IO.Path]::Combine($previous, 'uninstall.ps1')
-    $oldSourceHash = 'cb657eada869636a1e8146c41e29841f0f3fa079c7022bc12dffcbec20a9b32f'
-    $oldRemoveHash = '2f75fb1c4c71394afe2fa0b6f14df11db52bbeba3a95a9dffb8f01bc4aa707d6'
-    $source = [IO.Path]::Combine($repo, 'install.ps1')
-    $remove = [IO.Path]::Combine($repo, 'uninstall.ps1')
+    $distribution = (Get-Item -LiteralPath $ReleaseDir).FullName
+    $verifier = [IO.Path]::Combine($PSScriptRoot, 'release_assets.py')
+    & python -I -B -X utf8 $verifier --version $Version --verify-dir $distribution --manifest-sha256 $ManifestSha256
+    if ($LASTEXITCODE -ne 0) { throw 'Release verification failed.' }
+    $archive = [IO.Path]::Combine($distribution, "kakikake-$Version-windows-x64.zip")
+    $source = [IO.Path]::Combine($distribution, 'install.ps1')
+    $remove = [IO.Path]::Combine($distribution, 'uninstall.ps1')
     $receipt = '.kakikake-install'
-    $zipHash = 'c3714eab7c2e1705422d321dab496d3dbec0b1580e2d799f906ecb4a9c734ca7'
-    $files = @{
-        'kakikake.exe' = '0c3674c154daae013e3d889bd27e95eb737bd6e478cb364628f1f7d540c1cced'
-        'README-ja.md' = '3cbd8c2fa3a31d1f5993b628257fbb092d56d009d5583afd9fca6fadd7bf82cf'
-        'THIRD-PARTY-NOTICES.txt' = 'e340d09a864c433bd5b5765e33a951b761543cbb05d87934eab601bdbc8b8f89'
-    }
     function Assert-Trial([bool]$Ok, [string]$Label) {
         if (!$Ok) { throw "Failed check - $Label" }
     }
@@ -34,15 +32,22 @@
         try { [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Text))).Replace('-', '') }
         finally { $sha.Dispose() }
     }
-    Assert-Trial ((Get-Digest $archive) -eq $zipHash) 'fixed M4 archive'
-    Assert-Trial ((Get-Item -LiteralPath $archive).Length -eq 5109690) 'release ZIP size'
-    Assert-Trial ((Get-Digest $oldSource) -eq $oldSourceHash -and (Get-Digest $oldRemove) -eq $oldRemoveHash) 'preview.1 scripts'
+    $zipHash = (Get-Digest $archive).ToLowerInvariant()
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [IO.Compression.ZipFile]::OpenRead($archive)
+    $files = @{}
+    try {
+        foreach ($entry in $zip.Entries) {
+            $stream = $entry.Open()
+            $hash = [Security.Cryptography.SHA256]::Create()
+            try { $files[$entry.FullName] = [BitConverter]::ToString($hash.ComputeHash($stream)).Replace('-', '').ToLowerInvariant() }
+            finally { $stream.Dispose(); $hash.Dispose() }
+        }
+    } finally { $zip.Dispose() }
     $sourceHash = Get-Digest $source
     $removeHash = Get-Digest $remove
     $code = [IO.File]::ReadAllText($source)
     $removeCode = [IO.File]::ReadAllText($remove)
-    $oldCode = [IO.File]::ReadAllText($oldSource)
-    $oldRemoveCode = [IO.File]::ReadAllText($oldRemove)
     Assert-Trial (!$code.Contains([char]13) -and !$removeCode.Contains([char]13)) 'release scripts use LF'
     Assert-Trial (($code + $removeCode) -notmatch 'RuntimeInformation|OSArchitecture|PROCESSOR_ARCHITECTURE') 'independent of runtime properties and environment'
     Assert-Trial ($code.Contains($zipHash) -and $removeCode.Contains($files['THIRD-PARTY-NOTICES.txt'])) 'release input and notices'
@@ -57,14 +62,11 @@
     }
     $code = $code.Replace($registry, '$trial.Hive')
     $removeCode = $removeCode.Replace($registry, '$trial.Hive')
-    Assert-Trial (($code + $removeCode + $oldCode + $oldRemoveCode) -notmatch 'HKEY_|Registry::|HKCU:|::CurrentUser|SetEnvironmentVariable') 'isolated persistence'
+    Assert-Trial (($code + $removeCode) -notmatch 'HKEY_|Registry::|HKCU:|::CurrentUser|SetEnvironmentVariable') 'isolated persistence'
     $transport = '$client.GetAsync($uri).GetAwaiter().GetResult()'
-    foreach ($body in $code, $oldCode) {
-        Assert-Trial ([regex]::Matches($body, [regex]::Escape($transport)).Count -eq 1) 'transport seam'
-    }
+    Assert-Trial ([regex]::Matches($code, [regex]::Escape($transport)).Count -eq 1) 'transport seam'
     $offline = $code.Replace($transport, '(Get-TrialResponse $client $uri)')
-    $oldOffline = $oldCode.Replace($transport, '(Get-TrialResponse $client $uri)')
-    Assert-Trial (($offline + $removeCode + $oldOffline + $oldRemoveCode) -notmatch '\.GetAsync\(|Invoke-WebRequest|Invoke-RestMethod|DownloadString\(|DownloadData\(') 'offline substitution'
+    Assert-Trial (($offline + $removeCode) -notmatch '\.GetAsync\(|Invoke-WebRequest|Invoke-RestMethod|DownloadString\(|DownloadData\(') 'offline substitution'
     $installer = [scriptblock]::Create($offline)
     $uninstaller = [scriptblock]::Create($removeCode)
     $trial = @{ requests = 0; scenario = 'good'; checks = 0 }
@@ -100,7 +102,7 @@
     $trial.Hive | Add-Member ScriptMethod Dispose { }
     function Get-TrialResponse($Client, [uri]$Uri) {
         $trial.requests++
-        $release = 'https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.1/kakikake-v0.1.0-preview.1-windows-x64.zip'
+        $release = "https://github.com/masahide/kakikake/releases/download/$Version/kakikake-$Version-windows-x64.zip"
         $next = 'https://fixture.invalid/asset.zip'
         Assert-Trial ($Uri.AbsoluteUri -ceq $release -or
             ($trial.scenario -eq 'redirect' -and $Uri.AbsoluteUri -ceq $next)) 'release URL'
@@ -135,7 +137,7 @@
         }
     }
     function Invoke-Trial([string]$Label, [bool]$Success, [int]$Requests, [switch]$Uninstall,
-                          [scriptblock]$Variant, [string]$Message, [string]$ErrorId) {
+                          [scriptblock]$Variant, [string]$Message) {
         $count = $trial.requests
         $failure = $null
         $action = if ($Variant) { $Variant } elseif ($Uninstall) { $uninstaller } else { $installer }
@@ -153,7 +155,6 @@
         if ($Success -and $failure) { throw $failure }
         Assert-Trial (($null -eq $failure) -eq $Success) $Label
         Assert-Trial (($trial.requests - $count) -eq $Requests) "$Label download count"
-        if ($ErrorId) { Assert-Trial ($failure.FullyQualifiedErrorId -eq $ErrorId) "$Label error ID" }
         if ($Message) {
             $observed = if ($failure) { $failure.Exception.Message } else { $report -join ' ' }
             Assert-Trial ($observed -match $Message) "$Label message"
@@ -359,7 +360,7 @@
         $duringWrite = Get-Variant $offline $write ($badWrite + [char]10 + $write)
         Invoke-Trial 'reject damaged staged notices' $false 1 -Variant $duringWrite -Message 'SHA-256'
         Assert-Trial (![IO.Directory]::Exists($env:KAKIKAKE_INSTALL_DIR)) 'no damaged release installed'
-        $publish = '[KakikakePreview.M4Create]::Publish($streams[$name].SafeFileHandle, $name)'
+        $publish = '[KakikakePreview.Create]::Publish($streams[$name].SafeFileHandle, $name)'
         $afterDoc = Get-Variant $offline $publish ($publish + [char]10 + 'throw "interrupted"')
         Invoke-Trial 'rollback after first rename' $false 1 -Variant $afterDoc
         Assert-Trial (![IO.Directory]::Exists($env:KAKIKAKE_INSTALL_DIR)) 'no partial installation'
@@ -381,7 +382,7 @@
         Assert-Trial ([IO.File]::ReadAllText("$env:KAKIKAKE_INSTALL_DIR\late.txt") -ceq 'keep') 'foreign file at commit'
         [IO.File]::Delete("$env:KAKIKAKE_INSTALL_DIR\late.txt")
         Assert-Trial ((Get-Fingerprint $env:KAKIKAKE_INSTALL_DIR) -ceq $prior) 'restore marks on concurrent addition'
-        $deleteFolder = 'if (![KakikakePreview.M4Files]::Disposition($directory, $true))'
+        $deleteFolder = 'if (![KakikakePreview.Files]::Disposition($directory, $true))'
         $foreign = '[IO.File]::WriteAllText("$dest\late.txt","keep")'
         $late = Get-Variant $removeCode $deleteFolder ($foreign + [char]10 + $deleteFolder)
         Invoke-Trial 'partial removal is not success' $false 0 -Variant $late -Message 'incomplete.*1 item'
@@ -402,15 +403,15 @@
         Invoke-Trial 'remove pinned example' $true 0 -Uninstall
         $local = $env:LOCALAPPDATA
         $managed = $env:KAKIKAKE_HOME
-        $legacy = [IO.Path]::Combine($local, 'Kakikake')
-        foreach ($directory in $legacy, $managed) {
+        $defaultStorage = [IO.Path]::Combine($local, 'Kakikake')
+        foreach ($directory in $defaultStorage, $managed) {
             $null = [IO.Directory]::CreateDirectory($directory)
             [IO.File]::WriteAllText([IO.Path]::Combine($directory, 'user.txt'), 'keep')
         }
         try {
             $env:KAKIKAKE_HOME = $root + '\\.\managed\'
             $env:LOCALAPPDATA = $local + '\'
-            foreach ($directory in $legacy, $managed) {
+            foreach ($directory in $defaultStorage, $managed) {
                 $env:KAKIKAKE_INSTALL_DIR = [IO.Path]::Combine($directory, 'inside')
                 Invoke-Trial 'normalized management location' $false 0
                 Invoke-Trial 'normalized management location' $false 0 -Uninstall
@@ -471,7 +472,7 @@
             Assert-Trial ([IO.File]::ReadAllText($otherData) -ceq 'separate') 'sibling preserved'
             Assert-Trial (![IO.Directory]::Exists($site)) 'only the installation was removed'
             $env:KAKIKAKE_INSTALL_DIR = $null
-            $env:KAKIKAKE_HOME = "$env:LOCALAPPDATA\KakikakePreview\v0.1.0-preview.1\future"
+            $env:KAKIKAKE_HOME = "$env:LOCALAPPDATA\KakikakePreview\$Version\future"
             Invoke-Trial 'pending home under default' $false 0
             Invoke-Trial 'reject removal of default pending parent' $false 0 -Uninstall
             Assert-Trial (![IO.Directory]::Exists("$env:LOCALAPPDATA\KakikakePreview")) 'no preview folder'
@@ -484,7 +485,7 @@
     function Test-Architecture {
         # Substitute only the API result. A successful call with machine 0
         # means native, not necessarily AMD64. A failed call has no valid pair.
-        $query = '$detected = [KakikakePreview.M4PlatformV2]::Query([ref]$processMachine, [ref]$nativeMachine)'
+        $query = '$detected = [KakikakePreview.NativePlatform]::Query([ref]$processMachine, [ref]$nativeMachine)'
         $rejected = [ordered]@{
             'native ARM64' = '$detected = $true; $processMachine = 0; $nativeMachine = 0xaa64'
             'emulated x64 on ARM64' = '$detected = $true; $processMachine = 0x8664; $nativeMachine = 0xaa64'
@@ -500,41 +501,6 @@
                 $variant = Get-Variant $body $query $rejected[$case]
                 Invoke-Trial "reject $case" $false 0 -Variant $variant -Message 'Windows x64'
             }
-        }
-    }
-
-    function Test-PreviousPackage {
-        $site = [IO.Path]::Combine($root, 'previous')
-        $env:KAKIKAKE_INSTALL_DIR = $site
-        $oldInstaller = [scriptblock]::Create($oldOffline)
-        $oldUninstaller = [scriptblock]::Create($oldRemoveCode)
-        try {
-            # Model a missing static property under strict mode without altering
-            # the loaded runtime, the user's profile, or any installed type.
-            foreach ($body in $oldOffline, $oldRemoveCode) {
-                $missing = Get-Variant $body '[Runtime.InteropServices.RuntimeInformation]::OSArchitecture' '[Environment]::OSArchitecture'
-                Invoke-Trial 'preview.1 missing property (simulated)' $false 0 -Variant $missing -ErrorId 'PropertyNotFoundStrict'
-            }
-            Assert-Trial (![IO.Directory]::Exists($site)) 'nothing created on missing property'
-            Invoke-Trial 'preview.1 installation' $true 1 -Variant $oldInstaller
-            Test-Installation $site
-            $before = Get-Fingerprint $site
-            Assert-Trial ($null -ne ('KakikakePreview.M4Files' -as [type]) -and
-                          $null -ne ('KakikakePreview.M4Create' -as [type])) 'previous helper types loaded'
-            Invoke-Trial 'preview.3 recognizes preview.1' $true 0 -Message 'already verified'
-            Test-Architecture
-            Assert-Trial ((Get-Fingerprint $site) -ceq $before) 'previous files and receipt intact'
-            Invoke-Trial 'preview.3 removes preview.1' $true 0 -Uninstall -Message 'Removed Kakikake'
-            Assert-Trial (![IO.Directory]::Exists($site)) 'previous installation removed'
-            Invoke-Trial 'preview.3 installation for preview.1' $true 1
-            Test-Installation $site
-            $before = Get-Fingerprint $site
-            Invoke-Trial 'preview.1 recognizes preview.3 package' $true 0 -Variant $oldInstaller -Message 'already verified'
-            Assert-Trial ((Get-Fingerprint $site) -ceq $before) 'new files and receipt intact'
-            Invoke-Trial 'preview.1 removes preview.3 package' $true 0 -Variant $oldUninstaller -Message 'Removed Kakikake'
-            Assert-Trial (![IO.Directory]::Exists($site)) 'new installation removed'
-        } finally {
-            $env:KAKIKAKE_INSTALL_DIR = $null
         }
     }
 
@@ -566,7 +532,7 @@
         $key = $trial.Key
         $env:LOCALAPPDATA = [IO.Directory]::CreateDirectory("$root\path-test").FullName
         $env:KAKIKAKE_INSTALL_DIR = $null
-        $site = "$env:LOCALAPPDATA\KakikakePreview\v0.1.0-preview.1"
+        $site = "$env:LOCALAPPDATA\KakikakePreview\$Version"
         $bin = "$env:LOCALAPPDATA\KakikakePreview\bin"
         $original = '%LOCALAPPDATA%\prior;'
         $key.Kind = 'ExpandString'
@@ -583,9 +549,8 @@
             Assert-Trial ([IO.File]::ReadAllText("$prior\kakikake.cmd") -ceq 'existing') 'other command preserved'
             [IO.File]::Delete("$prior\kakikake.cmd")
             Assert-Trial (![IO.Directory]::Exists($site) -and $key.Raw -ceq $original) 'no conflict writes'
-            Invoke-Trial 'old default package' $true 1 -Variant ([scriptblock]::Create($oldOffline))
+            Invoke-Trial 'default package and command' $true 1
             $before = Get-Fingerprint $site
-            Invoke-Trial 'upgrade default without downloading' $true 0
             Assert-Trial ($key.Kind -eq 'ExpandString' -and $key.Raw -ceq ($original + $bin) -and
                           $env:PATH -ceq ($initialPath + ';' + $bin)) 'expanded raw value and process path'
             Assert-Trial ((Get-Digest "$bin\kakikake.exe") -eq $files['kakikake.exe'] -and
@@ -595,7 +560,7 @@
             Test-Launch $bin -CommandCopy
             Invoke-Trial 'repeat stable command' $true 0
             Assert-Trial ($key.Writes -eq $writes -and (Get-Fingerprint $site) -ceq $before -and
-                          (Get-Fingerprint $bin) -ceq $binBefore) 'migration does not rewrite'
+                          (Get-Fingerprint $bin) -ceq $binBefore) 'reinstall does not rewrite'
             Test-NextShell $bin
             $key.Raw += ';' + $bin
             Invoke-Trial 'duplicate added later' $false 0 -Uninstall -Message 'Multiple'
@@ -616,10 +581,6 @@
             Invoke-Trial 'modified command receipt' $false 0 -Uninstall
             Assert-Trial ([IO.File]::ReadAllText($receiptPath) -ceq 'modified') 'command receipt retained'
             [IO.File]::WriteAllBytes($receiptPath, $savedReceipt)
-            Invoke-Trial 'old removal leaves stable command' $true 0 -Variant ([scriptblock]::Create($oldRemoveCode))
-            Assert-Trial (![IO.Directory]::Exists($site) -and [IO.Directory]::Exists($bin)) 'old removal scope'
-            Invoke-Trial 'repair after old removal' $true 1
-            Assert-Trial ($key.Writes -eq $writes -and $key.Raw -ceq ($original + $bin)) 'no duplicate on repair'
             $key.Raw += ';%LOCALAPPDATA%\after'
             Invoke-Trial 'remove with unrelated additions' $true 0 -Uninstall
             Assert-Trial ($key.Raw -ceq ($original + '%LOCALAPPDATA%\after') -and $key.Kind -eq 'ExpandString' -and
@@ -681,12 +642,8 @@
     function Test-GuidePipeline {
         # Only the two response bodies are local. Keep the real pipeline,
         # script evaluation and release checks. Exercise the CLI independently.
-        $release = 'https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.3/'
-        $readme = [IO.File]::ReadAllText([IO.Path]::Combine($repo, 'README.md'))
+        $release = "https://github.com/masahide/kakikake/releases/download/$Version/"
         $guide = [IO.File]::ReadAllText([IO.Path]::Combine($repo, 'docs', 'guide', 'first-use.md'))
-        $prefix = 'irm -UseBasicParsing ' + $release
-        Assert-Trial ($readme.Contains($prefix + 'install.ps1 | iex')) 'documented install pipeline'
-        Assert-Trial ($readme.Contains($prefix + 'uninstall.ps1 | iex')) 'documented uninstall pipeline'
         Assert-Trial ($guide.Contains('kakikake vault init') -and $guide.Contains('--include-existing') -and
                       $guide.Contains('kakikake watch start')) 'registration commands'
         $usageGuide = [IO.File]::ReadAllText([IO.Path]::Combine($repo, 'docs', 'guide', 'README.md'))
@@ -712,12 +669,12 @@
         $env:KAKIKAKE_HOME = $null
         $env:KAKIKAKE_INSTALL_DIR = $null
         $null = [IO.Directory]::CreateDirectory($env:LOCALAPPDATA)
-        $site = [IO.Path]::Combine($env:LOCALAPPDATA, 'KakikakePreview', 'v0.1.0-preview.1')
+        $site = [IO.Path]::Combine($env:LOCALAPPDATA, 'KakikakePreview', $Version)
         $priorRequests = $trial.requests
         try {
             foreach ($round in 1,2) {
-                $lines = irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.3/install.ps1 | iex
-                Assert-Trial (($lines -join ' ').Contains($site) -and ($lines -join ' ').Contains('v0.1.0-preview.1')) 'guide location'
+                $lines = irm -UseBasicParsing ($release + 'install.ps1') | iex
+                Assert-Trial (($lines -join ' ').Contains($site) -and ($lines -join ' ').Contains($Version)) 'guide location'
                 Test-Installation $site
                 if ($round -eq 1) { $before = Get-Fingerprint $site }
                 Assert-Trial ($trial.requests -eq ($priorRequests + 1) -and
@@ -729,7 +686,7 @@
                 Assert-Trial ($LASTEXITCODE -eq 0 -and ($usage -join [char]10).Contains('vault init')) 'guide help'
                 $null = New-HistoryTrial (Get-Command kakikake -CommandType Application).Source
             } finally { Pop-Location }
-            $report = irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.3/uninstall.ps1 | iex
+            $report = irm -UseBasicParsing ($release + 'uninstall.ps1') | iex
             Assert-Trial (($report -join ' ').Contains('Removed Kakikake') -and ![IO.Directory]::Exists($site)) 'guide removal'
             Assert-Trial ($scriptCalls.Count -eq 3 -and $trial.requests -eq ($priorRequests + 1)) 'three script requests, one ZIP'
             Assert-Trial (![IO.Directory]::Exists("$env:LOCALAPPDATA\Kakikake")) 'no guide management area'
@@ -769,7 +726,7 @@
             $response = $p.StandardOutput.ReadToEnd()
             $p.WaitForExit()
             Assert-Trial ($p.ExitCode -eq 0 -and !$err.Result -and $response.Contains('Removed Kakikake') -and
-                          ![IO.Directory]::Exists($site)) 'fresh cross-version uninstall'
+                          ![IO.Directory]::Exists($site)) 'fresh shell uninstall'
         } finally {
             $p.Dispose()
         }
@@ -778,6 +735,7 @@
         $env:KAKIKAKE_INSTALL_DIR = $null
     }
 
+    $null = [IO.Directory]::CreateDirectory($target)
     $root = [IO.Path]::Combine($target, ('kki-' + [guid]::NewGuid().ToString('N')))
     Assert-Trial (!([IO.File]::GetAttributes($target) -band [IO.FileAttributes]::ReparsePoint)) 'local target'
     $null = New-Item -Path $root -ItemType Directory
@@ -797,8 +755,7 @@
         $env:KAKIKAKE_HOME = [IO.Path]::Combine($root, 'managed')
         $env:KAKIKAKE_INSTALL_DIR = $null
         $null = [IO.Directory]::CreateDirectory($env:LOCALAPPDATA)
-        $default = [IO.Path]::Combine($env:LOCALAPPDATA, 'KakikakePreview', 'v0.1.0-preview.1')
-        Test-PreviousPackage
+        $default = [IO.Path]::Combine($env:LOCALAPPDATA, 'KakikakePreview', $Version)
         Test-CommandPath
         Test-PlannedHome
         Test-GuidePipeline
@@ -838,7 +795,7 @@
         Test-Refusal 'manual extraction' $manual
         [IO.File]::Copy([IO.Path]::Combine($default, $receipt), [IO.Path]::Combine($manual, $receipt))
         Test-Refusal 'copy with receipt' $manual
-        $custom = [IO.Path]::Combine($root, ('custom [M4] ' + [char]0x8a66 + [char]0x7528))
+        $custom = [IO.Path]::Combine($root, ('custom [test] ' + [char]0x8a66 + [char]0x7528))
         $env:KAKIKAKE_INSTALL_DIR = $custom
         Invoke-Trial 'custom' $true 1
         Test-Installation $custom
@@ -933,6 +890,5 @@
     }
     Assert-Trial ((Get-Digest $source) -eq $sourceHash -and (Get-Digest $archive) -eq $zipHash) 'unchanged inputs'
     Assert-Trial ((Get-Digest $remove) -eq $removeHash) 'unchanged uninstaller'
-    Assert-Trial ((Get-Digest $oldSource) -eq $oldSourceHash -and (Get-Digest $oldRemove) -eq $oldRemoveHash) 'unchanged preview.1 scripts'
     Write-Output "PowerShell $($PSVersionTable.PSVersion) checks=$($trial.checks) install=$sourceHash uninstall=$removeHash"
 }

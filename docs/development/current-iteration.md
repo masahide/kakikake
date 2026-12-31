@@ -13,17 +13,15 @@ Vim などでの置換保存が `identity_unknown` と判定されると、そ�
 | 対象 | 確認できたこと・制約 | 未確認点と参照先 |
 | --- | --- | --- |
 | 仕事の再開 | 本人が仕事に戻りやすくなったかは**未判定**。試験課題で原文に戻れた事例はある | いつもの道具で詰まった後、当時の原文を読んで次の行動が変わった実例。断念や誤認も含める |
-| M3 | [M3 の実機試験](./live-maintenance-validation.md)では、Windows・WSL Ubuntu・Mac で作業場所と履歴データベースを分け、テストファイルを同期した | Windows M3 の自動記録中に保存が競合した。Windows では M4 以降を使う。履歴データベースの後方互換性や[日常利用](../design/user-spec.md#試作と日常利用の境界)に向けた長期運用は未確認 |
+| M3 | [M3 の実機試験](./live-maintenance-validation.md)では、Windows・WSL Ubuntu・Mac で作業場所と履歴データベースを分け、テストファイルを同期した | Windows M3 の自動記録中に保存が競合した。[日常利用](../design/user-spec.md#試作と日常利用の境界)に向けた長期運用は未確認 |
 | Windows M4 | [Windows M4 の手順](./trials/windows-watch.md)ではローカル NTFS 上で同期先を登録せず、自動記録中にメモを保存・追記した。別ファイルへの置換は元のバージョンに自動で結び付けない | [保存への影響](../../tasks/outer/023-save-interference.md)が出たら自動記録を止める。すべてのエディタや保存方法での挙動は未確認 |
 | Windows の保存 | [M3](../../tasks/inner/017-m3-qa.md)で拒否されたWindowsの保存を[M4](./live-windows-watch-validation.md)で再確認。[独立QA](../../tasks/inner/019-windows-watch-qa.md)は65合格・失敗0・保留1。自動記録なしを含む13,096回の保存で再試行なし | 保存中の検索は一部結果になり得る。保存後は手動の再操作なしで最後のバージョンを確認。Windowsのシンボリックリンクは作成権限がなく未確認 |
 
 [WindowsとMacの2台](../../tasks/outer/006-two-pcs.md)と、Windows上の[WSL Ubuntu](../../tasks/outer/022-wsl-github.md)で、非公開GitHub試験先を介したメモを照合した。Macの同期停止中は未確認と表示され、再開後に3環境の作業ファイルと全1,032件のバージョンIDが一致した。3日間の作業順を短時間で再現した結果で、日常利用の継続性や本人への効果は未判定。WSLでは普段の対話シェルから既存のSSHエージェントを使えた。テスト用の同期キーは削除済みで、この試験ブランチの履歴は残るが続きからは復号できない。[配布停止後の完全消去](../../tasks/outer/012-erasure.md)は保証できず、[実GCS](../../tasks/outer/010-gcs.md)は未確認。
 
-## 配布したプレビュー
+## 配布
 
-- [プレビュー v0.1.0-preview.1](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1) で本体を配布した。[インストールとアンインストール](../../README.md#インストール)と[配布確認](./release-validation.md)を参照。インストールだけでは自動記録や同期を開始しない。署名・公証なし。同期試験先は非公開。
-- [preview.2](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.2) で [Windows PowerShell 5.1 への対応](../../tasks/outer/030-windows-powershell-compat.md)を行った。[公開後の試験](../../tasks/inner/036-powershell-public-qa.md)は Windows x64 の64ビットの 5.1 と 7 で実施した。
-- [preview.3](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.3) のインストール・アンインストールスクリプトは利用者の PATH に対応した。[Windows](../../tasks/inner/043-published-windows-path.md)・[Mac と WSL Ubuntu](../../tasks/inner/042-published-unix-path.md)での確認条件と結果は[配布記録](../../tasks/outer/032-command-path.md)にある。
+[インストールとアンインストール](../../README.md#インストール) ／ [ビルドとテスト](./build.md) ／ [配布ファイルの確認](./release-validation.md)
 
 <a id="今回の委任と優先順位"></a>
 
@@ -32,8 +30,7 @@ Vim などでの置換保存が `identity_unknown` と判定されると、そ�
 | 当時の優先度 | 項目 |
 | --- | --- |
 | 区切りで保存 | [追加開発のコミットとプッシュ](../../tasks/outer/024-save-milestone.md)。Windowsの保存対策と独立QAの判断がそろった時点で本体へ反映し、後で確定する検証記録も区別して扱う |
-| P1 インストール後の起動 | [ユーザー単位の PATH 設定と取り消し](../../tasks/outer/032-command-path.md)。Windows・Mac・Linux でのインストール、移行、アンインストールと、その場で使える短い案内を優先する |
-| P1 インストールの修正 | [Windows PowerShell 5.1 のインストール失敗と短縮した案内](../../tasks/outer/030-windows-powershell-compat.md)。インストールとアンインストールの両方を扱い、5.1 と 7 で掲載する1行から実際に試せるか確かめる |
+| P1 インストール後の起動 | [ユーザー単位の PATH 設定と取り消し](../../tasks/outer/032-command-path.md)。Windows・Mac・Linux でのインストールとアンインストールと、その場で使える短い案内を優先する |
 | P1 インストール | [3環境での1行インストールと最初の案内](../../tasks/outer/025-first-use-guide.md)、[インストールしたものだけを取り除く手順](../../tasks/outer/027-uninstaller.md)、[本体の公開とGitHub Releases](../../tasks/outer/026-public-release.md)。手元での確認と公開したURLからの結果を分ける |
 | P1 | [Windowsで保存を妨げないこと](../../tasks/outer/023-save-interference.md)、[長いパスでの参加](../../tasks/outer/004-git-path.md)、[リンクの独立QA](../../tasks/outer/005-link-qa.md)、[物理PC間の往復](../../tasks/outer/006-two-pcs.md)、[復元と取り出し](../../tasks/outer/007-recovery-export.md)、[障害時の回復](../../tasks/outer/008-interruption.md)、[隔離した編集の扱い](../../tasks/outer/009-quarantine.md) |
 | P1 追加 | [WSLのUbuntu 用ビルド](../../tasks/outer/020-wsl-ubuntu.md)、[macOS 用ビルド](../../tasks/outer/021-macos.md)。[WindowsとMacは物理2台での往復](../../tasks/outer/006-two-pcs.md)を確認する。[WSLから既存の非公開GitHub試験先への送受信](../../tasks/outer/022-wsl-github.md)は、同じPC上の追加クライアントとして確認する |

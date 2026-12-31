@@ -1,5 +1,5 @@
 #!/bin/sh
-# Kakikake v0.1.0-preview.3 scripts for M3. Run in a fresh sh, never source this file.
+# Run in a fresh sh, never source this file.
 # The installer and uninstaller use the same destination and receipt checks.
 set -eu
 umask 077
@@ -223,7 +223,7 @@ esac
 ENV
 }
 
-# Separate from the version's four files so the original receipt remains valid.
+# The command receipt records the PATH entries managed by Kakikake.
 path_receipt() {
     printf '%s\n%s\n' "$login" "$kinds"
     printf '%s\n' "$path_id" "$login" "$kinds" | digest
@@ -470,7 +470,7 @@ install_preview() {
         trap 'exit 1' HUP INT TERM
         prepare_path
         publish_path
-        printf 'Kakikake %s (M3) already installed at %s\n' "$version" "$dest"
+        printf 'Kakikake %s already installed at %s\n' "$version" "$dest"
         return
     fi
     stage=$(mktemp -d "$parent/.kakikake-install.XXXXXXXX") || fail 'Cannot create staging area.'
@@ -505,7 +505,7 @@ install_preview() {
     if exists "$payload"; then fail 'Destination already exists. Nothing overwritten.'; fi
     matches "$dest" || fail "Cannot verify the installed files. Do not run them. Inspect $dest"
     publish_path
-    printf 'Installed Kakikake %s (M3) at %s\n' "$version" "$dest"
+    printf 'Installed Kakikake %s at %s\n' "$version" "$dest"
     printf 'No watcher or sync started. See %s/README-ja.md\n' "$dest"
 }
 

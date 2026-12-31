@@ -7,25 +7,14 @@ import re
 import subprocess
 import tempfile
 
-from release_assets import digest, require
-import windows_trial
+from release_assets import TARGETS, digest, require, validate_version
+import windows_build
 
 ROOT = Path(__file__).resolve().parents[1]
-# Letter in the third-party notices, executable name, public archive suffix.
-TARGETS = {
-    "x86_64-pc-windows-msvc": ("W", "kakikake.exe", "windows-x64.zip"),
-    "x86_64-unknown-linux-gnu": ("U", "kakikake", "ubuntu-x86_64.tar.gz"),
-    "aarch64-apple-darwin": ("M", "kakikake", "macos-arm64.tar.gz"),
-}
 
 
 def release_version():
-    value = os.environ.get("KAKIKAKE_RELEASE", "")
-    number = r"(?:0|[1-9][0-9]*)"
-    require(len(value) <= 64 and re.fullmatch(
-        rf"v{number}\.{number}\.{number}(?:-[a-z][a-z0-9]*(?:\.{number})?)?", value
-    ), "expected a version such as v0.1.0-preview.4 or v1.0.0")
-    return value
+    return validate_version(os.environ.get("KAKIKAKE_RELEASE", ""))
 
 
 def output(*args):
@@ -53,8 +42,8 @@ def dependencies(target):
 
 
 def build_environment(target):
-    if target == windows_trial.TARGET:
-        return windows_trial.environment(ROOT / "target")
+    if target == windows_build.TARGET:
+        return windows_build.environment(ROOT / "target")
     env = os.environ.copy()
     roots = [ROOT, Path.home(), *(Path(env[k]) for k in ("CARGO_HOME", "RUSTUP_HOME") if k in env)]
     maps = [f"{p}=/build/{i}" for i, p in enumerate(roots)]
@@ -82,8 +71,8 @@ def build(target):
     binary = ROOT / "target" / target / "release" / exe
     subprocess.run([binary, "--help"], cwd=ROOT, check=True)
     data = binary.read_bytes()
-    if target == windows_trial.TARGET:
-        windows_trial.check_private_paths(data)
+    if target == windows_build.TARGET:
+        windows_build.check_private_paths(data)
     else:
         require(b"/Users/" not in data and b"/home/" not in data, "local build path")
     info.update(target=target, sha256=digest(data), dependencies=dependencies(target))

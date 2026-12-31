@@ -50,6 +50,6 @@ python -I -B probes/third_party_notices.py --check
 
 ### 責任者へ返す条件
 
-- [Windows M4の作成手順](../../probes/windows_trial.py)には `+crt-static` の指定がある。実行物の GUID・age と一致する手元の PDB で、MSVC 14.44.35207 の `libcmt.lib`・`libvcruntime.lib`、Windows SDK 10.0.26100.0 の `libucrt.lib` を確認。手元の Build Tools の再頒布案内は参照先のみで、適用される権利・条件を確認できていない。Microsoft の契約文書は添付していない。Unix の OS・SDK 由来の起動用オブジェクト等も最終リンク一覧がなく、独自の配布条件までは判定していない。
+- [Windows M4の作成手順](https://github.com/masahide/kakikake/blob/e4b8cad184cb88455346f853b152dfc8427a2a3e/probes/windows_trial.py)には `+crt-static` の指定がある。実行物の GUID・age と一致する手元の PDB で、MSVC 14.44.35207 の `libcmt.lib`・`libvcruntime.lib`、Windows SDK 10.0.26100.0 の `libucrt.lib` を確認。手元の Build Tools の再頒布案内は参照先のみで、適用される権利・条件を確認できていない。Microsoft の契約文書は添付していない。Unix の OS・SDK 由来の起動用オブジェクト等も最終リンク一覧がなく、独自の配布条件までは判定していない。
 - macOS用 objc2 の2資材は配布ファイル内に独立した権利表示本文がない。元の宣言とREADMEの表示を保持し、宣言された選択肢の一つである Apache-2.0 の共通本文を Rust 配布物から参照。独自の著作権者名や利用条件は補っていない。
 - 各アーカイブ内は実行物と案内のみ。同じリリースに別添する表示を、単独取得・導入時にも一緒に届ける方法と、上記未確認条件の扱いは内ループ責任者が公開前に判断する。Unix実機への接続、公開・送信、コミット・プッシュは実施していない。

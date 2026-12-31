@@ -1,22 +1,20 @@
-# Windows install script v0.1.0-preview.3 for the unchanged preview.1 package.
-# Kakikake v0.1.0-preview.1 / Windows x64 M4. Default installs update user PATH.
+# Install Kakikake on Windows x64.
 & {
     # Shared checks for the two standalone release scripts.
     $ErrorActionPreference = 'Stop'
     Set-StrictMode -Version Latest
-    $platformError = 'Kakikake M4 requires 64-bit PowerShell on native Windows x64.'
+    $platformError = 'Kakikake requires 64-bit PowerShell on native Windows x64.'
     if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT -or
         [IntPtr]::Size -ne 8 -or $PSVersionTable.PSVersion -lt [version]'5.1') {
         throw $platformError
     }
-    # Keep this separate from the file helpers that preview.1 may have loaded.
     try {
-        if (!('KakikakePreview.M4PlatformV2' -as [type])) {
+        if (!('KakikakePreview.NativePlatform' -as [type])) {
             Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 namespace KakikakePreview {
-    public static class M4PlatformV2 {
+    public static class NativePlatform {
         [DllImport("kernel32.dll", ExactSpelling=true)]
         static extern IntPtr GetCurrentProcess();
         [DllImport("kernel32.dll", ExactSpelling=true)]
@@ -31,7 +29,7 @@ namespace KakikakePreview {
         }
         [uint16]$processMachine = 0xffff
         [uint16]$nativeMachine = 0
-        $detected = [KakikakePreview.M4PlatformV2]::Query([ref]$processMachine, [ref]$nativeMachine)
+        $detected = [KakikakePreview.NativePlatform]::Query([ref]$processMachine, [ref]$nativeMachine)
     } catch {
         throw "Could not query the Windows machine type with IsWow64Process2. $platformError"
     }
@@ -72,7 +70,7 @@ namespace KakikakePreview {
     function Assert-LocalDrive([string]$RootPath) {
         $volume = [IO.DriveInfo]::new($RootPath)
         if ($volume.DriveType -notin 'Fixed','Removable' -or $volume.DriveFormat -ne 'NTFS') {
-            throw 'Kakikake M4 requires a local NTFS drive.'
+            throw 'Kakikake requires a local NTFS drive.'
         }
     }
 
@@ -116,7 +114,7 @@ namespace KakikakePreview {
     Assert-LocalDrive $drive
 
     # Pin every directory from the drive root down, without following links.
-    if (!('KakikakePreview.M4Files' -as [type])) {
+    if (!('KakikakePreview.Files' -as [type])) {
         Add-Type -TypeDefinition @'
 using System;
 using System.IO;
@@ -125,7 +123,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
 namespace KakikakePreview {
-    public static class M4Files {
+    public static class Files {
         [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
         static extern SafeFileHandle CreateFile(string path, uint access, uint share,
             IntPtr security, uint mode, uint flags, IntPtr template);
@@ -213,24 +211,24 @@ namespace KakikakePreview {
         foreach ($homePath in $storage) {
             $path = $homePath.Substring(0, 3)
             Assert-LocalDrive $path
-            $base = [KakikakePreview.M4Files]::Open($path, $true, $false, $true)
+            $base = [KakikakePreview.Files]::Open($path, $true, $false, $true)
             if (!$base) { throw 'The storage drive is unavailable.' }
             $storagePins.Add($base)
             foreach ($part in $homePath.Substring(3).Split('\')) {
                 if (!$part) { continue }
                 $path = [IO.Path]::Combine($path, $part)
-                $pin = [KakikakePreview.M4Files]::Open($path, $true, $false, $true)
+                $pin = [KakikakePreview.Files]::Open($path, $true, $false, $true)
                 if (!$pin) { break }
                 $storagePins.Add($pin)
             }
         }
         $parent = $drive
-        $root = [KakikakePreview.M4Files]::Open($parent, $true, $false)
+        $root = [KakikakePreview.Files]::Open($parent, $true, $false)
         if (!$root) { throw 'The local drive is unavailable.' }
         $pins.Add($root)
         for ($index = 0; $index -lt $parts.Length - 1; $index++) {
             $parent = [IO.Path]::Combine($parent, $parts[$index])
-            $pin = [KakikakePreview.M4Files]::Open($parent, $true, $false)
+            $pin = [KakikakePreview.Files]::Open($parent, $true, $false)
             if (!$pin) { return $false }
             $pins.Add($pin)
         }
@@ -246,10 +244,10 @@ namespace KakikakePreview {
     }
 
     function Get-ReceiptBytes($Directory) {
-        $prefix = "Kakikake $version M4 windows-x64"
-        $identity = $dest.ToUpperInvariant() + '|' + [KakikakePreview.M4Files]::Identity($Directory, $true)
+        $prefix = "Kakikake $version windows-x64"
+        $identity = $dest.ToUpperInvariant() + '|' + [KakikakePreview.Files]::Identity($Directory, $true)
         foreach ($name in $names) {
-            $identity += '|' + [KakikakePreview.M4Files]::Identity($streams[$name].SafeFileHandle, $false)
+            $identity += '|' + [KakikakePreview.Files]::Identity($streams[$name].SafeFileHandle, $false)
         }
         $sha = [Security.Cryptography.SHA256]::Create()
         try {
@@ -275,7 +273,7 @@ namespace KakikakePreview {
         Assert-Members
         foreach ($name in $names) {
             $path = [IO.Path]::Combine($dest, $name)
-            $handle = [KakikakePreview.M4Files]::Open($path, $false, $Remove)
+            $handle = [KakikakePreview.Files]::Open($path, $false, $Remove)
             try {
                 $streams[$name] = [IO.FileStream]::new($handle, [IO.FileAccess]::Read)
             } catch {
@@ -302,8 +300,7 @@ namespace KakikakePreview {
     $storagePins = [Collections.Generic.List[IDisposable]]::new()
     $streams = [ordered]@{}
 
-    # The stable command is separate from the four original M4 files. Its
-    # receipt binds both new NTFS objects, their directory and PATH ownership.
+    # The command receipt binds the NTFS files, directory and PATH ownership.
     $binNames = @('kakikake.exe', '.kakikake-path')
     $plan = @{ Directory = $null; Streams = [ordered]@{}; Key = $null }
 
@@ -314,9 +311,9 @@ namespace KakikakePreview {
     }
 
     function Get-PathReceipt([string]$Ownership) {
-        $identity = $bin.ToUpperInvariant() + '|' + [KakikakePreview.M4Files]::Identity($plan.Directory, $true)
+        $identity = $bin.ToUpperInvariant() + '|' + [KakikakePreview.Files]::Identity($plan.Directory, $true)
         foreach ($name in $binNames) {
-            $identity += '|' + [KakikakePreview.M4Files]::Identity($plan.Streams[$name].SafeFileHandle, $false)
+            $identity += '|' + [KakikakePreview.Files]::Identity($plan.Streams[$name].SafeFileHandle, $false)
         }
         $header = 'Kakikake PATH 1 ' + $Ownership
         $proof = Get-TextDigest ($header + '|' + $identity)
@@ -330,11 +327,11 @@ namespace KakikakePreview {
     }
 
     function Open-Bin([bool]$Remove) {
-        $plan.Directory = [KakikakePreview.M4Files]::Open($bin, $true, $Remove)
+        $plan.Directory = [KakikakePreview.Files]::Open($bin, $true, $Remove)
         if (!$plan.Directory) { return }
         Assert-BinMembers
         foreach ($name in $binNames) {
-            $handle = [KakikakePreview.M4Files]::Open([IO.Path]::Combine($bin, $name), $false, $Remove)
+            $handle = [KakikakePreview.Files]::Open([IO.Path]::Combine($bin, $name), $false, $Remove)
             try { $plan.Streams[$name] = [IO.FileStream]::new($handle, [IO.FileAccess]::Read) }
             catch { $handle.Dispose(); throw }
         }
@@ -497,12 +494,12 @@ namespace KakikakePreview {
         elseif ($plan.ContainsKey('AddedHere')) { [AppDomain]::CurrentDomain.SetData($plan.SessionKey, $plan.AddedHere) }
         if ($changed -and $plan.Key -is [Microsoft.Win32.RegistryKey]) {
             try {
-                if (!('KakikakePreview.M4Environment' -as [type])) {
+                if (!('KakikakePreview.PathChange' -as [type])) {
                     Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 namespace KakikakePreview {
-    public static class M4Environment {
+    public static class PathChange {
         [DllImport("user32.dll", CharSet=CharSet.Unicode)]
         static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr wParam,
             string lParam, uint flags, uint timeout, out IntPtr result);
@@ -514,7 +511,7 @@ namespace KakikakePreview {
 }
 '@
                 }
-                [KakikakePreview.M4Environment]::Notify()
+                [KakikakePreview.PathChange]::Notify()
             } catch { Write-Warning 'Sign out and back in to refresh PATH in other applications.' }
         }
     }
@@ -548,18 +545,18 @@ namespace KakikakePreview {
                 }
             }
         } catch {
-            throw 'Kakikake M4 download failed. Check the release and HTTPS connection.'
+            throw 'Kakikake download failed. Check the release and HTTPS connection.'
         } finally {
             $client.Dispose()
         }
-        throw 'The Kakikake M4 release was unavailable or redirected unsafely.'
+        throw 'The Kakikake release was unavailable or redirected unsafely.'
     }
 
     function Get-Payload {
         Add-Type -AssemblyName System.IO.Compression
         $memory = [IO.MemoryStream]::new((Get-ReleaseBytes), $false)
         try {
-            Assert-Digest $memory $archiveHash 'M4 ZIP'
+            Assert-Digest $memory $archiveHash 'ZIP'
             $memory.Position = 0
             $zip = [IO.Compression.ZipArchive]::new($memory, [IO.Compression.ZipArchiveMode]::Read)
             try {
@@ -588,7 +585,7 @@ namespace KakikakePreview {
         }
     }
 
-    if (!('KakikakePreview.M4Create' -as [type])) {
+    if (!('KakikakePreview.Create' -as [type])) {
         Add-Type -TypeDefinition @'
 using System;
 using System.IO;
@@ -597,7 +594,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
 namespace KakikakePreview {
-    public static class M4Create {
+    public static class Create {
         [StructLayout(LayoutKind.Sequential)]
         struct UnicodeName {
             public ushort Length, MaximumLength;
@@ -664,15 +661,15 @@ namespace KakikakePreview {
         if (!$default) { return }
         if (!$plan.Directory) {
             $parent = $pins[$parts.Length - 1]
-            $plan.Directory = [KakikakePreview.M4Create]::NewChild($parent, 'bin', $true)
+            $plan.Directory = [KakikakePreview.Create]::NewChild($parent, 'bin', $true)
             $verified = $false
             try {
                 foreach ($name in $binNames) {
                     $temporary = '.kk-' + [guid]::NewGuid().ToString('N') + '.tmp'
-                    $handle = [KakikakePreview.M4Create]::NewChild($plan.Directory, $temporary, $false)
+                    $handle = [KakikakePreview.Create]::NewChild($plan.Directory, $temporary, $false)
                     try { $plan.Streams[$name] = [IO.FileStream]::new($handle, [IO.FileAccess]::ReadWrite) }
                     catch {
-                        $null = [KakikakePreview.M4Files]::Disposition($handle, $true)
+                        $null = [KakikakePreview.Files]::Disposition($handle, $true)
                         $handle.Dispose()
                         throw
                     }
@@ -687,17 +684,17 @@ namespace KakikakePreview {
                 $mark.Write($record, 0, $record.Length)
                 $mark.Flush($true)
                 Assert-Digest $mark (Get-TextDigest ([Text.Encoding]::ASCII.GetString($record))) 'command receipt'
-                [KakikakePreview.M4Create]::Publish($mark.SafeFileHandle, '.kakikake-path')
-                [KakikakePreview.M4Create]::Publish($copy.SafeFileHandle, 'kakikake.exe')
+                [KakikakePreview.Create]::Publish($mark.SafeFileHandle, '.kakikake-path')
+                [KakikakePreview.Create]::Publish($copy.SafeFileHandle, 'kakikake.exe')
                 Assert-BinMembers
                 $verified = $true
             } finally {
                 if (!$verified) {
                     foreach ($item in $plan.Streams.Values) {
-                        $null = [KakikakePreview.M4Files]::Disposition($item.SafeFileHandle, $true)
+                        $null = [KakikakePreview.Files]::Disposition($item.SafeFileHandle, $true)
                         $item.Dispose()
                     }
-                    $null = [KakikakePreview.M4Files]::Disposition($plan.Directory, $true)
+                    $null = [KakikakePreview.Files]::Disposition($plan.Directory, $true)
                 }
             }
         }
@@ -712,7 +709,7 @@ namespace KakikakePreview {
         $ready = Open-Parents
         Get-CommandPathPlan $ready $false
         if ($ready) {
-            $existing = [KakikakePreview.M4Files]::Open($dest, $true, $false)
+            $existing = [KakikakePreview.Files]::Open($dest, $true, $false)
             if ($existing) {
                 $pins.Add($existing)
                 try {
@@ -721,8 +718,8 @@ namespace KakikakePreview {
                     throw "Cannot verify $dest. Nothing was overwritten. Close Kakikake, check the files or select a new KAKIKAKE_INSTALL_DIR. $($_.Exception.GetBaseException().Message)"
                 }
                 Install-Command
-                "Kakikake $version (M4) already verified in $dest"
-                'Open README-ja.md for the isolated PowerShell 7 trial. No recording, watcher or sync was started.'
+                "Kakikake $version already verified in $dest"
+                'Open README-ja.md for usage instructions. No recording, watcher or sync was started.'
                 return
             }
         } elseif (!$default -or $pins.Count -ne $parts.Length - 1) {
@@ -731,17 +728,17 @@ namespace KakikakePreview {
 
         $payload = Get-Payload
         if (!$ready) {
-            $preview = [KakikakePreview.M4Create]::NewChild($pins[-1], $parts[-2], $true)
+            $preview = [KakikakePreview.Create]::NewChild($pins[-1], $parts[-2], $true)
             $pins.Add($preview)
         }
-        $created = [KakikakePreview.M4Create]::NewChild($pins[-1], $parts[-1], $true)
+        $created = [KakikakePreview.Create]::NewChild($pins[-1], $parts[-1], $true)
         foreach ($name in $names) {
             $temporary = '.kk-' + [guid]::NewGuid().ToString('N') + '.tmp'
-            $handle = [KakikakePreview.M4Create]::NewChild($created, $temporary, $false)
+            $handle = [KakikakePreview.Create]::NewChild($created, $temporary, $false)
             try {
                 $streams[$name] = [IO.FileStream]::new($handle, [IO.FileAccess]::ReadWrite)
             } catch {
-                $null = [KakikakePreview.M4Files]::Disposition($handle, $true)
+                $null = [KakikakePreview.Files]::Disposition($handle, $true)
                 $handle.Dispose()
                 throw
             }
@@ -768,7 +765,7 @@ namespace KakikakePreview {
         }
         # Only publish the executable when all four private files are verified.
         foreach ($name in 'README-ja.md', 'THIRD-PARTY-NOTICES.txt', $receipt, 'kakikake.exe') {
-            [KakikakePreview.M4Create]::Publish($streams[$name].SafeFileHandle, $name)
+            [KakikakePreview.Create]::Publish($streams[$name].SafeFileHandle, $name)
         }
         Assert-Members
         $published = $true
@@ -777,20 +774,20 @@ namespace KakikakePreview {
         Close-CommandPath
         foreach ($stream in $streams.Values) {
             if ($created -and !$published) {
-                $null = [KakikakePreview.M4Files]::Disposition($stream.SafeFileHandle, $true)
+                $null = [KakikakePreview.Files]::Disposition($stream.SafeFileHandle, $true)
             }
             $stream.Dispose()
         }
         if ($created) {
-            if (!$published -and ![KakikakePreview.M4Files]::Disposition($created, $true)) {
+            if (!$published -and ![KakikakePreview.Files]::Disposition($created, $true)) {
                 Write-Warning "Check the unfinished installation at $dest"
             }
             $created.Dispose()
         }
-        if ($preview -and !$published) { $null = [KakikakePreview.M4Files]::Disposition($preview, $true) }
+        if ($preview -and !$published) { $null = [KakikakePreview.Files]::Disposition($preview, $true) }
         foreach ($pin in $pins) { $pin.Dispose() }
         foreach ($pin in $storagePins) { $pin.Dispose() }
     }
-    "Kakikake $version (M4) installed in $dest"
-    'Open README-ja.md for the isolated PowerShell 7 trial. No recording, watcher or sync was started.'
+    "Kakikake $version installed in $dest"
+    'Open README-ja.md for usage instructions. No recording, watcher or sync was started.'
 }

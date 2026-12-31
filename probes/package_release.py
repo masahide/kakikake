@@ -4,24 +4,12 @@ from collections import defaultdict
 import json
 from pathlib import Path
 import re
-import struct
 import tomllib
 
 from build_release import ROOT, TARGETS, output, source_info
 import release_assets as assets
-from release_assets import NOTICES, check_path, checksums, digest, pack, require
+from release_assets import NOTICES, check_binary, check_path, checksums, digest, pack, require
 import third_party_notices as notices
-from unix_trial import architecture
-
-
-def check_binary(data, suffix):
-    if suffix.endswith(".zip"):
-        require(data.startswith(b"MZ") and len(data) >= 64, "expected Windows executable")
-        offset = struct.unpack_from("<I", data, 60)[0]
-        require(data[offset:offset + 6] == b"PE\0\0\x64\x86", "expected Windows x64")
-    else:
-        require(len(data) >= 20 and architecture(data) + ".tar.gz" == suffix,
-                "wrong Unix executable architecture")
 
 
 def read_builds(folder, info):
@@ -96,8 +84,6 @@ def scripts(version, binaries, archives, manual, licenses):
         require("\r" not in script, "expected LF in " + name)
         if name.endswith(".ps1"):
             suffix = "windows-x64.zip"
-            script = replace_one(script, r"\A# Windows [^\n]+\n# Kakikake [^\n]+",
-                                 f"# Windows {name} for Kakikake {version}.\n# Kakikake {version} / Windows x64.")
             script = replace_one(script, r"^    \$version = '[^']+'$", f"    $version = '{version}'")
             for key, data in (("README-ja.md", manual), (NOTICES, licenses), ("kakikake.exe", binaries[suffix])):
                 script = replace_one(script, rf"^        '{re.escape(key)}' = '[0-9a-f]{{64}}'$",
@@ -107,11 +93,7 @@ def scripts(version, binaries, archives, manual, licenses):
                                      f"    $archiveHash = '{digest(archives[suffix])}'")
                 script = replace_one(script, r"^            \$uri = \[uri\]'[^']+'$",
                                      f"            $uri = [uri]'{base}{version}/kakikake-{version}-{suffix}'")
-            script = script.replace("Kakikake M4 ", "Kakikake ").replace(" (M4)", "")
-            script = script.replace("M4 ZIP", "ZIP").replace("the isolated PowerShell 7 trial", "usage instructions")
         else:
-            script = replace_one(script, r"\A#!/bin/sh\n# Kakikake [^\n]+",
-                                 f"#!/bin/sh\n# Kakikake {version}. Run in a fresh sh, never source this file.")
             script = replace_one(script, r"^version=v[^\n]+$", "version=" + version)
             for key, data in (("notice_sha", licenses), ("guide_sha", manual)):
                 script = replace_one(script, rf"^{key}=[0-9a-f]{{64}}$", f"{key}={digest(data)}")
@@ -123,7 +105,6 @@ def scripts(version, binaries, archives, manual, licenses):
                                      f"\n            binary_sha={digest(binaries[suffix])}")
             if name == "install.sh":
                 require("url=" + base + "$version/$asset" in script, "unexpected download URL")
-            script = script.replace(" (M3)", "")
         result[name] = script.encode()
     return result
 
@@ -162,6 +143,7 @@ def main():
             stream.write(data)
         require(path.read_bytes() == data, "write failed for " + name)
         print(digest(data), name)
+    assets.verify(args.output, digest(files["SHA256SUMS"]), info["version"])
 
 
 if __name__ == "__main__":

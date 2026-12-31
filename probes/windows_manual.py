@@ -1,4 +1,4 @@
-"""既知の試験用ZIPから手順を読み、隔離した子PowerShellで2種類の文字コードを試す。"""
+"""配布用の実行ファイルで、開発用の手順を2種類の文字コードで試す。"""
 import argparse
 import hashlib
 import os
@@ -67,19 +67,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--sha256", required=True, help="照合済みで、実行してよいZIPのSHA-256")
-    parser.add_argument("--watch-guide", action="store_true", help="自動記録のテスト手順を検証")
     args = parser.parse_args()
     require(os.name == "nt", "Windows required")
     data = args.archive.read_bytes()
-    require(sha(data) == args.sha256, "試験用ZIPの照合")
+    require(sha(data) == args.sha256, "配布用ZIPの照合")
     from io import BytesIO
     with zipfile.ZipFile(BytesIO(data)) as z:
-        require(sorted(z.namelist()) == ["README-ja.md", "kakikake.exe"], "試験用ZIPの構成")
+        require(sorted(z.namelist()) == ["README-ja.md", "THIRD-PARTY-NOTICES.txt", "kakikake.exe"], "ZIPの構成")
         exe = z.read("kakikake.exe")
-        guide = z.read("README-ja.md")
-    for cp in (932, 65001):
-        run(exe, guide, cp, args.watch_guide)
-    require(args.archive.read_bytes() == data, "試験用ZIPの変化")
+    trials = Path(__file__).resolve().parents[1] / "docs/development/trials"
+    for topic in ("windows-watch", "windows-maintenance"):
+        guide = (trials / (topic + ".md")).read_bytes()
+        for cp in (932, 65001):
+            run(exe, guide, cp, topic == "windows-watch")
+    require(args.archive.read_bytes() == data, "配布用ZIPの変化")
 
 
 if __name__ == "__main__":

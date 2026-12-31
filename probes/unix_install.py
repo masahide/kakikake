@@ -1,6 +1,5 @@
-"""Offline Unix installation and removal regression tests. Use a release archive.
+"""Offline Unix installation and removal tests for a verified release.
 
-python3 -I -B probes/unix_install.py /path/to/kakikake-v0.1.0-preview.1-<platform>.tar.gz
 Each test run creates an owner-only directory. No credentials, sudo or network.
 """
 import argparse
@@ -9,13 +8,12 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unicodedata
 
-
-def require(ok, reason):
-    if not ok:
-        raise RuntimeError(reason)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from release_assets import verify, require
 
 
 def run(args, env, *, script=None, success=True, contains=None):
@@ -52,12 +50,12 @@ def entries(path):
     return {p.name: (p.stat().st_ino, sha256(p.read_bytes()).digest()) for p in path.iterdir()}
 
 
-def transport(root, env, source, remove, checks):
+def transport(root, env, source, remove, checks, version):
     """Simulate the HTTPS response in memory, including truncated responses."""
     fixture = env.copy()
     archive = Path(fixture.pop("KAKIKAKE_INSTALL_ARCHIVE"))
     fixture["FIXTURE"] = str(archive)
-    base = "https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.1/"
+    base = f"https://github.com/masahide/kakikake/releases/download/{version}/"
     fixture["EXPECTED"] = base + archive.name
     dest = Path(env["KAKIKAKE_INSTALL_DIR"])
     mock = b"""curl() {
@@ -89,7 +87,7 @@ def transport(root, env, source, remove, checks):
         checks.append("transport-" + mode)
 
 
-def check(root, scripts, archive):
+def check(root, scripts, archive, version):
     dest = root / "データ専用 Trial"
     binary = dest / "kakikake"
     guide = dest / "README-ja.md"
@@ -228,18 +226,18 @@ def check(root, scripts, archive):
     invoke(remove, "remove", "Removed Kakikake")
     invoke(remove, "again", "Nothing removed")
     require(set(root.iterdir()) == {outside}, "incomplete removal")
-    transport(root, env, install, remove, checks)
+    transport(root, env, install, remove, checks, version)
     require(entries(outside) == original, "unrelated file changed")
     note.unlink()
     outside.rmdir()
     print(f"{len(checks)} passed:", ", ".join(checks))
 
 
-def check_path(root, scripts, archive, old_install):
+def check_path(root, scripts, archive, version):
     home = root / "ホーム test '[]"
     home.mkdir()
     parent = home / ".kakikake-preview"
-    dest = parent / "v0.1.0-preview.1"
+    dest = parent / version
     command = parent / "bin" / "kakikake"
     env_file = parent / "env"
     marker = parent / ".kakikake-path"
@@ -277,19 +275,9 @@ def check_path(root, scripts, archive, old_install):
     bash_profile.write_bytes(b"# bash login\n")
     profile.write_bytes(b"# never touch this\n")
     old_profile = profile.stat().st_ino, profile.read_bytes()
-    if old_install:
-        original = old_install.read_bytes()
-        require(sha256(original).hexdigest() ==
-                "31dbcf78ee6f0dfcb147ecf1bf4e897b2a6aef47f70461111d86acc8b5550a4d",
-                "expected the original preview.1 installer")
-        invoke(original, "old-install", "Installed Kakikake", True)
-        previous = entries(dest)
-        require(not command.exists(), "old installation unexpectedly on PATH")
 
     invoke(install, "first-path", immediate, True)
     installed = entries(dest)
-    if old_install:
-        require(installed == previous, "migration replaced the executable or its receipt")
     require(command.samefile(dest / "kakikake"), "unexpected command")
     require(profile.read_bytes() == b"# never touch this\n", "changed inactive login file")
     require(not zshrc.exists(), "edited unrelated shell")
@@ -390,16 +378,18 @@ def check_path(root, scripts, archive, old_install):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("archive", type=Path)
-    parser.add_argument("--scripts", type=Path, default=Path(__file__).resolve().parents[1])
-    parser.add_argument("--old-install", type=Path, help="original preview.1 install.sh for migration")
+    parser.add_argument("--release-dir", type=Path, required=True)
+    parser.add_argument("--version", required=True)
+    parser.add_argument("--manifest-sha256", required=True)
     args = parser.parse_args()
-    archive = args.archive.resolve(strict=True)
-    require(archive.is_file(), "local archive required")
+    verify(args.release_dir, args.manifest_sha256, args.version)
+    suffix = {"darwin": "macos-arm64", "linux": "ubuntu-x86_64"}[sys.platform]
+    scripts = args.release_dir.resolve(strict=True)
+    archive = scripts / f"kakikake-{args.version}-{suffix}.tar.gz"
     root = Path(tempfile.mkdtemp(prefix="kakikake-inst-check-")).resolve()
     try:
-        check(root, args.scripts.resolve(strict=True), archive)
-        check_path(root, args.scripts.resolve(strict=True), archive, args.old_install)
+        check(root, scripts, archive, args.version)
+        check_path(root, scripts, archive, args.version)
         root.rmdir()
     except BaseException:
         print("Please inspect the dedicated test area:", root)

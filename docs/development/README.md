@@ -11,8 +11,7 @@
 | [初期ビルドの検証](./live-validation.md) | Windows 上での保存、履歴の照合、別環境への同期 |
 | [M3 の検証](./live-maintenance-validation.md) | Windows・WSL Ubuntu・Mac 間の同期、復元、隔離、履歴整理。Windows の自動記録中に発生した保存の競合 |
 | [Windows M4 の自動記録と保存](./live-windows-watch-validation.md) | M3 で競合した保存と置換の再試験、自動記録の継続と再起動 |
-| [プレビューの配布確認](./release-validation.md) | 公開したアーカイブ、取得からアンインストールまでの確認 |
-| [Windows PowerShell 5.1 への対応](./windows-powershell-compat.md) | 以前のバージョンのインストール失敗の原因と修正後の確認 |
+| [配布ファイルの検証](./release-validation.md) | GitHub Actions の成果物の照合とインストール・削除の確認 |
 | [同期パックの比較](./sync-packs.md) | 1,000 件の転送量、GCS リクエスト数、1 件の読み取り、障害時の再試行 |
 
 ## 開発者向けの再現手順

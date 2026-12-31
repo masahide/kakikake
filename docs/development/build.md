@@ -27,7 +27,7 @@ Windows で rustup をインストールした直後に `cargo` が見つから�
 
 `cargo test --locked --test live op::` で[同期キーと復元キーの試験](../../tests/live/op.rs)を実行できます。試験ごとにローカルの一時領域を用意し、`rustc` でビルドした[模擬 CLI](../../tests/fixtures/op.rs)を `--op-exe` で指定します。Document は試験プロセスのメモリで保持します。1Password のインストールやサインインは不要です。
 
-Windows、WSL の Ubuntu、Apple Silicon の Mac で、初回の登録と参加、既存キーの移行、バックアップと復元、保存応答の喪失と再開を確認しました。別途、Windows で作ったテスト用の同期先を WSL と Mac にそれぞれ複製し、模擬 CLI を通じて `.recovery` ファイルなしで参加できること、Vault ID とメモが一致することを確認しました。WSL からは Windows 側の模擬 `op.exe` を起動しました。実際の 1Password サービスには接続していません。
+Windows、WSL の Ubuntu、Apple Silicon の Mac で、初回の登録と参加、手元の同期キーの保存、バックアップと復元、保存応答の喪失と再開を確認しました。別途、Windows で作ったテスト用の同期先を WSL と Mac にそれぞれ複製し、模擬 CLI を通じて `.recovery` ファイルなしで参加できること、Vault ID とメモが一致することを確認しました。WSL からは Windows 側の模擬 `op.exe` を起動しました。実際の 1Password サービスには接続していません。
 
 ## GitHub Actions で配布ファイルを作る
 
@@ -42,5 +42,5 @@ Windows x64、Apple Silicon Mac、Linux x86_64 でビルドとテストを行い
 本体のビルドと Rust のテストには Python は不要です。[`probes/`](../../probes/) には、配布ファイルの生成・検証と、ビルドした CLI を使うテストが残っています。
 
 - [手動実行のワークフロー](../../.github/workflows/release.yml)は [ビルド](../../probes/build_release.py)と[パッケージ作成](../../probes/package_release.py)に Python 3.13 の標準ライブラリを使います。
-- [公開済みのプレビューの検証](./release-validation.md)には `release_assets.py` と `test_release_assets.py` を使います。
+- [配布ファイルの検証](./release-validation.md)では、ダウンロードした8ファイルの照合と各 OS でのインストールを確認します。
 - [GCS のローカルテスト](./live-validation.md#回帰試験の実行)には `live_gcs.py`、`live_gcs_recovery.py` と `fake-gcs-server` を使います。

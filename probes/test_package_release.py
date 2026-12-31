@@ -11,14 +11,18 @@ import package_release as release
 from release_assets import NOTICES, checksums, digest, unpack
 
 
+def sample_binaries():
+    return {
+        "windows-x64.zip": b"MZ" + bytes(58) + b"\x40\0\0\0PE\0\0\x64\x86",
+        "ubuntu-x86_64.tar.gz": b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\0",
+        "macos-arm64.tar.gz": b"\xcf\xfa\xed\xfe\x0c\0\0\x01" + bytes(12),
+    }
+
+
 class PackageTests(unittest.TestCase):
     def setUp(self):
         self.info = dict(version="v0.1.0-preview.10", commit="a" * 40, rustc="b" * 40, lock="c" * 64)
-        self.binaries = {
-            "windows-x64.zip": b"MZ" + bytes(58) + b"\x40\0\0\0PE\0\0\x64\x86",
-            "ubuntu-x86_64.tar.gz": b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\0",
-            "macos-arm64.tar.gz": b"\xcf\xfa\xed\xfe\x0c\0\0\x01" + bytes(12),
-        }
+        self.binaries = sample_binaries()
 
     def test_version(self):
         for value in ("v1.2.3", "v0.1.0-preview.4", "v0.1.0-ci.1", "v1.0.0-beta"):

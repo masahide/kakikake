@@ -265,7 +265,7 @@ pub(super) fn snapshot(s: &State) -> Result<Report> {
     let last = s.sync.last_success.map(stamp);
     let unknown = json!({"used_bytes":null,"history_bytes":null,"available_bytes":null,"reclaimable_bytes":null});
     let mut report = Report::new(json!({
-        "management_format":s.format, "requires_updated_reader":s.format==2,
+        "management_format":s.format, "requires_updated_reader":s.format==2 || !s.replacement_holds.is_empty(),
         "scope":scope, "scope_at":null, "last_sync_success":last, "sync_stop":null,
         "holds":[], "quarantines":[], "recording_failures":[], "scan_failed":false,
         "storage":{"local":unknown,"cloud":unknown}
@@ -278,8 +278,23 @@ pub(super) fn snapshot(s: &State) -> Result<Report> {
             "この履歴データベースを開くには、履歴の整理と隔離に対応したバージョンが必要です。\n",
         );
     }
+    if !s.replacement_holds.is_empty() {
+        report.text.push_str(
+            "置換保存を毎回保留する設定があります。対象は kakikake replacement list で確認できます。\n",
+        );
+    }
     writeln!(report.text, "同期範囲  {label}").unwrap();
-    writeln!(report.text, "最後に同期できた日時  {}", when(&last)).unwrap();
+    writeln!(
+        report.text,
+        "同期先との通信が最後に成功した時刻  {}",
+        when(&last)
+    )
+    .unwrap();
+    let unsent = super::super::sync::Unsent::from_state(s);
+    if let Some(summary) = unsent.summary() {
+        writeln!(report.text, "{summary}").unwrap();
+    }
+    report.data["unsent"] = json!(unsent);
     let mut steps = vec![];
     if let Some((code, at)) = stop(s) {
         report.data["sync_stop"] = json!({"reason":code,"at":at});

@@ -11,6 +11,7 @@ Kakikake  ファイルの変更を記録し、以前のバージョンを開く
   scan                  今すぐ保存内容を記録する
   status                記録や同期の状況を確認する
   sync                  今すぐ同期する
+  replacement list      この端末で置換保存を保留する場所を確認する
   watch start           自動記録・同期を始める（状態確認は watch status、停止は watch stop）
   watch logs -f         この端末の動作ログを追う（Ctrl+C で表示を終了）
 

@@ -2,7 +2,7 @@
 //! 競合するオープンには Read-Handle oplock の解除要求を受けて譲る。
 //! https://learn.microsoft.com/windows-hardware/drivers/ifs/granting-oplocks
 //! https://learn.microsoft.com/windows-hardware/drivers/ifs/breaking-oplocks
-use super::{Snapshot, changed, invalid, state, walk};
+use super::{Snapshot, changed, handle, invalid, state, walk};
 use std::{
     fs::File,
     io,
@@ -47,6 +47,7 @@ struct Buffers {
 // DeviceIoControl は解除通知かハンドルの解放まで要求を保持する。
 // 完了まで Rust 側は buffers の指すメモリを読まず、移動も再利用もしない。
 struct Reader {
+    parent_id: String,
     file: Option<File>,
     interrupted: OwnedHandle,
     buffers: *mut Buffers,
@@ -70,6 +71,7 @@ impl Drop for Reader {
 
 impl Reader {
     fn open(parent: &File, path: &Path) -> io::Result<Self> {
+        let parent_id = handle::identity(parent, &handle::info(parent, true)?)?;
         let name = path
             .file_name()
             .and_then(|name| name.to_str())
@@ -111,6 +113,7 @@ impl Reader {
             return Err(busy());
         }
         Ok(Self {
+            parent_id,
             file: Some(file),
             interrupted,
             buffers,
@@ -184,6 +187,7 @@ impl Reader {
         self.check()?;
         Ok(Snapshot {
             identity: before.identity,
+            parent_id: self.parent_id.clone(),
             bytes,
         })
     }

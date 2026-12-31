@@ -51,6 +51,7 @@ fn fixture() -> (State, Catalog) {
         bindings: Default::default(),
         writes: Default::default(),
         candidates: Default::default(),
+        replacement_holds: Default::default(),
         withdrawn: Default::default(),
         missing: Default::default(),
         holds: Default::default(),

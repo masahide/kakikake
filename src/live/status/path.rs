@@ -1,40 +1,12 @@
-use super::super::model::{Binding, Change, now, same_path};
+use super::super::model::{Binding, Change, now};
 use super::*;
 use std::collections::BTreeSet;
 use std::io::ErrorKind;
 use std::time::Duration;
 use zeroize::Zeroizing;
 
-// Include pending writes and renamed branches. An old path from history
-// alone cannot identify the file that currently occupies that path.
 fn files_at<'a>(s: &'a State, path: &str) -> Result<BTreeSet<&'a str>> {
-    let mut files = BTreeSet::new();
-    for (file, b) in &s.bindings {
-        if same_path(path, &b.path) {
-            files.insert(file.as_str());
-        }
-    }
-    for (file, candidates) in &s.candidates {
-        if candidates.iter().any(|c| same_path(path, &c.path)) {
-            files.insert(file.as_str());
-        }
-    }
-    let writes = s.pending_writes().map(|w| &w.h);
-    for h in writes.chain(s.sync.awaiting.values()) {
-        if same_path(path, &h.path) {
-            files.insert(&h.file);
-        }
-    }
-    let parents = s
-        .versions
-        .iter()
-        .flat_map(|e| e.h.parents.keys())
-        .collect::<BTreeSet<_>>();
-    for h in s.versions.iter().map(|e| &e.h) {
-        if !parents.contains(&h.id) && same_path(path, &h.path) {
-            files.insert(&h.file);
-        }
-    }
+    let mut files = s.files_at(path);
     let known = !files.is_empty();
     files.retain(|file| !suppressed(s, file));
     if known && files.is_empty() {
@@ -59,6 +31,10 @@ pub(super) fn check(v: &Vault, path: &str) -> Result<Report> {
         }
         let held = |reason| {
             let mut report = unverifiable(reason, Some(file));
+            if matches!(reason, "identity_unknown" | "identity_conflict") {
+                report.data["working_copy"]["unsent"] = json!(true);
+                report.text.push_str("この変更は保留のため未送信です。\n");
+            }
             let step = review::next(s, file, reason);
             report.data["working_copy"]["next_step"] = json!(step);
             writeln!(report.text, "  {step}").unwrap();
@@ -66,6 +42,12 @@ pub(super) fn check(v: &Vault, path: &str) -> Result<Report> {
         };
         if s.pending(file) {
             return held("write_in_doubt");
+        }
+        if s.holds
+            .get(file)
+            .is_some_and(|why| why == "identity_conflict")
+        {
+            return held("identity_conflict");
         }
         if s.candidates.contains_key(file) {
             return held("identity_unknown");

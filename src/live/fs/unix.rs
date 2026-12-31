@@ -152,12 +152,12 @@ fn regular(meta: &Metadata) -> io::Result<()> {
     Ok(())
 }
 
-fn check_entry(parent: &File, name: &str) -> io::Result<FileType> {
+fn check_entry(parent: &File, name: &str) -> io::Result<Option<String>> {
     let stat = statat(parent, name, AtFlags::SYMLINK_NOFOLLOW)?;
     match FileType::from_raw_mode(stat.st_mode) {
-        FileType::Directory => Ok(FileType::Directory),
+        FileType::Directory => Ok(None),
         FileType::RegularFile if stat.st_nlink == 1 && stat.st_uid == geteuid().as_raw() => {
-            Ok(FileType::RegularFile)
+            Ok(Some(format!("{:x}:{:x}", stat.st_dev, stat.st_ino)))
         }
         _ => Err(denied()),
     }
@@ -166,10 +166,7 @@ fn check_entry(parent: &File, name: &str) -> io::Result<FileType> {
 pub fn list(root: &Path) -> io::Result<Listing> {
     let dir = directory(root)?;
     let id = identity(&dir.metadata()?)?;
-    let mut listing = Listing {
-        paths: Vec::new(),
-        incomplete: false,
-    };
+    let mut listing = Listing::default();
     let mut stack = vec![(String::new(), Dir::read_from(&dir)?, dir)];
     while let Some((prefix, entries, parent)) = stack.last_mut() {
         let Some(entry) = entries.next() else {
@@ -184,11 +181,13 @@ pub fn list(root: &Path) -> io::Result<Listing> {
             }
             component(name)?;
             let path = format!("{prefix}{name}");
-            if check_entry(parent, name)? == FileType::Directory {
+            let Some(number) = check_entry(parent, name)? else {
                 let dir = child(parent, name, false)?;
                 return Ok(Some((format!("{path}/"), Dir::read_from(&dir)?, dir)));
-            }
-            listing.paths.push(relative(&path)?);
+            };
+            let path = relative(&path)?;
+            listing.numbers.insert(path.clone(), number);
+            listing.paths.push(path);
             Ok(None)
         };
         match step() {
@@ -230,7 +229,7 @@ fn acquire(root: &Path, path: &str, access: Access) -> io::Result<Guard> {
     }
     let parent = PinnedDir::new(here, dir)?;
     parent.check()?;
-    if !new && check_entry(&parent.file, name)? != FileType::RegularFile {
+    if !new && check_entry(&parent.file, name)?.is_none() {
         return Err(denied());
     }
     let flags = OFlags::NOFOLLOW
@@ -368,6 +367,7 @@ impl Guard {
         }
         Ok(Snapshot {
             identity: self.id.clone(),
+            parent_id: self.parent.id.clone(),
             bytes,
         })
     }

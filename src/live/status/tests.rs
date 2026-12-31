@@ -34,6 +34,7 @@ fn fixture() -> State {
         bindings: Default::default(),
         writes: Default::default(),
         candidates: Default::default(),
+        replacement_holds: Default::default(),
         withdrawn: Default::default(),
         missing: Default::default(),
         holds: Default::default(),
@@ -67,6 +68,7 @@ fn fixture() -> State {
     state.bindings.insert(
         FILE.into(),
         Binding {
+            parent_id: None,
             path: PATH.into(),
             identity: "first".into(),
             bases: vec![ID.into()],
@@ -246,6 +248,8 @@ fn summary_surfaces_review_ids_and_stop_reasons_without_paths_or_raw_errors() {
     }
     let data = json_for(report, &s, 0);
     assert_eq!(data["last_sync_success"], stamp(3000));
+    assert_eq!(data["unsent"]["identity_unknown"], 1);
+    assert!(both.contains("保留のため未送信"));
     assert_eq!(data["coverage"]["last_cloud_check"], stamp(4000));
     assert_eq!(
         data["sync_stop"],
@@ -466,4 +470,11 @@ fn every_distinct_hold_keeps_its_reason_and_preview_choices() {
     assert!(review::next(&s, FILE, "remote_move").contains("--keep-local"));
     assert!(review::next(&s, FILE, "write_in_doubt").contains("--cancel"));
     assert!(review::next(&s, FILE, "conflict").contains("--use"));
+
+    s.holds.insert(FILE.into(), "identity_conflict".into());
+    let report = overview::snapshot(&s).unwrap();
+    assert_eq!(report.data["unsent"]["identity_conflict"], 1);
+    assert_eq!(report.data["unsent"]["identity_unknown"], 1);
+    assert!(report.text.contains("kakikake scan"));
+    assert!(!report.text.contains("--same"));
 }

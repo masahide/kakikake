@@ -15,7 +15,7 @@ irm -UseBasicParsing https://github.com/masahide/kakikake/releases/latest/downlo
 **Apple Silicon Mac・Linux x86_64** · bash / zsh
 
 ```sh
-(set -o pipefail && curl -qfsSL --proto '=https' https://github.com/masahide/kakikake/releases/latest/download/install.sh | sh)
+curl -fsSL https://github.com/masahide/kakikake/releases/latest/download/install.sh | sh
 ```
 
 Mac・Linux ではターミナルを開き直すか、`. "$HOME/.kakikake-preview/env"` を実行します。

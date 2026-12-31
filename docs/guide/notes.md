@@ -54,7 +54,7 @@
 ## インストールやアンインストールで止まった場合
 
 - [インストール手順](../../README.md#インストール)でスクリプトの取得元を確認し、OS が拒否した場合は保護設定を変えずに中止してください。
-- Mac・Linux では bash または zsh を使ってください。`curl:` のエラーが出た場合は、[リリース一覧](https://github.com/masahide/kakikake/releases)に対象の版とスクリプトがあるか確認します。
+- Mac・Linux で `curl:` のエラーが出た場合は、[リリース一覧](https://github.com/masahide/kakikake/releases)に対象の版とスクリプトがあるか確認します。自動処理でダウンロードの失敗も終了コードに反映するには、bash または zsh で先に `set -o pipefail` を実行します。
 - コマンドが見つからないときは端末を開き直します。Windows では `Get-Command kakikake -All`、Mac・Linux では `type -a kakikake` で場所を調べられます。
 - アンインストールはインストール先の外で行います。使用中やファイルの変更で止まった場合は、追加したファイルを保全し、アプリを閉じてから再実行してください。
 

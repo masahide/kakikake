@@ -506,7 +506,7 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
                 }
             }
             let key = b.bases[0].clone();
-            b.parent_id = Some(current.ok_or(Error::Stale)?.parent_id);
+            b.parent_id = current.ok_or(Error::Stale)?.parent_id;
             v.state.candidates.remove(&f);
             v.state.bindings.insert(result_file.clone(), b);
             v.state.missing.remove(&f);
@@ -592,7 +592,7 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
                     Binding {
                         path,
                         identity: s.identity,
-                        parent_id: Some(s.parent_id),
+                        parent_id: s.parent_id,
                         bases: vec![key.clone()],
                         absent: false,
                     },

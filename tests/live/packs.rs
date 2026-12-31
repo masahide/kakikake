@@ -111,6 +111,44 @@ fn unchanged_packs_survive_edits_and_only_selected_versions_leave_the_current_tr
 }
 
 #[test]
+fn automatic_replacements_share_a_pack_while_manual_review_stays_local() {
+    let f = Fixture::new();
+    let a = f.init();
+    let names = ["a.md", "b.md", "hold.md"];
+    let originals = names.map(|path| a.create(path, "初稿"));
+    assert_eq!(a.run(&["sync"])["sent"], 3);
+    let first = bodies(&f);
+    assert_eq!(first.len(), 1);
+    a.confirm(&["replacement", "hold", "--path", "hold.md"]);
+    let paths = names.map(|name| a.root.join(name));
+    for path in &paths {
+        fs::write(path.with_extension("tmp"), "変更後").unwrap();
+    }
+    for path in paths {
+        fs::rename(path.with_extension("tmp"), path).unwrap();
+    }
+    let report = a.run(&["sync"]);
+    assert_eq!(report["sent"], 2);
+    assert_eq!(report["unsent"]["identity_unknown"], 1);
+    let published = bodies(&f);
+    assert!(first.is_subset(&published));
+    assert_eq!(published.len(), 2);
+    let b = f.join("端末B");
+    for i in 0..2 {
+        let status = b.run(&["status", "--path", names[i]]);
+        let child = status["ref"].as_str().unwrap();
+        b.assert_text(names[i], child, "変更後");
+        assert_eq!(
+            b.run(&["show", child])["items"][0]["previous_refs"],
+            json!([originals[i]])
+        );
+    }
+    b.assert_text(names[2], &originals[2], "初稿");
+    assert_eq!(b.ids().len(), 5);
+    assert_eq!(a.run(&["sync"])["sent"], 0);
+}
+
+#[test]
 fn mixed_pack_large_object_and_withheld_or_excluded_edits() {
     let f = Fixture::new();
     let a = f.init();

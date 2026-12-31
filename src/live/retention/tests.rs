@@ -83,7 +83,7 @@ fn history(path: &str, shared: bool, deleted: bool) -> State {
     state.bindings.insert(
         file,
         Binding {
-            parent_id: None,
+            parent_id: "parent".into(),
             path: path.into(),
             identity: "file".into(),
             bases: vec![newer],

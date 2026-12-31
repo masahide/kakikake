@@ -85,8 +85,7 @@ pub struct Entry {
 pub struct Binding {
     pub path: String,
     pub identity: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub parent_id: Option<String>,
+    pub parent_id: String,
     pub bases: Vec<String>,
     pub absent: bool,
 }
@@ -181,12 +180,6 @@ pub struct State {
     pub writes: BTreeMap<String, Write>,
     pub candidates: BTreeMap<String, Vec<Candidate>>,
     // 置換保存の保留設定は端末ごと。同期や復元では移さない。
-    #[serde(
-        default,
-        alias = "replacements",
-        skip_serializing_if = "Vec::is_empty",
-        deserialize_with = "super::replacement::read_holds"
-    )]
     pub replacement_holds: Vec<super::replacement::Rule>,
     // 保留を取り下げた実体は別名で再発見しても初回の公開を自動で行わない。
     pub withdrawn: BTreeSet<String>,

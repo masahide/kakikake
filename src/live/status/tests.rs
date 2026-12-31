@@ -68,7 +68,7 @@ fn fixture() -> State {
     state.bindings.insert(
         FILE.into(),
         Binding {
-            parent_id: None,
+            parent_id: "parent".into(),
             path: PATH.into(),
             identity: "first".into(),
             bases: vec![ID.into()],

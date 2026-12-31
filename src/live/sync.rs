@@ -40,14 +40,12 @@ pub(super) struct Stats {
     applied: usize,
     conflicts: usize,
     pub(super) incomplete: bool,
-    // 旧版の sync_finished には内訳がない。未集計を 0 件として表示しない。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    unsent: Option<Unsent>,
+    unsent: Unsent,
 }
 
 // 照合で新たに検出した件数とは別に、送受信後も残る保留を数える。
 // 同じ文書で複数の理由が併存し得るため、合計は出さない。
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Unsent {
     identity_unknown: usize,
     identity_conflict: usize,
@@ -98,11 +96,7 @@ impl Unsent {
 
 impl Stats {
     pub(super) fn next_step(&self) -> Option<&'static str> {
-        self.unsent
-            .as_ref()?
-            .reasons()
-            .next()
-            .map(|_| "kakikake status")
+        self.unsent.reasons().next().map(|_| "kakikake status")
     }
 
     pub(super) fn summary(&self) -> String {
@@ -110,7 +104,7 @@ impl Stats {
             "送信 {}件　受信 {}件　反映 {}件　競合 {}件",
             self.sent, self.received, self.applied, self.conflicts
         );
-        if let Some(held) = self.unsent.as_ref().and_then(Unsent::summary) {
+        if let Some(held) = self.unsent.summary() {
             msg.push_str(&format!("　{held}　kakikake status で確認してください"));
         }
         msg
@@ -333,7 +327,7 @@ impl Cycle<'_> {
         v.recover()?;
         apply::run(&mut v, stats)?;
         super::retention::apply_pending(&mut v)?;
-        stats.unsent = Some(Unsent::from_state(&v.state));
+        stats.unsent = Unsent::from_state(&v.state);
         v.state.initializing = None;
         v.state.sync.last_success = Some(now());
         v.state.sync.failed = None;

@@ -233,19 +233,23 @@ pub fn select(path: Option<&Path>) -> Result<PathBuf> {
         return Ok(root);
     }
     let dirs = registered_dirs()?;
-    let dir = match dirs.as_slice() {
+    match dirs.as_slice() {
         [] => return Err(Error::NoVault),
-        [only] => only,
-        _ => {
-            // 登録先のハッシュだけを照合する。他の Vault の鍵や作業フォルダは開かない。
-            let cwd = std::env::current_dir()?;
-            cwd.ancestors()
-                .filter_map(|p| locator(p).ok())
-                .find_map(|id| dirs.iter().find(|dir| dir.file_name() == Some(id.as_ref())))
-                .ok_or(Error::AmbiguousVault)?
+        [only] => return Ok(PathBuf::from(registered_state(only)?.root)),
+        _ => {}
+    }
+    // ハッシュで候補を絞ってから、実際の祖先が登録時のフォルダか確認する。
+    // 区切り文字や大文字小文字の正規化だけでは別のフォルダと一致し得る。
+    for ancestor in std::env::current_dir()?.ancestors() {
+        let Ok(id) = locator(ancestor) else { continue };
+        if let Some(dir) = dirs.iter().find(|dir| dir.file_name() == Some(id.as_ref())) {
+            let state = registered_state(dir)?;
+            if fs::root_identity(ancestor).is_ok_and(|id| id == state.root_id) {
+                return Ok(PathBuf::from(state.root));
+            }
         }
-    };
-    Ok(PathBuf::from(registered_state(dir)?.root))
+    }
+    Err(Error::AmbiguousVault)
 }
 
 /// watch status / stop / logs 専用。作業フォルダを移動した後でも登録名から本人のデータフォルダを

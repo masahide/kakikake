@@ -95,6 +95,32 @@ fn current_directory_selects_only_registered_ancestors_and_explicit_vault_wins()
 }
 
 #[test]
+#[cfg(unix)]
+fn backslash_in_a_directory_name_cannot_select_an_unrelated_vault() {
+    let tmp = tempfile::tempdir().unwrap();
+    let pc = Pc::local(&tmp);
+    pc.local_init(&[], 0);
+    let second = tmp.path().join("work/notes");
+    fs::create_dir_all(&second).unwrap();
+    pc.detached(
+        &[
+            "vault",
+            "init",
+            second.to_str().unwrap(),
+            "--device",
+            "Work",
+        ],
+        0,
+    );
+    let here = tmp.path().join(r"work\notes").join("child");
+    fs::create_dir_all(&here).unwrap();
+    let result = run_at(&pc, &here, &["add", "--new", "memo.md", "メモ"], 5);
+    assert_eq!(result["error"]["code"], "needs_input");
+    assert!(!second.join("memo.md").exists());
+    assert!(!pc.root.join("memo.md").exists());
+}
+
+#[test]
 fn unrelated_unreadable_registration_does_not_hide_a_matching_vault() {
     let tmp = tempfile::tempdir().unwrap();
     let pc = Pc::local(&tmp);

@@ -235,10 +235,11 @@ pub fn list_filtered(root: &Path, skip: impl Fn(&str, bool) -> bool) -> io::Resu
             let path = parents.path.join(name);
             let rel = path.strip_prefix(&base).map_err(|_| denied())?;
             let path = relative(rel.to_str().ok_or_else(invalid)?)?;
-            if skip(&path, item.directory) {
-                return Ok(());
-            }
+            let ignored = skip(&path, item.directory);
             if item.directory {
+                if ignored {
+                    return Ok(());
+                }
                 parents.enter(name, false)?;
                 match walk::names(parents.current()?) {
                     Ok(entries) => stack.push(entries),
@@ -248,13 +249,14 @@ pub fn list_filtered(root: &Path, skip: impl Fn(&str, bool) -> bool) -> io::Resu
                     }
                 }
             } else {
-                item.inspect(parents.current()?)?;
-                // ローカル NTFS に限定済み。列挙した番号は inspect でも照合する。
-                listing.numbers.insert(
-                    path.clone(),
-                    format!("{volume}:{:032x}", item.file_id as u64),
-                );
-                listing.paths.push(path);
+                if !ignored {
+                    item.inspect(parents.current()?)?;
+                    listing.paths.push(path.clone());
+                }
+                // 無視したファイルは開かず、列挙時の番号を置換の保留判定にだけ使う。
+                listing
+                    .numbers
+                    .insert(path, format!("{volume}:{:032x}", item.file_id as u64));
             }
             Ok(())
         });

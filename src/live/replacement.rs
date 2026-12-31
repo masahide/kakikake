@@ -110,7 +110,7 @@ impl Vault {
             return Ok(());
         }
         self.check_root()?;
-        let after = fs::list(&self.root)?;
+        let after = self.state.ignore.list(&self.root)?;
         if after.incomplete {
             stats.replacement_blocked.insert(Blocked::ObservationGap);
             stats.incomplete = true;

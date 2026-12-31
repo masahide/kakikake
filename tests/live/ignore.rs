@@ -197,7 +197,7 @@ fn local_rules_block_upload_and_download_but_exclude_keeps_local_versions() {
 fn prunes_ignored_directories_before_reading_their_descendants() {
     let temp = tempfile::tempdir().unwrap();
     let pc = Pc::local(&temp);
-    write(&pc, ".kakikakeignore", "build/\n");
+    write(&pc, ".kakikakeignore", "build/\nignored.md\n");
     let outside = temp.path().join("external.md");
     fs::write(&outside, "対象外").unwrap();
     // 走査すれば複数リンクを検出して不完全になる。無視するディレクトリには入らない。
@@ -205,9 +205,33 @@ fn prunes_ignored_directories_before_reading_their_descendants() {
         fs::create_dir_all(pc.root.join(dir)).unwrap();
         fs::hard_link(&outside, pc.root.join(dir).join("linked.md")).unwrap();
     }
+    fs::hard_link(&outside, pc.root.join("ignored.md")).unwrap();
     assert_eq!(pc.local_init(&[], 0)["recorded"], 0);
     write(&pc, "visible.md", "通常のメモ");
     assert_eq!(pc.run(&["scan"])["recorded"], 1);
+    // 置換の直前に行う二度目の列挙でも同じ無視ルールを適用する。
+    write(&pc, "save.tmp", "置換保存");
+    fs::rename(pc.root.join("save.tmp"), pc.root.join("visible.md")).unwrap();
+    let scan = pc.run(&["scan"]);
+    assert_eq!(scan["recorded"], 1);
+    assert_eq!(scan["held"], 0);
+    assert_eq!(pc.ids().len(), 2);
+    fs::remove_file(pc.root.join("ignored.md")).unwrap();
     fs::remove_file(pc.root.join(".kakikakeignore")).unwrap();
     assert_eq!(pc.cli(&["scan"], "", 8)["incomplete"], true);
+}
+
+#[test]
+fn original_renamed_to_an_ignored_file_still_blocks_replacement() {
+    let temp = tempfile::tempdir().unwrap();
+    let pc = Pc::local(&temp);
+    write(&pc, ".kakikakeignore", "old.md\n");
+    pc.local_init(&[], 0);
+    let first = pc.create("note.md", "初稿");
+    fs::rename(pc.root.join("note.md"), pc.root.join("old.md")).unwrap();
+    write(&pc, "note.md", "別の原本");
+    let scan = pc.run(&["scan"]);
+    assert_eq!(scan["recorded"], 0);
+    assert_eq!(scan["held"], 1);
+    assert_eq!(pc.ids(), [first].into());
 }

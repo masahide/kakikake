@@ -2,11 +2,11 @@
 
 **編集側の再試行を使わずに保存できるか**を、Windows x64 のローカル NTFS、架空のメモ、専用の一時領域で確認した。M3 で拒否された分割保存4件と置換4件は、M4 ではすべて最初の操作で保存できた。保存に成功しても、同名の別ファイルは元の履歴への変更として確定せず保留する。
 
-[試験手順](./live-watch-windows.md) ／ [外023](../tasks/outer/023-save-interference.md) ／ [独立QAの原報告](../tasks/inner/019-windows-watch-qa.md) ／ [M3の記録](./live-maintenance-validation.md#windowsで保存が重なるとき) ／ [PMの利用判断](./current-iteration.md#いま決めていること)
+[試験手順](./live-watch-windows.md) ／ [外023](../tasks/outer/023-save-interference.md) ／ [独立QAの原報告](../tasks/inner/019-windows-watch-qa.md) ／ [M3の記録](./live-maintenance-validation.md#windowsで保存が重なるとき) ／ [試用範囲](./current-iteration.md#いま決めていること)
 
 ## 判定範囲
 
-**内ループの技術判定は、Windows M4 の新しい専用領域・架空メモ・同期先なしの常駐に限って合格。** [独立QA](../tasks/inner/019-windows-watch-qa.md)は66試行中65合格・失敗0・保留1。保留はシンボリックリンク作成時のエラー1314。Windows M3 の試用は常駐を使わない同梱例に限る。別の版、他のOS、日常のファイル、実際に使用中のエディタ全般の判定は含まない。
+**検証結果は、Windows M4 の新しい専用領域・架空メモ・同期先なしの常駐に限って合格。** [独立QA](../tasks/inner/019-windows-watch-qa.md)は66試行中65合格・失敗0・保留1。保留はシンボリックリンク作成時のエラー1314。Windows M3 の試用は常駐を使わない同梱例に限る。別の版、他のOS、日常のファイル、実際に使用中のエディタ全般の判定は含まない。
 
 - **保存を妨げないこと**と**記録できたこと**をそれぞれ検査した。編集側でファイルを一度しか開かず、保存を再試行していない。結果はこの環境の実測。保存処理が必ず待ち時間ゼロになる保証はない。
 - **読み取れない間は未確認。** 編集側が書き込みのために開いている間、Kakikake は記録を見送り、検索・履歴は終了8の一部結果になり得る。常駐中は解放後に自動で再照合する。停止時は `final_scan_complete` も確認する。

@@ -3,7 +3,7 @@
 - 状態 完了
 - 担当 Kakikake｜内ループ責任者・技術判断
 - 依頼元 外ループPM
-- 関連 [今回の目的と利用範囲](../../docs/current-iteration.md#いま決めていること) ／ [分担](../../docs/development-loop.md#セッションの分担) ／ [票の扱い](../README.md)
+- 関連 [今回の目的と利用範囲](../../docs/current-iteration.md#いま決めていること) ／ [分担](https://github.com/masahide/kakikake/blob/5476e07477a3e542652947ab62a2d27af9d44f68/docs/development-loop.md#セッションの分担) ／ [票の扱い](../README.md)
 
 ## 目的と範囲
 

@@ -164,8 +164,7 @@ rtk proxy cargo test --locked
 
 | 確かめたいこと | 読む箇所 |
 | --- | --- |
-| 何を誰が判断するか | [開発ループと担当](./docs/development-loop.md)・[今回の判断と未確認点](./docs/current-iteration.md)・[外ループの監視と是正](./docs/outer-observer.md) |
-| セッション間で依頼を渡す | [1タスク1ファイルの手順とひな形](./tasks/README.md)・[引き継ぎの実例](./tasks/outer/001-inner-lead-handover.md) |
+| 試用範囲と検証結果を確認する | [現在の試用範囲と未確認点](./docs/current-iteration.md)・[過去の記録](./tasks/README.md) |
 | Rustでどう実装するか | [モジュールと処理の分担](./docs/rust-design.md#モジュールと処理の分担)・[型で守る条件](./docs/rust-design.md#現在の内容と送信結果を結び付ける)・[設計例のテスト](./docs/rust-design.md#設計例のテスト) |
 | どの処理が何を担当するか | [全体構成](./docs/design.md#1台のpcの構成)・[履歴の型](./docs/data-model.md#履歴と読み取りのクラス図)・[同期先の実装](./docs/data-model.md#同期のクラス図) |
 | 何をどこに保存するか | [SQLiteのER図](./docs/data-model.md#ローカルの保存先)・[同期先のデータ構成](./docs/data-model.md#同期先のデータ構成) |

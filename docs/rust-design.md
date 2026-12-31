@@ -208,7 +208,7 @@ publish(&GcsBackend, git_head);
 rtk proxy rustdoc --edition=2024 --test docs/rust-design.md
 ```
 
-`rtk proxy` はこの環境のラッパーなので、RTKを使わない場合は省ける。設計例に加え、Cargoでは[履歴の組み合わせ](../tests/history_contract.rs)と[CLIを毎回起動して原文までたどる試験](../tests/cli_read.rs)、[実ファイルの常駐・追記・同期試験](../tests/live.rs)も実行する。試作の進捗は[作業票](./current-iteration.md#進行記録)に残す。以下は[実装の順序](./implementation.md#実装の分割)に沿った確認項目だ。
+`rtk proxy` はこの環境のラッパーなので、RTKを使わない場合は省ける。設計例に加え、Cargoでは[履歴の組み合わせ](../tests/history_contract.rs)と[CLIを毎回起動して原文までたどる試験](../tests/cli_read.rs)、[実ファイルの常駐・追記・同期試験](../tests/live.rs)も実行する。[試作の検証記録](./current-iteration.md#進行記録)も参照。以下は[実装の順序](./implementation.md#実装の分割)に沿った確認項目だ。
 
 | 段階 | Rust版で確認すること | 参照する検証 |
 | --- | --- | --- |

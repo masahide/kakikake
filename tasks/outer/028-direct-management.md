@@ -4,7 +4,7 @@
 - 優先度 体制
 - 担当 Kakikake｜内ループ責任者・技術判断
 - 依頼元 外ループPM
-- 関連 [体制の是正](029-loop-correction.md) ／ [開発ループ](../../docs/development-loop.md#内ループを回すとき) ／ [進行中の確認](../inner/029-windows-release-recheck.md)
+- 関連 [体制の是正](029-loop-correction.md) ／ [開発ループ](https://github.com/masahide/kakikake/blob/5476e07477a3e542652947ab62a2d27af9d44f68/docs/development-loop.md#内ループを回すとき) ／ [進行中の確認](../inner/029-windows-release-recheck.md)
 
 ## 目的と範囲
 

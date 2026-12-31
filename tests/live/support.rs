@@ -255,7 +255,6 @@ impl Pc {
             result["error"]["code"]
         );
         assert_eq!(result["schema_version"], 1);
-        assert_eq!(result["demo"], false);
         result
     }
 

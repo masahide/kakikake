@@ -332,7 +332,7 @@ class Trial:
             return None
         require(not p.stderr, "unexpected stderr")
         doc = json.loads(p.stdout.decode("utf-8"))
-        require(doc["schema_version"] == 1 and doc["demo"] is False and doc["command"] == args[0],
+        require(doc["schema_version"] == 1 and doc["command"] == args[0],
                 "wrong JSON envelope")
         code = doc.get("error", {}).get("code")
         require(code in (error if isinstance(error, tuple) else (error,)), f"unexpected exit {p.returncode}")

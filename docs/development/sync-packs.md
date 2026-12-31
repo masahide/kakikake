@@ -73,16 +73,14 @@
 
 ## 再実行と確認範囲
 
-Windows で変更前のコミットとこの実装を別々に `cargo build --release --locked` し、それぞれの実行ファイルのパスを `$old`、`$new` に指定する。Python の標準ライブラリと Git を使う。外部の保存先・認証情報は不要。
+Windows で次のコマンドを実行する。Python の標準ライブラリと Git を使い、一時領域のベアリポジトリとローカルの GCS エミュレーターで確認する。
 
 ```powershell
-foreach ($round in 1..3) {
-    foreach ($backend in "git","gcs") {
-        python probes/live_packs.py $old $backend --baseline
-        python probes/live_packs.py $new $backend
-    }
-}
-python probes/live_packs_recovery.py $new
+cargo build --release --locked
+$exe = ".\target\release\kakikake.exe"
+python probes/live_packs.py $exe git
+python probes/live_packs.py $exe gcs
+python probes/live_packs_recovery.py $exe
 cargo test --locked
 ```
 

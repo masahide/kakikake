@@ -128,7 +128,6 @@ pub struct Stats {
     pub deletion_pending: usize,
     pub identity_conflict: usize,
     /// 今回、置換を保留した理由。ログには固定の分類だけを渡す。
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub replacement_blocked: BTreeSet<Blocked>,
 }
 

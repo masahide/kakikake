@@ -99,7 +99,7 @@ class Fixture:
         result = subprocess.run([self.exe, *vault, *args, "--json"], input=data,
                                 cwd=self.base, env=self.env, capture_output=True)
         out = json.loads(result.stdout)
-        check(not result.stderr and out["demo"] is False and out["schema_version"] == 1,
+        check(not result.stderr and out["schema_version"] == 1,
               "unexpected CLI response")
         if allow_partial and result.returncode == 8:
             check(out["error"]["code"] == "partial_result" and

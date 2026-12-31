@@ -114,7 +114,7 @@ class Trial:
             stdout, stderr = p.communicate(timeout=3600)
             self.peak = peak_kib(p)
             result = json.loads(stdout)
-            assert p.returncode == expected and not stderr and not result["demo"], (
+            assert p.returncode == expected and not stderr and result["schema_version"] == 1, (
                 args[0], p.returncode, result.get("error", {}).get("code"))
             return result
 
@@ -128,7 +128,7 @@ class Trial:
         assert len(out) == count
         return out
 
-    def run(self, count, baseline):
+    def run(self, count):
         self.cli("A", "init")
         if not self.server:
             self.traffic()
@@ -146,8 +146,7 @@ class Trial:
             assert sent == changes
             assert all(snapshot[k] == previous[k] for k in previous if k != "head" or not sent)
             new = sizes.keys() - previous.keys()
-            assert len(new) == (changes if baseline else
-                                (changes + 255) // 256), (stage, changes, len(new))
+            assert len(new) == (changes + 255) // 256, (stage, changes, len(new))
             record = dict(stage=stage, sent=sent, bodies=len(new),
                           new_bytes=sum(sizes[k] for k in new), head_bytes=sizes["head"],
                           seconds=round(elapsed, 3), peak_kib=self.peak)
@@ -196,12 +195,11 @@ def main():
     parser.add_argument("executable", type=Path)
     parser.add_argument("backend", choices=["git", "gcs"])
     parser.add_argument("--count", type=int, default=1000)
-    parser.add_argument("--baseline", action="store_true")
     opts = parser.parse_args()
     with TemporaryDirectory(prefix="kk-pack-") as temp, store() as server:
         trial = Trial(opts.executable.resolve(strict=True), Path(temp),
                       server if opts.backend == "gcs" else None)
-        trial.run(opts.count, opts.baseline)
+        trial.run(opts.count)
 
 
 if __name__ == "__main__":

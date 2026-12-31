@@ -66,7 +66,7 @@ def measure(exe, base, mode, n, no_retry):
         result = subprocess.run([exe, *selection, *args, "--json"], cwd=base, env=env,
                                 capture_output=True, timeout=40)
         data = json.loads(result.stdout)
-        check(result.returncode in allowed and not result.stderr and data["demo"] is False,
+        check(result.returncode in allowed and not result.stderr and data["schema_version"] == 1,
               f"{args[0]} exit {result.returncode}")
         if result.returncode == 8:
             check(data["error"]["code"] == "partial_result", "unreported partial")

@@ -86,7 +86,6 @@ fn json_for(report: Report, state: &State, code: u8) -> Value {
     assert_eq!(output.stderr, "");
     let reply: Value = serde_json::from_str(&output.stdout).unwrap();
     assert_eq!(reply["command"], "status");
-    assert_eq!(reply["demo"], false);
     assert_eq!(reply["schema_version"], 1);
     reply
 }

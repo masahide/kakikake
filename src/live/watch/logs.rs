@@ -328,3 +328,20 @@ fn sync_log_requires_unsent_counts() {
     assert!(entry.event.message().contains("未送信"));
     assert_eq!(json!(entry.event)["unsent"]["identity_unknown"], 1);
 }
+
+#[test]
+fn scan_logs_require_replacement_reasons_even_when_empty() {
+    let entry = Entry {
+        at: 0,
+        event: Event::Scan {
+            trigger: Trigger::Startup,
+            network: Network::Unconfigured,
+            stats: scan::Stats::default(),
+        },
+    };
+    let mut value = serde_json::to_value(entry).unwrap();
+    assert_eq!(value["replacement_blocked"], json!([]));
+    serde_json::from_value::<Entry>(value.clone()).unwrap();
+    value.as_object_mut().unwrap().remove("replacement_blocked");
+    assert!(serde_json::from_value::<Entry>(value).is_err());
+}

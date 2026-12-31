@@ -44,6 +44,7 @@ fn history_is_local_bounded_and_explains_replaced_files_without_names_or_content
     assert_eq!(history["action"], "logs");
     assert_eq!(items[0]["event"], "started");
     assert_eq!(items[1]["trigger"], "startup");
+    assert!(items[1]["replacement_blocked"].is_array());
     assert_eq!(items[1]["network"], "unconfigured");
     assert_eq!(items[1]["identity_unknown"], 1);
     assert_eq!(items[1]["content_withheld"], 1);

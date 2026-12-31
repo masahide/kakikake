@@ -49,7 +49,7 @@ class Client:
         doc = json.loads(result.stdout)
         require(result.returncode == expected and not result.stderr,
                 (args[0], expected, result.returncode, doc.get("error", {}).get("code")))
-        require(doc["schema_version"] == 1 and not doc["demo"], "wrong CLI mode")
+        require(doc["schema_version"] == 1, "unexpected CLI schema")
         return doc
 
     def sync(self):

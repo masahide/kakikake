@@ -40,6 +40,36 @@ fn text(args: &[&str]) -> String {
 }
 
 #[test]
+fn help_and_argument_errors_have_only_their_declared_fields() {
+    let fields = |args: &[&str], code| {
+        let mut names = json(args, code)
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect::<Vec<_>>();
+        names.sort_unstable();
+        names
+    };
+    assert_eq!(
+        fields(&["--help"], 0),
+        [
+            "command",
+            "coverage",
+            "items",
+            "next_cursor",
+            "schema_version",
+            "topic",
+            "usage"
+        ]
+    );
+    assert_eq!(
+        fields(&["--unknown-option"], 2),
+        ["command", "coverage", "error", "items", "schema_version"]
+    );
+}
+
+#[test]
 fn overview_is_short_and_available_before_registration() {
     let help = text(&[]);
     assert!(help.lines().count() <= 25);
@@ -53,7 +83,6 @@ fn overview_is_short_and_available_before_registration() {
     ] {
         assert!(help.contains(s));
     }
-    assert!(!help.contains("デモ") && !help.contains("--demo"));
     for flag in ["-h", "-help", "--help"] {
         assert_eq!(text(&[flag]), help);
         assert_eq!(json(&[flag], 0)["usage"], help);
@@ -61,13 +90,20 @@ fn overview_is_short_and_available_before_registration() {
 }
 
 #[test]
-fn retired_flags_cannot_open_a_vault_or_start_a_writer() {
+fn unknown_flags_cannot_open_a_vault_or_start_a_writer() {
     for args in [
-        &["--demo", "log"][..],
-        &["log", "--demo=history"],
-        &["--demo", "vault", "init", "notes", "--device", "test"],
-        &["--vault", "notes", "watch", "start", "--demo"],
-        &["--demo", "--help"],
+        &["--unknown-option", "log"][..],
+        &["log", "--unknown-option=history"],
+        &[
+            "--unknown-option",
+            "vault",
+            "init",
+            "notes",
+            "--device",
+            "test",
+        ],
+        &["--vault", "notes", "watch", "start", "--unknown-option"],
+        &["--unknown-option", "--help"],
     ] {
         let out = json(args, 2);
         assert_eq!(out["error"]["code"], "invalid_argument");

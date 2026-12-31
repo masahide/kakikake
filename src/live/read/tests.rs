@@ -106,7 +106,7 @@ impl Fixture {
         assert_eq!(out.code, code);
         assert!(out.stderr.is_empty());
         let data: Value = serde_json::from_str(&out.stdout).unwrap();
-        assert_eq!(data["demo"], false);
+        assert_eq!(data["schema_version"], 1);
         assert_eq!(data["coverage"]["scope"], "local_vault");
         data
     }
@@ -140,6 +140,23 @@ fn real_references_and_zone_apply_to_rows_overview_coverage_and_diff() {
     assert_eq!(lines["items"][0]["text"], "修正");
     assert_eq!(lines["items"][0]["next_line"], 3);
     let show = f.json(&["show", &id(1), "--compare", "current"], 0);
+    let mut fields = show
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect::<Vec<_>>();
+    fields.sort_unstable();
+    assert_eq!(
+        fields,
+        [
+            "command",
+            "coverage",
+            "items",
+            "next_cursor",
+            "schema_version"
+        ]
+    );
     assert_eq!(show["items"][0]["compare_ref"], id(2));
     assert!(
         show["items"][0]["diff"]

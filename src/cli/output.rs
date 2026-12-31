@@ -39,7 +39,6 @@ impl Display<'_> {
 struct Reply<'a> {
     schema_version: u8,
     command: &'static str,
-    demo: bool,
     coverage: Scope,
     #[serde(skip_serializing_if = "Option::is_none")]
     range: Option<Period>,
@@ -269,7 +268,6 @@ impl Reply<'_> {
         Self {
             schema_version: 1,
             command,
-            demo: false,
             exit: report.exit_code(),
             coverage: Scope::new(&report.coverage, mode),
             range: None,

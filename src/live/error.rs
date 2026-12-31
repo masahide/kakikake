@@ -261,7 +261,7 @@ impl From<super::crypto::CryptoError> for Error {
 
 pub fn success(command: &str, as_json: bool, data: Value, text: String) -> Output {
     let stdout = if as_json {
-        let mut base = json!({"command":command,"schema_version":1,"demo":false,"items":[],"coverage":{"scope":"local_vault","last_cloud_check":null,"exclusions":[],"issues":[]}});
+        let mut base = json!({"command":command,"schema_version":1,"items":[],"coverage":{"scope":"local_vault","last_cloud_check":null,"exclusions":[],"issues":[]}});
         if let Some(obj) = data.as_object() {
             base.as_object_mut().unwrap().extend(obj.clone());
         }

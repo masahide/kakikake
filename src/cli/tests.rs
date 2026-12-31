@@ -37,7 +37,6 @@ fn help_is_scoped_to_the_command_even_with_global_options() {
         assert_eq!(out["topic"], name);
         let usage = out["usage"].as_str().unwrap();
         assert!(usage.contains(example), "{name}");
-        assert!(!usage.contains("--demo") && !usage.contains("デモ"));
         assert_eq!(execute(&[name, "-h"]).stdout, usage);
     }
     for args in [&["--help"][..], &["show", "--help"], &["restore", "--help"]] {

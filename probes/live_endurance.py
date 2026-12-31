@@ -42,7 +42,7 @@ def run(base, exe, seconds):
                               env=dict(env, KAKIKAKE_HOME=str(base / ("h" + pc))),
                               capture_output=True, timeout=90)
         data = json.loads(proc.stdout)
-        check(proc.returncode == 0 and not proc.stderr and data["demo"] is False,
+        check(proc.returncode == 0 and not proc.stderr and data["schema_version"] == 1,
               f"{pc} {args[0]} {proc.returncode} {data.get('error', {}).get('code')}")
         return data
 

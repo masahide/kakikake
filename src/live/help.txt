@@ -23,6 +23,9 @@ Unix のロックは協調式です。他のアプリで保存中は追記・同
 対象が複数あるときは --vault <フォルダ> を指定します。すべての操作に --json を付けられます。
   kakikake watch start | watch status | watch stop
   kakikake watch [--interval-ms 15000] [--sync-interval-secs 30]  前景で実行
+  kakikake watch logs [-n 件数] [-f]  この端末の常駐の動作ログ（直近50件、最大10000件）
+  kakikake watch logs -f           新しいログを追いかける。Ctrl+C で表示のみ終了
+    -n 0 -f で新着のみ。--lines と --follow も使えます。-f --json は1件ずつ1行で出力します。
   kakikake scan                   今すぐ保存内容を記録
   kakikake log [today|yesterday|YYYY-MM-DD] [--path <フォルダ>] [--file <ID>]
   kakikake search <語> [--history] [--path <フォルダ>]

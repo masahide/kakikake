@@ -2,6 +2,7 @@
 use std::io;
 
 pub const MAX_BYTES: usize = 16 * 1024 * 1024;
+pub const SAVE_QUIET_TIME: std::time::Duration = std::time::Duration::from_millis(70);
 
 // Windows の実体IDはボリューム番号・ファイル番号・作成日時の順。
 // 作成日時だけが変化した場合にも、保留中のファイルを新規の原本と扱わない。
@@ -83,9 +84,9 @@ mod platform;
 mod platform;
 #[cfg(windows)]
 pub use platform::keep_output;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub use platform::observe;
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub use platform::read as observe;
 pub use platform::{
     Guard, IncompleteNotice, PendingOutput, PinnedDir, available_bytes, create, list, open,

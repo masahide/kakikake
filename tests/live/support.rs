@@ -230,9 +230,14 @@ impl Pc {
         self.execute_cli(args, "", expected, false)
     }
 
-    fn execute_cli(&self, args: &[&str], input: &str, expected: i32, selected: bool) -> Value {
+    pub(super) fn command(&self) -> Command {
         let mut cmd = isolated(env!("CARGO_BIN_EXE_kakikake"), self.root.parent().unwrap());
         cmd.env("KAKIKAKE_HOME", &self.home);
+        cmd
+    }
+
+    fn execute_cli(&self, args: &[&str], input: &str, expected: i32, selected: bool) -> Value {
+        let mut cmd = self.command();
         if selected && !matches!(args, ["vault", "init" | "join", ..]) {
             cmd.arg("--vault").arg(&self.root);
         }

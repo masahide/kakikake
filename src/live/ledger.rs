@@ -12,7 +12,7 @@ use zeroize::Zeroizing;
 mod tests;
 
 const FORMAT: i64 = 1;
-const MAX_SEALS: u64 = 1 << 26;
+pub(super) const MAX_SEALS: u64 = 1 << 26;
 
 pub struct Vault {
     pub root: PathBuf,
@@ -155,6 +155,26 @@ fn connect(dir: &Path, new: bool) -> Result<Connection> {
     Ok(db)
 }
 
+// 常駐の診断記録は独立した表だけを使う。追従する間 writer.lock を保持しない。
+pub(super) fn watch_db(dir: &Path, write: bool) -> Result<Connection> {
+    crypto::check_private_dir(dir)?;
+    if write {
+        return connect(dir, false);
+    }
+    let db = Connection::open_with_flags(
+        dir.join("ledger.db"),
+        OpenFlags::SQLITE_OPEN_READ_ONLY
+            | OpenFlags::SQLITE_OPEN_NO_MUTEX
+            | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+    )?;
+    db.busy_timeout(Duration::from_secs(2))?;
+    db.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY;")?;
+    if db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? != FORMAT {
+        return Err(Error::Corrupt);
+    }
+    Ok(db)
+}
+
 fn load_state(dir: &Path) -> Result<(Key, State, Connection)> {
     crypto::check_private_dir(dir)?;
     let local = Key::load(&dir.join("local.key"), "kakikake-v1-local")?;
@@ -213,7 +233,7 @@ pub fn select(path: Option<&Path>) -> Result<PathBuf> {
     }
 }
 
-/// status / stop 専用。作業フォルダを移動した後でも登録名から本人の管理領域を
+/// watch status / stop / logs 専用。作業フォルダを移動した後でも登録名から本人の管理領域を
 /// 特定できる。ここで得たパスを原本の読み書きや新規の常駐起動には用いない。
 pub fn select_control(path: Option<&Path>) -> Result<PathBuf> {
     if let Some(path) = path

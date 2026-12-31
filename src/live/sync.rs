@@ -8,7 +8,7 @@ use super::{
     error::success,
     ledger::{self, Vault},
     model::*,
-    resolve,
+    resolve, scan,
     storage::{Backend, Head, Remote},
 };
 use catalog::Catalog;
@@ -31,13 +31,21 @@ impl Sync {
         matches!(&self.action,Some(Action::Resolve(r)) if r.stdin)
     }
 }
-#[derive(Default)]
-struct Stats {
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+pub(super) struct Stats {
     received: usize,
     sent: usize,
     applied: usize,
     conflicts: usize,
-    incomplete: bool,
+    pub(super) incomplete: bool,
+}
+impl Stats {
+    pub(super) fn summary(&self) -> String {
+        format!(
+            "送信 {}件　受信 {}件　反映 {}件　競合 {}件",
+            self.sent, self.received, self.applied, self.conflicts
+        )
+    }
 }
 
 pub fn command(root: &Path, args: Sync, input: Option<&str>, json: bool) -> Result<Output> {
@@ -70,11 +78,8 @@ pub fn command(root: &Path, args: Sync, input: Option<&str>, json: bool) -> Resu
             ));
         }
     }
-    let stats = sync_locked(root, false)?;
-    let msg = format!(
-        "送信 {}件　受信 {}件　反映 {}件　競合 {}件\n",
-        stats.sent, stats.received, stats.applied, stats.conflicts
-    );
+    let stats = sync_locked(root, false, |_| {})?;
+    let msg = format!("{}\n", stats.summary());
     let mut payload = json!({"sent":stats.sent,"received":stats.received,"applied":stats.applied,"conflicts":stats.conflicts,"paused":false});
     if stats.incomplete {
         let (code, key, note) = Error::Partial.info();
@@ -88,15 +93,15 @@ pub fn command(root: &Path, args: Sync, input: Option<&str>, json: bool) -> Resu
     }
     Ok(success("sync", json, payload, msg))
 }
-pub fn background(root: &Path) -> Result<()> {
+pub(super) fn background(root: &Path, on_scan: impl FnOnce(scan::Stats)) -> Result<Stats> {
     let dir = ledger::directory(root)?;
     let _lease = ledger::lease(&dir, "sync.lock", Duration::ZERO)?;
-    sync_locked(root, false).map(|_| ())
+    sync_locked(root, false, on_scan)
 }
 pub fn start(root: &Path) -> Result<()> {
     let dir = ledger::directory(root)?;
     let _lease = ledger::lease(&dir, "sync.lock", Duration::ZERO)?;
-    sync_locked(root, true).map(|_| ())
+    sync_locked(root, true, |_| {}).map(|_| ())
 }
 pub fn verify_join(home: &Path, remote: &Remote, vault: &str, key: &Key) -> Result<()> {
     let cache = home.join("join").join(vault);
@@ -107,8 +112,8 @@ pub fn verify_join(home: &Path, remote: &Remote, vault: &str, key: &Key) -> Resu
     cat.verify(&mut backend, &head, None)
 }
 
-fn sync_locked(root: &Path, initial: bool) -> Result<Stats> {
-    let (remote, dir, key, init, vault, device, incomplete) = {
+fn sync_locked(root: &Path, initial: bool, on_scan: impl FnOnce(scan::Stats)) -> Result<Stats> {
+    let (remote, dir, key, init, vault, device, scan) = {
         let mut v = Vault::open(root)?;
         if v.state.settings.paused {
             return Err(Error::Paused);
@@ -131,9 +136,11 @@ fn sync_locked(root: &Path, initial: bool) -> Result<Stats> {
             init,
             v.state.vault,
             v.state.device,
-            stats.incomplete,
+            stats,
         )
     };
+    let incomplete = scan.incomplete;
+    on_scan(scan);
     let run = || -> Result<Stats> {
         let mut backend = remote.open(&dir)?;
         let mut stats = Stats {

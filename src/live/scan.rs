@@ -114,11 +114,16 @@ pub fn check_text(path: &str, b: &[u8]) -> Result<()> {
     Ok(())
 }
 
-#[derive(Default)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 pub struct Stats {
+    #[serde(rename = "recorded")]
     pub captured: usize,
     pub held: usize,
     pub incomplete: bool,
+    pub content_withheld: usize,
+    pub identity_unknown: usize,
+    pub deletion_pending: usize,
+    pub identity_conflict: usize,
 }
 
 impl Vault {
@@ -304,6 +309,7 @@ impl Vault {
                 };
                 if detection.is_some() {
                     stats.held += 1;
+                    stats.content_withheld += 1;
                 }
                 self.state.push(Entry {
                     h,
@@ -379,6 +385,15 @@ impl Vault {
         if changed {
             self.commit_batch(&batch)?;
         }
+        // 新しい保留がなくても、未解決の置換などは次回の照合でも分かるようにする。
+        let s = &self.state;
+        stats.identity_unknown = s.candidates.keys().filter(|f| !s.suppressed(f)).count();
+        stats.deletion_pending = s.missing.iter().filter(|f| !s.suppressed(f)).count();
+        stats.identity_conflict = s
+            .holds
+            .iter()
+            .filter(|(f, why)| !s.suppressed(f) && *why == "identity_conflict")
+            .count();
         Ok(stats)
     }
     fn commit_batch(&mut self, batch: &[(String, Vec<u8>)]) -> Result<()> {

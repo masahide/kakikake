@@ -8,6 +8,32 @@ use std::{
 const NOTE: &str = "旅の記録.md";
 
 #[test]
+fn no_registered_vault_rejects_queries_and_watch_logs_without_echoing_input() {
+    // 未登録の条件は専用の管理領域で作る。開発中の PC の既定 Vault を開かない。
+    let tmp = tempfile::tempdir().unwrap();
+    let pc = Pc::local(&tmp);
+    for args in [
+        &["search", "個人用の語"][..],
+        &["status", "--path", "未許可"],
+        &["watch", "logs"],
+    ] {
+        let plain = pc.command().args(args).output().unwrap();
+        assert_eq!(plain.status.code(), Some(2));
+        assert!(plain.stdout.is_empty());
+        let result = pc.detached(args, 2);
+        assert_eq!(result["command"], args[0]);
+        assert_eq!(result["error"]["code"], "invalid_argument");
+        assert!(result["coverage"]["issues"].is_array() && result["items"].is_array());
+        assert!(result.get("text").is_none());
+        for value in ["個人用の語", "未許可"] {
+            assert!(!String::from_utf8_lossy(&plain.stderr).contains(value));
+            assert!(!result.to_string().contains(value));
+        }
+    }
+    assert!(!pc.home.exists());
+}
+
+#[test]
 fn setup_requires_consent_and_does_not_touch_existing_or_external_files() {
     let tmp = tempfile::tempdir().unwrap();
     let pc = Pc::local(&tmp);

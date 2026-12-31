@@ -240,7 +240,6 @@ fn scan_notices_and_attachment_status_do_not_disclose_unapproved_metadata() {
 #[test]
 fn status_rejects_untrusted_arguments_and_obeys_lock_and_demo_boundaries() {
     for args in [
-        vec!["status", "--path", "未許可"],
         vec!["--demo", "status", "--path", ""],
         vec!["--demo", "status", "--path", "../未許可"],
         vec!["--demo", "status", "--path", "C:\\未許可"],

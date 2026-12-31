@@ -1,9 +1,8 @@
 use super::*;
 
 #[test]
-fn search_requires_a_demo_and_nonempty_terms_and_never_echoes_bad_input() {
+fn demo_search_requires_nonempty_terms_and_never_echoes_bad_input() {
     for args in [
-        vec!["search", "個人用の語"],
         vec!["--demo", "search"],
         vec!["--demo", "search", ""],
         vec!["--demo", "search", "個人用の語", "--limit", "0"],

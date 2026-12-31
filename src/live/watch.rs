@@ -1,5 +1,6 @@
 //! ファイル通知をまとめ、通知が届かないときも全体を照合する。送受信は別スレッド。
 mod launch;
+mod logs;
 use super::{
     super::{self as cli, Output},
     error::{Error, Result, success},
@@ -8,6 +9,7 @@ use super::{
     model::{self, id},
     sync,
 };
+use logs::{Event as Activity, Network, Recorder, Trigger};
 use notify::{Event, EventKind, RecursiveMode, Watcher, event::ModifyKind};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -37,12 +39,16 @@ enum Action {
     Start,
     Stop,
     Status,
+    Logs(logs::Options),
     Run,
 }
 
 impl Watch {
     pub(super) fn control_only(&self) -> bool {
-        matches!(self.action, Some(Action::Status | Action::Stop))
+        matches!(
+            self.action,
+            Some(Action::Status | Action::Stop | Action::Logs(_))
+        )
     }
 }
 #[derive(Serialize, Deserialize)]
@@ -121,6 +127,9 @@ fn stopped(json: bool, complete: bool) -> Output {
 
 pub fn run(root: &Path, opts: Watch, json: bool) -> Result<Output> {
     let dir = ledger::directory(root)?;
+    if let Some(Action::Logs(options)) = opts.action {
+        return logs::show(&dir, options, json);
+    }
     if matches!(opts.action, Some(Action::Status)) {
         return Ok(answer(json, held(&dir, "watch.lock")?));
     }
@@ -161,7 +170,18 @@ pub fn run(root: &Path, opts: Watch, json: bool) -> Result<Output> {
             std::thread::sleep(Duration::from_millis(40));
         }
     }
-    Ok(stopped(json, serve(root.to_owned(), &dir, &opts)?))
+    // 起動の排他と、クライアントから接続できる状態を区別する。
+    let _lock = ledger::lease(&dir, "owner.lock", Duration::ZERO)?;
+    let log = Arc::new(Recorder::new(&dir));
+    let complete = serve(root.to_owned(), &dir, &opts, &log).inspect_err(|e| {
+        log.record(Activity::Failed {
+            code: e.info().1.into(),
+        });
+    })?;
+    log.record(Activity::Stopped {
+        final_scan_complete: complete,
+    });
+    Ok(stopped(json, complete))
 }
 
 fn process(
@@ -233,7 +253,7 @@ fn settled_paths(
     while !stop.load(Ordering::Acquire) {
         let wait = deadline
             .saturating_duration_since(Instant::now())
-            .min(Duration::from_millis(70));
+            .min(super::fs::SAVE_QUIET_TIME);
         if wait.is_zero() {
             break;
         }
@@ -253,7 +273,7 @@ fn settled_paths(
     }
 }
 
-fn refresh(root: &Path, paths: Option<Vec<String>>) -> Result<(bool, bool)> {
+fn scan_files(root: &Path, paths: Option<Vec<String>>) -> Result<(Network, super::scan::Stats)> {
     let mut v = Vault::open(root)?;
     if v.state.initializing.is_some() {
         return Err(Error::NotReady);
@@ -263,15 +283,56 @@ fn refresh(root: &Path, paths: Option<Vec<String>>) -> Result<(bool, bool)> {
         None => v.scan()?,
         Some(names) => v.modified(names)?,
     };
-    Ok((
-        v.state.settings.remote.is_some() && !v.state.settings.paused,
-        stats.incomplete,
-    ))
+    let network = if v.state.settings.remote.is_none() {
+        Network::Unconfigured
+    } else if v.state.settings.paused {
+        Network::Paused
+    } else {
+        Network::Enabled
+    };
+    Ok((network, stats))
 }
 
-fn serve(root: PathBuf, dir: &Path, opts: &Watch) -> Result<bool> {
-    // 起動の排他と、クライアントから接続できる状態を区別する。
-    let _lock = ledger::lease(dir, "owner.lock", Duration::ZERO)?;
+fn refresh(
+    root: &Path,
+    paths: Option<Vec<String>>,
+    trigger: Trigger,
+    log: &Recorder,
+) -> Result<(bool, bool)> {
+    let (network, stats) = scan_files(root, paths).inspect_err(|e| {
+        log.record(Activity::ScanFailed {
+            code: e.info().1.into(),
+        });
+    })?;
+    let incomplete = stats.incomplete;
+    log.record(Activity::Scan {
+        trigger,
+        network,
+        stats,
+    });
+    Ok((matches!(network, Network::Enabled), incomplete))
+}
+
+type Worker = std::thread::JoinHandle<Result<sync::Stats>>;
+
+fn finish_sync(worker: Worker, log: &Recorder, failures: u32, period: Option<Duration>) -> u32 {
+    match worker.join().unwrap_or(Err(Error::Io)) {
+        Ok(stats) => {
+            log.record(Activity::SyncFinished { stats });
+            0
+        }
+        Err(e) => {
+            let failures = (failures + 1).min(4);
+            log.record(Activity::SyncFailed {
+                code: e.info().1.into(),
+                retry_secs: period.map(|p| (p * (1 << failures)).as_secs()),
+            });
+            failures
+        }
+    }
+}
+
+fn serve(root: PathBuf, dir: &Path, opts: &Watch, log: &Arc<Recorder>) -> Result<bool> {
     let stop = Arc::new(AtomicBool::new(false));
     let ticket = id()?;
     let (tx, rx) = mpsc::sync_channel(256);
@@ -301,7 +362,18 @@ fn serve(root: PathBuf, dir: &Path, opts: &Watch) -> Result<bool> {
         Ok(w)
     })
     .ok();
-    let (mut network, incomplete) = refresh(&root, None)?;
+    // 通知が使えない環境では短い間隔で照合を続ける。
+    let interval_ms = if watcher.is_some() {
+        opts.interval_ms
+    } else {
+        opts.interval_ms.min(1000)
+    };
+    log.record(Activity::Started {
+        notifications: watcher.is_some(),
+        interval_ms,
+        sync_interval_secs: opts.sync_interval_secs,
+    });
+    let (mut network, incomplete) = refresh(&root, None, Trigger::Startup, log)?;
     {
         let mut v = Vault::open(&root)?;
         v.state.epoch = id()?;
@@ -318,17 +390,12 @@ fn serve(root: PathBuf, dir: &Path, opts: &Watch) -> Result<bool> {
     })?;
     fs::write(dir.join("session"), &ticket)?;
     let _ready = ledger::lease(dir, "watch.lock", Duration::from_secs(2))?;
-    // 通知が使えない環境では短い間隔で照合を続ける。
-    let scan_period = Duration::from_millis(if watcher.is_some() {
-        opts.interval_ms
-    } else {
-        opts.interval_ms.min(1000)
-    });
+    let scan_period = Duration::from_millis(interval_ms);
     let retry = scan_period.min(Duration::from_millis(750));
     let sync_period = Duration::from_secs(opts.sync_interval_secs);
     let mut next_scan = Instant::now() + if incomplete { retry } else { scan_period };
     let mut next_sync = Instant::now() + sync_period;
-    let mut worker: Option<std::thread::JoinHandle<Result<()>>> = None;
+    let mut worker: Option<Worker> = None;
     let mut failures = 0;
     while !stop.load(Ordering::Acquire) {
         let wait = next_scan
@@ -341,6 +408,11 @@ fn serve(root: PathBuf, dir: &Path, opts: &Watch) -> Result<bool> {
             None
         };
         if notification.is_some() || Instant::now() >= next_scan {
+            let trigger = if notification.is_some() {
+                Trigger::Notification
+            } else {
+                Trigger::Periodic
+            };
             let mut paths =
                 notification.and_then(|first| settled_paths(&root, first, &rx, &stop, next_scan));
             if stop.load(Ordering::Acquire) {
@@ -351,19 +423,15 @@ fn serve(root: PathBuf, dir: &Path, opts: &Watch) -> Result<bool> {
             }
             let full = paths.is_none();
             let partial;
-            (network, partial) = refresh(&root, paths).unwrap_or((false, true));
+            (network, partial) = refresh(&root, paths, trigger, log).unwrap_or((false, true));
             if partial {
                 next_scan = Instant::now() + retry;
             } else if full {
                 next_scan = Instant::now() + scan_period;
             }
         }
-        if worker.as_ref().is_some_and(|h| h.is_finished()) {
-            failures = if matches!(worker.take().unwrap().join(), Ok(Ok(()))) {
-                0
-            } else {
-                (failures + 1).min(4)
-            };
+        if let Some(done) = worker.take_if(|h| h.is_finished()) {
+            failures = finish_sync(done, log, failures, Some(sync_period));
             next_sync = Instant::now() + sync_period * (1 << failures);
         }
         if network
@@ -372,20 +440,30 @@ fn serve(root: PathBuf, dir: &Path, opts: &Watch) -> Result<bool> {
             && !stop.load(Ordering::Acquire)
         {
             let path = root.clone();
-            worker = Some(std::thread::spawn(move || sync::background(&path)));
+            let log = Arc::clone(log);
+            log.record(Activity::SyncStarted);
+            worker = Some(std::thread::spawn(move || {
+                sync::background(&path, |stats| {
+                    log.record(Activity::Scan {
+                        trigger: Trigger::Sync,
+                        network: Network::Enabled,
+                        stats,
+                    });
+                })
+            }));
         }
     }
     drop(watcher);
     if let Some(worker) = worker {
-        let _ = worker.join();
+        finish_sync(worker, log, failures, None);
     }
     // 未着の保存通知も照合する。一時的なファイルロックだけ短く待ち直す。
     // ルートが移動済みでも停止応答を返す前にサーバーを drop してはいけない。
-    let complete = match refresh(&root, None) {
+    let complete = match refresh(&root, None, Trigger::Shutdown, log) {
         Ok((_, false)) => true,
         Ok((_, true)) => {
             std::thread::sleep(Duration::from_millis(150));
-            matches!(refresh(&root, None), Ok((_, false)))
+            matches!(refresh(&root, None, Trigger::Shutdown, log), Ok((_, false)))
         }
         Err(_) => false,
     };

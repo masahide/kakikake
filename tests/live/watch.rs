@@ -1,4 +1,7 @@
 //! 常駐プロセスを試験端末ごとに起動し、失敗した場合も停止を要求する。
+#[path = "watch/logs.rs"]
+mod logs;
+
 use super::support::{Fixture, Pc};
 use std::{
     fs, thread,
@@ -159,6 +162,43 @@ fn rapid_external_saves_preserve_the_final_bytes_and_only_complete_versions() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn short_truncations_during_saves_are_rechecked_but_an_intentional_empty_save_is_recorded() {
+    use std::io::Write;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let pc = Pc::local(&tmp);
+    pc.local_init(&[], 0);
+    let path = pc.root.join("分割保存.md");
+    fs::write(&path, "初稿").unwrap();
+    let watch = Watch::start(&pc);
+    for n in 0..150 {
+        let mut file = fs::File::create(&path).unwrap();
+        thread::sleep(Duration::from_millis(4));
+        write!(file, "保存{n}").unwrap();
+        drop(file);
+        thread::sleep(Duration::from_millis(4));
+    }
+    eventually(|| {
+        recording_ready(&pc)
+            && !pc.run(&["search", "保存149"])["items"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+    });
+    let before = pc.ids();
+    for id in &before {
+        assert_ne!(pc.run(&["show", id])["items"][0]["text"], "");
+    }
+    fs::write(&path, "").unwrap();
+    drop(watch);
+    let after = pc.ids();
+    assert_eq!(after.len(), before.len() + 1);
+    let empty = after.difference(&before).next().unwrap();
+    assert_eq!(pc.run(&["show", empty])["items"][0]["text"], "");
+}
+
 #[test]
 fn stopping_during_launch_never_reports_an_idle_service() {
     let tmp = tempfile::tempdir().unwrap();
@@ -201,6 +241,10 @@ fn a_moved_root_can_still_be_stopped_by_its_registered_path() {
     assert_eq!(result["running"], false);
     assert_eq!(result["final_scan_complete"], false);
     assert_eq!(pc.run(&["watch", "status"])["running"], false);
+    let log = pc.run(&["watch", "logs", "-n", "2"]);
+    assert_eq!(log["items"][0]["event"], "scan_failed");
+    assert_eq!(log["items"][0]["code"], "access_denied");
+    assert_eq!(log["items"][1]["final_scan_complete"], false);
     assert!(!pc.root.exists());
     drop(watch);
     fs::rename(moved, &pc.root).unwrap();
@@ -226,6 +270,10 @@ fn stop_reports_a_busy_file_and_a_later_scan_can_record_it() {
     let result = pc.run(&["watch", "stop"]);
     assert_eq!(result["running"], false);
     assert_eq!(result["final_scan_complete"], false);
+    assert_eq!(
+        pc.run(&["watch", "logs", "-n", "2"])["items"][0]["incomplete"],
+        true
+    );
     drop(writer);
     drop(watch);
     assert_eq!(pc.run(&["scan"])["recorded"], 1);
@@ -256,4 +304,16 @@ fn two_background_services_exchange_external_saves_and_appends_without_manual_sy
     a.assert_text(name, &appended, "初稿\n往復");
     assert_eq!(a.ids(), b.ids());
     assert_eq!(a.ids().len(), 2);
+    for pc in [&a, &b] {
+        eventually(|| {
+            let log = pc.run(&["watch", "logs"]);
+            let items = log["items"].as_array().unwrap();
+            items
+                .iter()
+                .any(|i| i["event"] == "sync_finished" && i["sent"] == 1)
+                && items.iter().any(|i| {
+                    i["event"] == "sync_finished" && i["received"] == 1 && i["applied"] == 1
+                })
+        });
+    }
 }

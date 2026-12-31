@@ -266,6 +266,36 @@ pub fn pin_read(root: &Path, rel: &str) -> io::Result<Guard> {
 pub fn read(root: &Path, rel: &str) -> io::Result<Snapshot> {
     pin_read(root, rel)?.snapshot()
 }
+
+// 協調ロックを使わない保存では、切り詰めから本文の書き込みまで空に見える。
+// 直近の空ファイルだけ通知の静止時間と同じだけ待ち、待つ間はロックを解放する。
+pub fn observe(root: &Path, rel: &str) -> io::Result<Snapshot> {
+    let mut guard = pin_read(root, rel)?;
+    let snapshot = guard.snapshot()?;
+    if snapshot.bytes.is_empty() {
+        let before = guard.state()?;
+        if before.len != 0 {
+            return Err(changed());
+        }
+        let age = guard
+            .file
+            .metadata()?
+            .modified()?
+            .elapsed()
+            .unwrap_or_default();
+        let wait = super::SAVE_QUIET_TIME.saturating_sub(age);
+        if !wait.is_zero() {
+            drop(guard);
+            std::thread::sleep(wait);
+            let after = pin_read(root, rel)?;
+            if after.id != snapshot.identity || after.state()? != before {
+                return Err(changed());
+            }
+        }
+    }
+    Ok(snapshot)
+}
+
 pub fn open(root: &Path, rel: &str) -> io::Result<Guard> {
     acquire(root, rel, Access::Edit)
 }

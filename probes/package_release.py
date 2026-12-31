@@ -75,7 +75,7 @@ def replace_one(script, pattern, replacement):
 
 
 def scripts(version, binaries, archives, manual, licenses):
-    # Only replace release fields. Never edit the installers served from main.
+    # Fill in the release fields in memory and leave the templates unchanged.
     result = {}
     base = "https://github.com/masahide/kakikake/releases/download/"
     for name in assets.scripts_for(True) + assets.scripts_for(False):

@@ -42,7 +42,7 @@ kakikake show バージョンID
 
 ### 自動記録と同期のログ
 
-[開発ビルド](./notes.md#対応環境とバージョン)では、`kakikake watch logs` で直近50件のログを読めます。新しいログも続けて表示するには次のコマンドを使います。
+`kakikake watch logs` で直近50件のログを読めます。新しいログも続けて表示するには次のコマンドを使います。
 
 ```sh
 kakikake watch logs -f

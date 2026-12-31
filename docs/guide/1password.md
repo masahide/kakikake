@@ -1,6 +1,6 @@
 # 1Password でキーを管理する
 
-[開発ビルド](./notes.md#対応環境とバージョン)では、Windows の同期キーを 1Password に保存すると、Mac や WSL に `.recovery` ファイルをコピーせずに参加できます。バックアップの復元キーも、バックアップごとに別の Document アイテムとして保存できます。
+Windows の同期キーを 1Password に保存すると、Mac や WSL に `.recovery` ファイルをコピーせずに参加できます。バックアップの復元キーも、バックアップごとに別の Document アイテムとして保存できます。[対応環境とバージョン](./notes.md#対応環境とバージョン)
 
 1Password を使わない場合は、`--key-file` で[同期](./sync.md)・[バックアップと復元](./restore.md)ができます。既存キーを移す `vault key-upload` のときだけ、`--key-file` と 1Password の引数を一緒に指定します。
 

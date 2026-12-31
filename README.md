@@ -4,16 +4,18 @@
 
 ## インストール
 
+以下のコマンドで最新の正式版をインストールします。正式版の公開前は、[リリース一覧](https://github.com/masahide/kakikake/releases)からプレリリースを選んでください。
+
 **Windows x64** · PowerShell
 
 ```powershell
-irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.3/install.ps1 | iex
+irm -UseBasicParsing https://github.com/masahide/kakikake/releases/latest/download/install.ps1 | iex
 ```
 
-**Apple Silicon Mac・Linux x86_64** · ターミナル
+**Apple Silicon Mac・Linux x86_64** · bash / zsh
 
 ```sh
-curl -qfsS https://raw.githubusercontent.com/masahide/kakikake/main/install.sh | sh
+(set -o pipefail && curl -qfsSL --proto '=https' https://github.com/masahide/kakikake/releases/latest/download/install.sh | sh)
 ```
 
 Mac・Linux ではターミナルを開き直すか、`. "$HOME/.kakikake-preview/env"` を実行します。
@@ -31,16 +33,18 @@ Mac・Linux ではターミナルを開き直すか、`. "$HOME/.kakikake-previe
 
 自動記録を使っている場合は `kakikake watch stop` で停止します。メモ、履歴、キーファイルは残ります。
 
+以下は最新の正式版用です。旧版やプレリリースを削除する場合は、[インストールした版のリリース](https://github.com/masahide/kakikake/releases)にある `uninstall.ps1` または `uninstall.sh` を使ってください。
+
 **Windows**
 
 ```powershell
-irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.3/uninstall.ps1 | iex
+irm -UseBasicParsing https://github.com/masahide/kakikake/releases/latest/download/uninstall.ps1 | iex
 ```
 
-**Mac・Linux**
+**Mac・Linux** · bash / zsh
 
 ```sh
-curl -qfsS https://raw.githubusercontent.com/masahide/kakikake/main/uninstall.sh | sh
+(set -o pipefail && curl -qfsSL --proto '=https' https://github.com/masahide/kakikake/releases/latest/download/uninstall.sh | sh)
 ```
 
 ---

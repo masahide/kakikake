@@ -31,16 +31,30 @@ Windows、WSL の Ubuntu、Apple Silicon の Mac で、初回の登録と参加�
 
 ## GitHub Actions で配布ファイルを作る
 
-1. [Build release files](https://github.com/masahide/kakikake/actions/workflows/release.yml) を開いて **Run workflow** を選びます。
-2. ブランチを選び、`v0.1.0-preview.4` のように `v` から始まるバージョンを入力して実行します。
-3. 完了したら **Artifacts** から `kakikake-<バージョン>` をダウンロードします。保存期間は7日です。
+[Build and release](https://github.com/masahide/kakikake/actions/workflows/release.yml) は Windows x64、Apple Silicon Mac、Linux x86_64 でビルドとテストを行います。全環境で成功したら、アーカイブ3個、インストールとアンインストール用のスクリプト4本、`SHA256SUMS` の計8ファイルを作り、[内容を照合](./release-validation.md)します。
 
-Windows x64、Apple Silicon Mac、Linux x86_64 でビルドとテストを行い、3つのアーカイブ、インストールとアンインストール用のスクリプト4本、`SHA256SUMS` をまとめます。タグや GitHub Releases は作成しません。スクリプトのダウンロード先は、指定したバージョンの公開後に利用できます。
+### タグを push して公開する
+
+公開するコミットに新しいタグを付け、そのタグを push します。例えば、現在のコミットから `v0.2.0` を公開するには次のように実行します。
+
+```sh
+git tag v0.2.0
+git push origin refs/tags/v0.2.0
+```
+
+検証が通ると、同じタグの [GitHub Release](https://github.com/masahide/kakikake/releases) に8ファイルが添付されます。ビルド中にタグの参照先が変わると公開を中止します。
+
+- `v0.2.0` などの正式版は、現在の正式版より新しい場合に [README のインストール手順](../../README.md#インストール)が参照する `latest` を更新します。初回の正式版も対象です。
+- `v0.2.0-preview.1` など、ハイフン以降に識別子を付けた版はプレリリースとして公開し、`latest` は変更しません。
+
+### 公開せずに確認する
+
+**Run workflow** でブランチとバージョンを指定します。手動実行ではタグもリリースも作成しません。**Artifacts** から `kakikake-<バージョン>` を7日間ダウンロードできます。生成したインストーラーが参照するアーカイブの URL は、そのバージョンの公開後に利用できます。
 
 ## 配布ツールと追加テスト
 
 本体のビルドと Rust のテストには Python は不要です。[`probes/`](../../probes/) には、配布ファイルの生成・検証と、ビルドした CLI を使うテストが残っています。
 
-- [手動実行のワークフロー](../../.github/workflows/release.yml)は [ビルド](../../probes/build_release.py)と[パッケージ作成](../../probes/package_release.py)に Python 3.13 の標準ライブラリを使います。
+- [ワークフロー](../../.github/workflows/release.yml)は [ビルド](../../probes/build_release.py)と[パッケージ作成](../../probes/package_release.py)に Python 3.13 の標準ライブラリを使います。
 - [配布ファイルの検証](./release-validation.md)では、ダウンロードした8ファイルの照合と各 OS でのインストールを確認します。
 - [GCS のローカルテスト](./live-validation.md#回帰試験の実行)には `live_gcs.py`、`live_gcs_recovery.py` と `fake-gcs-server` を使います。

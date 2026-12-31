@@ -642,7 +642,7 @@ param(
     function Test-GuidePipeline {
         # Only the two response bodies are local. Keep the real pipeline,
         # script evaluation and release checks. Exercise the CLI independently.
-        $release = "https://github.com/masahide/kakikake/releases/download/$Version/"
+        $release = 'https://github.com/masahide/kakikake/releases/latest/download/'
         $guide = [IO.File]::ReadAllText([IO.Path]::Combine($repo, 'docs', 'guide', 'first-use.md'))
         Assert-Trial ($guide.Contains('kakikake vault init') -and $guide.Contains('--include-existing') -and
                       $guide.Contains('kakikake watch start')) 'registration commands'

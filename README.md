@@ -2,6 +2,46 @@
 
 **考えた続きから、始められる。**
 
+保存してから上書きしたメモを、以前の版から読み返せるか試せるコマンドラインツールです。
+
+## 初めての方へ
+
+**試用版 `v0.1.0-preview.1` は架空のメモ専用です。** [GitHub Releases](https://github.com/masahide/kakikake/releases) でこの版と自分の環境のファイルが見えることを確認してください。未掲載の場合は実行できません。1行目は公開されたスクリプトを取得して実行します。[中身の確認・対象環境・取り除き方](./docs/first-use.md)を先に読めます。
+
+### Windows x64
+
+ローカル NTFS の PC で **64ビット版の Windows PowerShell 5.1 または PowerShell 7** を開き、次の1行で M4 を導入します。Windows 標準の 5.1 で導入、デモ、撤去まで試せます。
+
+```powershell
+Invoke-RestMethod -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.1/install.ps1 | Invoke-Expression
+```
+
+成功したら、次の1行で架空の記録を読み返せます。
+
+```powershell
+& "$env:LOCALAPPDATA\KakikakePreview\v0.1.0-preview.1\kakikake.exe" --demo show r2 --lines 2-2
+```
+
+### Apple Silicon Mac と Linux x86_64
+
+確認済みは macOS 27.2 と WSL Ubuntu 24.04 です。Mac はネイティブのターミナル、Ubuntu は Linux 側のローカル領域で、bash または zsh から M3 を導入します。
+
+```sh
+(set -o pipefail && curl -qfsSL --proto '=https' --proto-redir '=https' https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.1/install.sh | sh)
+```
+
+成功したら、次の1行で同じ記録を読み返せます。
+
+```sh
+"$HOME/.kakikake-preview/v0.1.0-preview.1/kakikake" --demo show r2 --lines 2-2
+```
+
+**「スマホで値段が見えない。商品名を短くしてみよう」** と表示されれば、上書き前の一行を開けました。ここまででメモの記録・常駐・同期は始まりません。Rust や GitHub へのログインも不要です。
+
+次は[自分で架空のメモを保存し、前の版と続きを読み分ける](./docs/first-use.md#架空のメモを保存する)か、[1行で取り除く](./docs/first-use.md#取り除く)ことができます。仕事のフォルダや過去の試用先には使わないでください。
+
+## どんなときに使うか
+
 パン屋さんの注文画面を2時間調べた。Gitの差分はゼロ。調査中に、いつものメモにこう書いた。
 
 > スマホで値段が見えない。商品名を短くしてみよう
@@ -22,7 +62,7 @@ Kakikake は普段の作業で残ったファイルから、中断した仕事�
 
 同期先はGoogle Cloud Storageか[GitHubの非公開リポジトリ](./docs/github-storage.md)を選びます。GitHubではKakikakeがGitコマンドを実行します。過去のコミットには暗号文が残るため、完全削除の確認が必要な場合はGitHubを選ばないでください。
 
-## 実ファイルで試す
+## これまでの試用版と検証資料
 
 **試用は新しい専用フォルダに作った架空メモに限ります。** [現在の試用範囲](./docs/current-iteration.md#いま決めていること)を確認し、旧版 rc3p2 の試用先はそのまま残してください。履歴整理や隔離の解除・破棄などで、旧版から開けなくなります。共有整理は停止中の端末にも次の接続時に影響します。
 
@@ -32,6 +72,8 @@ Kakikake は普段の作業で残ったファイルから、中断した仕事�
 | Windows x64 の常駐と保存の確認 | [M4 の検証条件と結果](./docs/live-windows-watch-validation.md) ／ [M4 の同梱手順](./docs/live-watch-windows.md)。同期先なしで同じ架空メモを保存・追記する例に限ります |
 | WSL Ubuntu 24.04 x86_64、macOS 27.2 arm64 | [M3 の常駐・追記とローカル同期](./docs/live-unix.md) |
 | M3 の対象環境、実機試験と制約 | [3環境の検証記録](./docs/live-maintenance-validation.md) |
+
+## 開発用にソースからビルドする場合
 
 以下は開発用のコマンド例です。Windows でソースからビルドし、常駐や同期を使わず、このPCで記録と追記を確認します。複数の登録がある場合は `--vault` で選べます。
 
@@ -53,7 +95,7 @@ $trial
 
 **複数のPCで使う場合は最初の `vault init` で同期先を指定します。** [実ファイル版の使い方](./docs/live-vault.md)に、GitHub の専用非公開リポジトリ、ローカルの bare Git、Google Cloud Storage の設定と2台目の参加手順をまとめました。作業フォルダには通常の原本が残ります。同期用キーの控えは別に保管してください。
 
-## デモで試す
+## 開発用ビルドでデモを試す
 
 **答えを知らずに試すには、[昨日の続きを探す課題](./docs/practice.md)を開いてください。** このページの例とは別の記録を用意しました。仕事の名前を思い出せない朝を想定し、原文をたどって次の一手を選べます。
 

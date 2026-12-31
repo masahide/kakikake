@@ -7,12 +7,15 @@ use std::{
 };
 use windows_sys::Win32::Storage::FileSystem::{
     FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_NO_RECALL, FILE_FLAG_OPEN_REPARSE_POINT,
-    FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_NONE, FILE_SHARE_READ,
-    FILE_SHARE_WRITE,
+    FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_SHARE_NONE, FILE_SHARE_READ, FILE_SHARE_WRITE,
 };
 
 #[path = "handle.rs"]
 mod handle;
+#[path = "observe.rs"]
+mod observation;
+#[path = "walk.rs"]
+mod walk;
 
 const NO_FOLLOW: u32 = FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_OPEN_NO_RECALL;
 
@@ -33,11 +36,22 @@ pub fn available_bytes(dir: &Path) -> Option<u64> {
     (result != 0).then_some(bytes)
 }
 
-fn directory(path: &Path) -> io::Result<File> {
-    // ディレクトリ自身の書き換えと削除（移動）を共有しない。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Purpose {
+    Observe,
+    Pin,
+}
+
+fn directory(path: &Path, purpose: Purpose) -> io::Result<File> {
+    // 読み取り専用の列挙・照合中は、親に対する FILE_ADD_FILE も共有する。
+    // ファイルの置換を許しつつ、親そのものの移動は許さない。
+    let share = match purpose {
+        Purpose::Observe => FILE_SHARE_READ | FILE_SHARE_WRITE,
+        Purpose::Pin => FILE_SHARE_READ,
+    };
     let file = OpenOptions::new()
         .access_mode(FILE_READ_ATTRIBUTES | FILE_LIST_DIRECTORY)
-        .share_mode(FILE_SHARE_READ)
+        .share_mode(share)
         .custom_flags(NO_FOLLOW | FILE_FLAG_BACKUP_SEMANTICS)
         .open(path)?;
     handle::info(&file, true)?;
@@ -49,10 +63,15 @@ fn directory(path: &Path) -> io::Result<File> {
 struct Parents {
     path: PathBuf,
     handles: Vec<File>,
+    purpose: Purpose,
 }
 
 impl Parents {
     fn pin(root: &Path) -> io::Result<Self> {
+        Self::walk(root, Purpose::Pin)
+    }
+
+    fn walk(root: &Path, purpose: Purpose) -> io::Result<Self> {
         if root.as_os_str().is_empty() {
             return Err(invalid());
         }
@@ -79,11 +98,12 @@ impl Parents {
         }
         let drive = PathBuf::from(format!("{}:\\", char::from(letter)));
         handle::local_drive(&drive)?;
-        let volume = directory(&drive)?;
+        let volume = directory(&drive, purpose)?;
         handle::require_ntfs(&volume)?;
         let mut pinned = Self {
             path: drive,
             handles: vec![volume],
+            purpose,
         };
         for part in parts {
             if part == Component::CurDir {
@@ -94,7 +114,7 @@ impl Parents {
             };
             let name = name.to_str().ok_or_else(invalid)?;
             component(name)?;
-            let file = directory(&pinned.path.join(name))?;
+            let file = pinned.child(name)?;
             let actual = handle::path(&file)?;
             if actual.parent() != Some(&pinned.path) {
                 return Err(denied());
@@ -111,12 +131,23 @@ impl Parents {
         Ok(pinned)
     }
 
+    fn current(&self) -> io::Result<&File> {
+        self.handles.last().ok_or_else(invalid)
+    }
+
+    fn child(&self, name: &str) -> io::Result<File> {
+        match self.purpose {
+            Purpose::Observe => walk::child(self.current()?, name),
+            Purpose::Pin => directory(&self.path.join(name), Purpose::Pin),
+        }
+    }
+
     fn enter(&mut self, name: &str, create: bool) -> io::Result<()> {
         let path = self.path.join(name);
-        let file = match directory(&path) {
-            Err(e) if create && e.kind() == ErrorKind::NotFound => {
+        let file = match self.child(name) {
+            Err(e) if create && self.purpose == Purpose::Pin && e.kind() == ErrorKind::NotFound => {
                 fs::create_dir(&path)?;
-                directory(&path)?
+                self.child(name)?
             }
             other => other?,
         };
@@ -135,13 +166,13 @@ impl Parents {
 }
 
 pub fn root(path: &Path) -> io::Result<PathBuf> {
-    Ok(Parents::pin(path)?.path)
+    Ok(Parents::walk(path, Purpose::Observe)?.path)
 }
 
 /// 登録時と同じフォルダかを、名前や更新時刻とは独立に確認する。
 pub fn root_identity(root: &Path) -> io::Result<String> {
-    let parents = Parents::pin(root)?;
-    let file = parents.handles.last().ok_or_else(invalid)?;
+    let parents = Parents::walk(root, Purpose::Observe)?;
+    let file = parents.current()?;
     handle::identity(file, &handle::info(file, true)?)
 }
 
@@ -179,24 +210,10 @@ pub fn publish_directory(stage: &Path, expected: &str, leaf: &str) -> io::Result
     handle::rename_new(&dir, leaf)
 }
 
-/// 列挙時は属性だけを要求し、本文を開く権限は要求しない。
-fn inspect(path: &Path) -> io::Result<()> {
-    let file = OpenOptions::new()
-        .access_mode(FILE_READ_ATTRIBUTES)
-        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
-        .custom_flags(NO_FOLLOW)
-        .open(path)?;
-    handle::info(&file, false)?;
-    if handle::path(&file)? != path {
-        return Err(denied());
-    }
-    Ok(())
-}
-
 pub fn list(root: &Path) -> io::Result<Listing> {
-    let mut parents = Parents::pin(root)?;
+    let mut parents = Parents::walk(root, Purpose::Observe)?;
     let base = parents.path.clone();
-    let mut stack = vec![fs::read_dir(&base)?];
+    let mut stack = vec![walk::names(parents.current()?)?];
     let mut listing = Listing {
         paths: vec![],
         incomplete: false,
@@ -210,15 +227,15 @@ pub fn list(root: &Path) -> io::Result<Listing> {
             }
             continue;
         };
-        let result = entry.and_then(|entry| {
-            let name = entry.file_name().into_string().map_err(|_| invalid())?;
-            if internal(&name) {
+        let result = entry.and_then(|item| {
+            let name = &item.name;
+            if internal(name) {
                 return Ok(());
             }
-            component(&name)?;
-            if entry.file_type()?.is_dir() {
-                parents.enter(&name, false)?;
-                match fs::read_dir(&parents.path) {
+            component(name)?;
+            if item.directory {
+                parents.enter(name, false)?;
+                match walk::names(parents.current()?) {
                     Ok(entries) => stack.push(entries),
                     Err(e) => {
                         parents.leave();
@@ -227,7 +244,7 @@ pub fn list(root: &Path) -> io::Result<Listing> {
                 }
             } else {
                 let path = parents.path.join(name);
-                inspect(&path)?;
+                item.inspect(parents.current()?)?;
                 let rel = path.strip_prefix(&base).map_err(|_| denied())?;
                 listing
                     .paths
@@ -290,19 +307,35 @@ enum Mode {
     Notice,
 }
 
-fn acquire(root: &Path, rel: &str, mode: Mode) -> io::Result<Guard> {
+fn destination(
+    root: &Path,
+    rel: &str,
+    new: bool,
+    purpose: Purpose,
+) -> io::Result<(Parents, PathBuf)> {
     let rel = relative(rel)?;
-    let mut parents = Parents::pin(root)?;
+    let mut parents = Parents::walk(root, purpose)?;
     if parents.path.as_os_str().encode_wide().count() + rel.encode_utf16().count() + 6 > 32767 {
         return Err(invalid());
     }
     let mut parts = rel.split('/');
     let name = parts.next_back().ok_or_else(invalid)?;
-    let new = matches!(mode, Mode::Create | Mode::Output);
     for dir in parts {
         parents.enter(dir, new)?;
     }
     let path = parents.path.join(name);
+    Ok((parents, path))
+}
+
+/// 自動記録と現在の原本の照会だけは、保存要求が来た時点で読み取りを譲る。
+pub fn observe(root: &Path, rel: &str) -> io::Result<Snapshot> {
+    let (parents, path) = destination(root, rel, false, Purpose::Observe)?;
+    observation::read(parents.current()?, &path)
+}
+
+fn acquire(root: &Path, rel: &str, mode: Mode) -> io::Result<Guard> {
+    let new = matches!(mode, Mode::Create | Mode::Output);
+    let (parents, path) = destination(root, rel, new, Purpose::Pin)?;
     let mut options = OpenOptions::new();
     options.read(true).custom_flags(NO_FOLLOW);
     match mode {

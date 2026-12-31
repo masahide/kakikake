@@ -83,6 +83,10 @@ mod platform;
 mod platform;
 #[cfg(windows)]
 pub use platform::keep_output;
+#[cfg(windows)]
+pub use platform::observe;
+#[cfg(not(windows))]
+pub use platform::read as observe;
 pub use platform::{
     Guard, IncompleteNotice, PendingOutput, PinnedDir, available_bytes, create, list, open,
     pin_read, publish_directory, read, root, root_identity,

@@ -103,8 +103,8 @@ pub(super) fn check(v: &Vault, path: &str) -> Result<Report> {
     } else {
         None
     };
-    // The Vault's lease pins the ledger. fs::read pins the path and excludes
-    // writers while reading, then verifies the same instance and full length.
+    // The Vault's lease pins the ledger. Discard an interrupted observation
+    // before comparing the original with the recorded bytes.
     v.check_root()?;
     let observed = observe(v, path, current.is_some());
     v.check_root()?;
@@ -131,7 +131,7 @@ fn observe(
     known: bool,
 ) -> std::result::Result<Option<Observed>, &'static str> {
     for attempt in 0..3 {
-        let error = match fs::read(&v.root, path) {
+        let error = match fs::observe(&v.root, path) {
             Ok(snapshot) => return Ok(Some((snapshot.identity, Zeroizing::new(snapshot.bytes)))),
             Err(e) => e,
         };

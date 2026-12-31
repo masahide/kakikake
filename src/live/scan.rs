@@ -193,7 +193,7 @@ impl Vault {
             if pending.contains(&norm) {
                 continue;
             }
-            let snapshot = match fs::read(&self.root, &path) {
+            let snapshot = match fs::observe(&self.root, &path) {
                 Ok(s) => s,
                 Err(_) => {
                     stats.incomplete = true;

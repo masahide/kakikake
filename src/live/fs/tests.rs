@@ -246,6 +246,22 @@ mod win {
     }
 
     #[test]
+    fn listing_covers_multiple_pages_and_retains_sibling_and_unicode_names() {
+        let scratch = Scratch::new();
+        let base = scratch.0.path();
+        fs::create_dir_all(base.join("深い/枝")).unwrap();
+        let mut names: Vec<_> = (0..400).map(|i| format!("深い/記録📝-{i:03}.md")).collect();
+        names.extend(["深い/枝/続き.txt".to_string(), "対照.md".to_string()]);
+        names.sort();
+        for name in &names {
+            fs::write(base.join(name), b"ok").unwrap();
+        }
+        let found = list(base).unwrap();
+        assert!(!found.incomplete);
+        assert_eq!(found.paths, names);
+    }
+
+    #[test]
     fn listing_omits_internal_names_and_rejects_linked_files() {
         let scratch = Scratch::new();
         let base = scratch.0.path();
@@ -263,6 +279,7 @@ mod win {
         for alias in ["a.md", "other.md"] {
             assert_eq!(error(open(base, alias)), ErrorKind::PermissionDenied);
             assert_eq!(error(read(base, alias)), ErrorKind::PermissionDenied);
+            assert_eq!(error(observe(base, alias)), ErrorKind::PermissionDenied);
         }
         let partial = list(base).unwrap();
         assert!(partial.incomplete);
@@ -333,6 +350,8 @@ mod win {
         assert!(root(&base.join("link/sub")).is_err());
         assert!(list(&base.join("link")).is_err());
         assert!(read(&base, "link/sub/original").is_err());
+        assert!(observe(&base, "link/sub/original").is_err());
+        assert!(observe(&base.join("link"), "sub/original").is_err());
         assert!(open(&base, "link/sub/original").is_err());
         assert!(create(&base, "link/sub/new/file").is_err());
         assert!(!other.join("sub/new").exists());

@@ -43,6 +43,33 @@ fn eventually(mut predicate: impl FnMut() -> bool) {
     }
 }
 
+fn recording_ready(pc: &Pc) -> bool {
+    let status = pc.run(&["status"]);
+    let issues = status["coverage"]["issues"].as_array().unwrap();
+    assert!(issues.iter().all(|issue| issue["code"] == "unreadable"));
+    issues.is_empty()
+}
+
+#[test]
+fn watch_recovers_a_temporary_read_failure_without_a_new_save_or_manual_scan() {
+    let tmp = tempfile::tempdir().unwrap();
+    let pc = Pc::local(&tmp);
+    pc.local_init(&[], 0);
+    let path = pc.root.join("保存中.md");
+    fs::write(&path, "再照合を待つ").unwrap();
+    let lock = super::support::hold_file(&path, false);
+    let watch = Watch::start(&pc);
+    assert!(!recording_ready(&pc));
+    pc.fails(&["search", "再照合"], "", 8, "partial_result");
+    drop(lock);
+    eventually(|| recording_ready(&pc));
+    let search = pc.run(&["search", "再照合"]);
+    assert_eq!(search["items"].as_array().unwrap().len(), 1);
+    drop(watch);
+    assert_eq!(pc.ids().len(), 1);
+    assert_eq!(fs::read_to_string(&path).unwrap(), "再照合を待つ");
+}
+
 #[test]
 fn service_captures_external_edits_and_stops_without_losing_the_last_save() {
     let tmp = tempfile::tempdir().unwrap();
@@ -94,30 +121,21 @@ fn rapid_external_saves_preserve_the_final_bytes_and_only_complete_versions() {
     pc.run(&["scan"]);
     let watch = Watch(&pc);
     assert_eq!(pc.run(&["watch", "start"])["running"], true);
-    let mut contention = 0;
     let mut max_delay = Duration::ZERO;
     for i in 1..=1000 {
         let body = sample(i);
         let start = Instant::now();
-        let mut busy = false;
-        loop {
-            match fs::write(&file, &body) {
-                Ok(()) => break,
-                Err(e)
-                    if matches!(e.raw_os_error(), Some(32 | 33))
-                        && start.elapsed() < Duration::from_secs(2) =>
-                {
-                    busy = true;
-                    thread::sleep(Duration::from_millis(2));
-                }
-                Err(e) => panic!("外部の保存に失敗しました {e}"),
-            }
-        }
-        contention += usize::from(busy);
+        // 編集側の再試行で常駐側の共有違反を隠さない。
+        fs::write(&file, &body).unwrap_or_else(|e| panic!("外部の保存が{i}回目に失敗しました {e}"));
         max_delay = max_delay.max(start.elapsed());
         thread::sleep(Duration::from_millis(5));
     }
     eventually(|| {
+        // 最後の保存の直前に OS が読み取りを拒んだ場合、前回の照合は
+        // 一部未確認。次の自動照合で解消し、完全な検索が通ることを待つ。
+        if !recording_ready(&pc) {
+            return false;
+        }
         pc.run(&["search", "write1000"])["items"]
             .as_array()
             .unwrap()
@@ -136,7 +154,7 @@ fn rapid_external_saves_preserve_the_final_bytes_and_only_complete_versions() {
     }
     assert!(seen.contains(&0) && seen.contains(&1000));
     eprintln!(
-        "1000回中、再試行 {contention}回、最長 {max_delay:?}、記録 {}版",
+        "1000回すべて初回で保存、最長 {max_delay:?}、記録 {}版",
         ids.len()
     );
 }

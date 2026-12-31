@@ -35,11 +35,11 @@ class Client:
             "--key-file", base / "recovery.kr",
         ]
 
-    def run(self, *args, text="", expected=0):
+    def run(self, *args, text="", expected=0, detached=False):
         env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR", "SystemDrive") if key in os.environ}
         env.update(KAKIKAKE_HOME=str(self.home), TEMP=str(self.base), TMP=str(self.base))
         cmd = [self.exe]
-        if args[:2] not in (("vault", "init"), ("vault", "join")):
+        if not detached and args[:2] not in (("vault", "init"), ("vault", "join")):
             cmd.extend(["--vault", self.root])
         result = subprocess.run(
             [*cmd, *args, "--json"], cwd=self.base, env=env,

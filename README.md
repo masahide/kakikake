@@ -16,7 +16,7 @@ Kakikake は普段の作業で残ったファイルから、中断した仕事�
 
 いつものエディタで保存したファイルの変更を記録します。上書き前のバージョンが残っていれば、ファイル名を覚えていなくても、昨日の変更履歴から当時の一行を探せます。
 
-ファイルとバージョン履歴は手元で暗号化し、自分で選んだ同期先を通じてPC間で共有します。別のPCでも同じバージョンIDで当時の原文を開けます。
+エディタで開く作業ファイルは平文のままです。手元の履歴本文と同期先へ送る内容は暗号化します。別のPCでも同じバージョンIDで当時の原文を開けます。
 
 本人も、いつものAIも、出典と確認できた範囲を同じCLIでたどれます。「試してみよう」とだけ書いてあれば、実際に試したかは不明です。
 
@@ -24,21 +24,32 @@ Kakikake は普段の作業で残ったファイルから、中断した仕事�
 
 ## 実ファイルで試す
 
-**Windows のローカル NTFS で、常駐記録、追記、暗号化同期を使える試作版です。** まずは新しいフォルダで試してください。登録済みのフォルダを複数使う場合は、操作ごとに `--vault` で選べます。
+**試用は新しい専用フォルダに作った架空メモに限ります。** [現在の試用範囲](./docs/current-iteration.md#いま決めていること)を確認し、旧版 rc3p2 の試用先はそのまま残してください。履歴整理や隔離の解除・破棄などで、旧版から開けなくなります。共有整理は停止中の端末にも次の接続時に影響します。
+
+| 用途 | 手順 |
+| --- | --- |
+| Windows x64 で以前の版を取り出す | [M3 の復元と履歴整理](./docs/live-maintenance.md)。保存が競合したため、Windows M3 の常駐は使いません |
+| Windows x64 の常駐と保存の確認 | [M4 の検証条件と結果](./docs/live-windows-watch-validation.md) ／ [M4 の同梱手順](./docs/live-watch-windows.md)。同期先なしで同じ架空メモを保存・追記する例に限ります |
+| WSL Ubuntu 24.04 x86_64、macOS 27.2 arm64 | [M3 の常駐・追記とローカル同期](./docs/live-unix.md) |
+| M3 の対象環境、実機試験と制約 | [3環境の検証記録](./docs/live-maintenance-validation.md) |
+
+以下は開発用のコマンド例です。Windows でソースからビルドし、常駐や同期を使わず、このPCで記録と追記を確認します。複数の登録がある場合は `--vault` で選べます。
 
 ```powershell
 rtk proxy cargo build --release --locked
 $kk = (Resolve-Path .\target\release\kakikake.exe).Path
-$notes = Join-Path $HOME ("Kakikake-" + [guid]::NewGuid().ToString("N"))
+$trial = Join-Path ([IO.Path]::GetTempPath()) ("kk-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $trial -ErrorAction Stop | Out-Null
+$env:KAKIKAKE_HOME = Join-Path $trial "管理"
+$notes = Join-Path $trial "作業"
+$trial
 & $kk vault init $notes --device "自宅" --default "調査.md"
-& $kk --vault $notes watch start
 & $kk --vault $notes add "商品名の長さを調べた"
 & $kk --vault $notes add "次は値段が見えるか確かめる"
 & $kk --vault $notes log
-& $kk --vault $notes watch stop
 ```
 
-この例では同期先を設定しないので、履歴はこのPCだけに残ります。常駐中はエディタからの保存も記録します。一度も保存していない入力や、短時間で上書きされたすべての途中状態は残せません。
+新規の PowerShell で実行します。管理領域の指定はこのウィンドウ内だけです。原本と履歴は `$trial` の下に残ります。エディタで保存したメモを記録するには `scan` を使います。一度も保存していない入力や、短時間で上書きされたすべての途中状態は残せません。
 
 **複数のPCで使う場合は最初の `vault init` で同期先を指定します。** [実ファイル版の使い方](./docs/live-vault.md)に、GitHub の専用非公開リポジトリ、ローカルの bare Git、Google Cloud Storage の設定と2台目の参加手順をまとめました。作業フォルダには通常の原本が残ります。同期用キーの控えは別に保管してください。
 
@@ -60,7 +71,7 @@ rtk proxy cargo run --locked -- --demo show r2 --lines 2-2
 
 デモは実際のファイルの記録・変更やクラウドとの通信を行いません。
 
-[Pythonによる技術検証](./docs/verification.md)に続き、[Rust版の検証](./docs/live-validation.md)では、Windows PC 1台に複数の作業環境を作り、架空のメモを往復させました。物理的に別のPC間の動作と、仕事を再開しやすくなるかは引き続き検証します。
+[Pythonによる技術検証](./docs/verification.md)と[Windowsでの初期検証](./docs/live-validation.md)に続き、[M3の実機試験](./docs/live-maintenance-validation.md)では Windows と Mac の2台で架空メモを往復させました。Windows と同居する WSL での追記も、別の Mac で開けました。仕事を再開しやすくなるかは未確認です。
 
 ## Rustの開発環境
 

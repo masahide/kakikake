@@ -30,4 +30,4 @@
 - [読み取り試作の記録](./r1-r4.md)に、初期の一覧、検索、原文参照の試験結果を残しています。
 - [既存製品との比較](./memory-product-comparison.md)と[作業再開の実験計画](./resumption-experiments.md)では、過去の一行を見つけて仕事を再開するまでの手間を扱います。
 
-[ドキュメントの目次](../README-ja.md) ／ [設計](../design/README-ja.md) ／ [過去の作業記録](../../tasks/README-ja.md)
+[ドキュメントの目次](../README-ja.md) ／ [設計](../design/README-ja.md) ／ [過去の作業記録](https://github.com/masahide/kakikake/blob/2f82823071936403f2dc525b18e0afb5942236a5/tasks/README-ja.md)

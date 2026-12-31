@@ -28,4 +28,4 @@ See [results and open questions by version](./current-iteration.md) for the plat
 - [Reading prototypes](./r1-r4.md) document early history, search and text retrieval tests.
 - [Product comparisons](./memory-product-comparison.md) and [task resumption experiments](./resumption-experiments.md) examine the effort involved in finding an earlier line and picking up a task again.
 
-[Documentation](../README.md) · [Design](../design/README.md) · [Historical records](../../tasks/README.md)
+[Documentation](../README.md) · [Design](../design/README.md) · [Historical records](https://github.com/masahide/kakikake/blob/2f82823071936403f2dc525b18e0afb5942236a5/tasks/README.md)

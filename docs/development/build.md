@@ -1,16 +1,18 @@
-# ソースからビルドする
+# Build from source
 
-リポジトリ直下で実行します。初めて環境を用意する場合は[必要なツール](#rustの開発環境)を参照してください。
+English · [日本語](./build-ja.md)
+
+Run this command at the repository root. For a first build, start with the [Rust development environment](#rust-development-environment).
 
 ```sh
 cargo build --release --locked
 ```
 
-Windows は `.\target\release\kakikake.exe`、Mac・Linux は `./target/release/kakikake` が作成されます。[ユーザーガイド](../guide/README.md)の `kakikake` をそのパスに置き換えて使います。
+Use `.\target\release\kakikake.exe` on Windows or `./target/release/kakikake` on Mac and Linux in place of `kakikake` in the [user guide](../guide/README.md).
 
-## Rustの開発環境
+## Rust development environment
 
-Windows x64 では[Visual StudioのC++ビルドツールとWindows SDK](https://rust-lang.github.io/rustup/installation/windows.html)、[rustup](https://rust-lang.org/tools/install/) を使います。リポジトリ直下で [`rust-toolchain.toml`](../../rust-toolchain.toml) が Rust の stable ツールチェーンと必要なコンポーネントを選びます。VS Codeで開く場合は [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer) を使えます。
+On Windows x64, install [Visual Studio C++ Build Tools and the Windows SDK](https://rust-lang.github.io/rustup/installation/windows.html) and [rustup](https://rust-lang.org/tools/install/). At the repository root, [`rust-toolchain.toml`](../../rust-toolchain.toml) selects stable Rust and the required components. VS Code users can use [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer).
 
 ```powershell
 cargo build --locked
@@ -19,42 +21,48 @@ cargo clippy --all-targets --all-features --locked -- -D warnings
 cargo test --locked
 ```
 
-Windows で rustup をインストールした直後に `cargo` が見つからないときは、PowerShellを開き直すか、上の `cargo` を `& "$HOME\.cargo\bin\cargo.exe"` に置き換えて実行してください。
+If PowerShell cannot find `cargo` immediately after installing rustup, reopen PowerShell or replace `cargo` above with `& "$HOME\.cargo\bin\cargo.exe"`.
 
-[ライブラリ](../../src/lib.rs)と[CLI](../../src/main.rs)のテストでは、実際のメモやクラウドの認証情報を使いません。Windows での全件実行には Git for Windows、ローカル NTFS の一時領域、名前付きパイプとループバック通信が必要です。
+The [library](../../src/lib.rs) and [CLI](../../src/main.rs) tests use synthetic notes and require no cloud credentials. The full Windows suite requires Git for Windows, a temporary directory on local NTFS, named pipes and loopback networking.
 
-### 1Password 連携の検証
+### Test 1Password integration
 
-`cargo test --locked --test live op::` で[同期キーと復元キーの試験](../../tests/live/op.rs)を実行できます。試験ごとにローカルの一時領域を用意し、`rustc` でビルドした[模擬 CLI](../../tests/fixtures/op.rs)を `--op-exe` で指定します。Document は試験プロセスのメモリで保持します。1Password のインストールやサインインは不要です。
+Run `cargo test --locked --test live op::` to exercise the [sync and recovery key tests](../../tests/live/op.rs). Each test creates a temporary local directory, uses `rustc` to build a [mock CLI](../../tests/fixtures/op.rs) and selects it with `--op-exe`. Documents stay in the test process's memory. You can run the tests without installing or signing into 1Password.
 
-Windows、WSL の Ubuntu、Apple Silicon の Mac で、初回の登録と参加、手元の同期キーの保存、バックアップと復元、保存応答の喪失と再開を確認しました。別途、Windows で作ったテスト用の同期先を WSL と Mac にそれぞれ複製し、模擬 CLI を通じて `.recovery` ファイルなしで参加できること、Vault ID とメモが一致することを確認しました。WSL からは Windows 側の模擬 `op.exe` を起動しました。実際の 1Password サービスには接続していません。
+Previous checks on Windows, Ubuntu in WSL and Apple Silicon Macs covered initial registration, joining, uploading an existing sync key, backup, recovery and resuming after a lost response. Additional tests copied a test remote from Windows to WSL and Mac. Both joined through the mock CLI without a `.recovery` file and verified the vault ID and notes. WSL invoked the Windows mock `op.exe`. These tests used no live 1Password service.
 
-## GitHub Actions で配布ファイルを作る
+### Update the CLI and its translations
 
-[Build and release](https://github.com/masahide/kakikake/actions/workflows/release.yml) は Windows x64、Apple Silicon Mac、Linux x86_64 でビルドとテストを行います。全環境で成功したら、アーカイブ3個、インストールとアンインストール用のスクリプト4本、`SHA256SUMS` の計8ファイルを作り、[内容を照合](./release-validation.md)します。
+Keep English and Japanese messages together in [`src/cli/i18n/`](../../src/cli/i18n/). The `messages!` macro requires both translations and checks named placeholders at compile time. Keep user data and identifiers separate from the translated text. Update [command help](../../src/live/help/) in both languages. The overview files [`help.txt`](../../src/live/help.txt) and [`help-ja.txt`](../../src/live/help-ja.txt) also supply the two guides bundled with each release.
 
-### タグを push して公開する
+Use the standard Markdown filename for English and append `-ja` before `.md` for Japanese. Link the two pages at the top. Run `cargo test --locked` for the CLI and `python -m unittest discover -s probes -p 'test_*.py'` for guide and packaging checks.
 
-公開するコミットに新しいタグを付け、そのタグを push します。例えば、現在のコミットから `v0.2.0` を公開するには次のように実行します。
+## Package a release with GitHub Actions
+
+[Build and release](https://github.com/masahide/kakikake/actions/workflows/release.yml) builds and tests on Windows x64, Apple Silicon Mac and Linux x86_64. Once all three succeed, the workflow creates and [verifies](./release-validation.md) eight files consisting of three archives, four install and uninstall scripts, and `SHA256SUMS`.
+
+### Publish by pushing a tag
+
+Create a new tag on the commit to publish and push the tag. For example, to release `v0.2.0` from the current commit, run
 
 ```sh
 git tag v0.2.0
 git push origin refs/tags/v0.2.0
 ```
 
-検証が通ると、同じタグの [GitHub Release](https://github.com/masahide/kakikake/releases) に8ファイルが添付されます。ビルド中にタグの参照先が変わると公開を中止します。
+Once verification succeeds, the workflow attaches the eight files to a [GitHub Release](https://github.com/masahide/kakikake/releases) with the same tag. Publication stops if the tag changes during the build.
 
-- `v0.2.0` などの正式版は、現在の正式版より新しい場合に [README のインストール手順](../../README.md#インストール)が参照する `latest` を更新します。初回の正式版も対象です。
-- `v0.2.0-preview.1` など、ハイフン以降に識別子を付けた版はプレリリースとして公開し、`latest` は変更しません。
+- A stable version such as `v0.2.0` updates the `latest` release used in the [installation instructions](../../README.md#install) if it is the first stable version or newer than the current one.
+- A tag with a hyphen and a suffix, such as `v0.2.0-preview.1`, creates a prerelease and leaves `latest` unchanged.
 
-### 公開せずに確認する
+### Test without publishing
 
-**Run workflow** でブランチとバージョンを指定します。手動実行ではタグもリリースも作成しません。**Artifacts** から `kakikake-<バージョン>` を7日間ダウンロードできます。生成したインストーラーが参照するアーカイブの URL は、そのバージョンの公開後に利用できます。
+Choose **Run workflow** and specify the branch and version. Manual runs create no tag or release. Download `kakikake-<version>` from **Artifacts** within seven days. The archive URLs in generated installers become available when that version is published.
 
-## 配布ツールと追加テスト
+## Packaging tools and additional tests
 
-本体のビルドと Rust のテストには Python は不要です。[`probes/`](../../probes/) には、配布ファイルの生成・検証と、ビルドした CLI を使うテストが残っています。
+Building Kakikake and running the Rust tests require no Python installation. [`probes/`](../../probes/) contains the release tools and additional tests for the compiled CLI.
 
-- [ワークフロー](../../.github/workflows/release.yml)は [ビルド](../../probes/build_release.py)と[パッケージ作成](../../probes/package_release.py)に Python 3.13 の標準ライブラリを使います。
-- [配布ファイルの検証](./release-validation.md)では、ダウンロードした8ファイルの照合と各 OS でのインストールを確認します。
-- [GCS のローカルテスト](./live-validation.md#回帰試験の実行)には `live_gcs.py`、`live_gcs_recovery.py` と `fake-gcs-server` を使います。
+- The [workflow](../../.github/workflows/release.yml) uses the Python 3.13 standard library for [building](../../probes/build_release.py) and [packaging](../../probes/package_release.py).
+- [Release verification](./release-validation.md) checks the eight downloaded files and tests installation on each platform.
+- [Local GCS tests in Japanese](./live-validation.md#回帰試験の実行) use `live_gcs.py`, `live_gcs_recovery.py` and `fake-gcs-server`.

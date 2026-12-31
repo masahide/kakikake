@@ -1,97 +1,99 @@
-# 1Password でキーを管理する
+# Manage keys with 1Password
 
-Windows の同期キーを 1Password に保存すると、Mac や WSL に `.recovery` ファイルをコピーせずに参加できます。バックアップの復元キーも、バックアップごとに別の Document アイテムとして保存できます。[対応環境とバージョン](./notes.md#対応環境とバージョン)
+English · [日本語](./1password-ja.md)
 
-1Password を使わない場合は、`--key-file` で[同期](./sync.md)・[バックアップと復元](./restore.md)ができます。既存キーを移す `vault key-upload` のときだけ、`--key-file` と 1Password の引数を一緒に指定します。
+Save the Windows sync key in 1Password to join from a Mac or WSL without copying a `.recovery` file. You can also store each backup's recovery key as a separate Document item. See [supported platforms and versions](./notes.md#supported-platforms-and-versions).
 
-[新しく同期を始める](#新しく同期を始める) ／ [手元の同期キーを保存する](#手元の同期キーを保存する) ／ [バックアップと復元](#復元キーをバックアップごとに保存する) ／ [中断からの再開](#保存できたか分からないとき)
+If you prefer key files, use `--key-file` for [sync](./sync.md) and [backup and restore](./restore.md). The only command that combines `--key-file` and 1Password arguments is `vault key-upload`, which saves an existing key.
 
-## 1Password CLI と ID を準備する
+[Start syncing](#start-syncing) · [Save an existing sync key](#save-an-existing-sync-key) · [Back up and restore](#save-a-recovery-key-for-each-backup) · [Resume after an interruption](#check-whether-a-save-succeeded)
 
-キーを保存する端末と読み込む端末に[公式の 1Password CLI](https://www.1password.dev/cli/get-started) を入れ、デスクトップアプリの開発者設定で CLI 連携を有効にします。保存先は自分だけが読める保管庫を選びます。保存時にはアイテムの作成と読み取りの両方の権限が必要です。
+## Set up the 1Password CLI and find your IDs
 
-下の例の各 ID は実際の値に置き換えます。Kakikake では英小文字と数字で構成される26文字の ID を指定します。アカウントIDには英大文字も使えます。
+Install the [official 1Password CLI](https://www.1password.dev/cli/get-started) on each device that saves or reads keys. Enable CLI integration in the developer settings of the desktop app. Choose a vault only you can read. Saving a key requires permission to create and read items.
 
-| 引数 | 指定するもの | 確認方法 |
+Replace the IDs below with your own. Kakikake expects 26-character IDs consisting of lowercase letters and digits. Account IDs may also contain uppercase letters.
+
+| Argument | Value | Where to find it |
 | --- | --- | --- |
-| `--op-account` | 1Password のアカウントID | `op account list --format json` の [`account_uuid`](https://www.1password.dev/sdks) |
-| `--op-vault` | 1Password の保管庫ID | `op vault list --account アカウントID` の ID 欄 |
-| `--op-document` | 読み込む Document のアイテムID | Kakikake が保存後に表示する ID。後から調べるときは `op document list --account アカウントID --vault 保管庫ID` |
+| `--op-account` | 1Password account ID | [`account_uuid`](https://www.1password.dev/sdks) in `op account list --format json` |
+| `--op-vault` | 1Password vault ID | ID column of `op vault list --account ACCOUNT_ID` |
+| `--op-document` | Document item ID to read | The ID Kakikake reports after saving. To find it later, run `op document list --account ACCOUNT_ID --vault VAULT_ID`. |
 
-通常は PATH 上の `op` を使います。実行ファイルを選ぶときは、以下の Kakikake のキー操作に `--op-exe` と信頼できる実行ファイルの絶対パスを追加します。`--preview` と `--confirm` では同じパスを使います。
+By default, Kakikake uses `op` on PATH. To choose an executable, add `--op-exe` with the absolute path to a trusted executable to the key commands below. Use the same path for `--preview` and `--confirm`.
 
-**WSL で Windows のアプリと連携する場合**は、[公式の WSL 向け手順](https://www.1password.dev/cli/app-integration)に従い Windows 側に CLI をインストールします。WSL で ID を確認するときは `op` の代わりに `op.exe` を使います。Kakikake には、例えば `--op-exe "/mnt/c/Program Files/1Password CLI/op.exe"` のように WSL から見た実際の場所を指定します。
+**To use the Windows app from WSL**, follow the [official WSL instructions](https://www.1password.dev/cli/app-integration) to install the CLI on Windows. In WSL, use `op.exe` to look up the IDs. Give Kakikake the path as seen from WSL, for example `--op-exe "/mnt/c/Program Files/1Password CLI/op.exe"`.
 
-Kakikake は [`op document` の標準入出力](https://www.1password.dev/cli/reference/management-commands/document)を通じてキーを直接やり取りし、保存後に ID で読み戻して一致を確認します。キーの内容をコマンドや環境変数に入力する必要はありません。`op document get` をターミナルで直接実行すると、キーが表示されるおそれがあります。
+Kakikake transfers keys directly through the standard input and output of [`op document`](https://www.1password.dev/cli/reference/management-commands/document). After saving a key, Kakikake reads it back by ID and checks that it matches. Keep the key itself out of commands and environment variables. Running `op document get` directly in a terminal can display the key.
 
-## 新しく同期を始める
+## Start syncing
 
-[GitHub の同期先](./sync.md#github-で同期する)を準備し、`OWNER/REPO` を置き換えます。1台目の Windows で次のコマンドを一度だけ実行します。既存のファイルも取り込む場合は `--include-existing` を追加します。
+Prepare a [GitHub remote](./sync.md#sync-with-github) and replace `OWNER/REPO`. Run the following command once on the first Windows device. Add `--include-existing` to include existing files.
 
 ```powershell
-kakikake vault init "$HOME/notes" --device Windows --git https://github.com/OWNER/REPO.git --private --op-account アカウントID --op-vault 保管庫ID
+kakikake vault init "$HOME/notes" --device Windows --git https://github.com/OWNER/REPO.git --private --op-account ACCOUNT_ID --op-vault VAULT_ID
 ```
 
-新しく作成した同期キーの **Document ID** を控えます。`--json` では `op_document` に表示されます。Mac では、同じアカウント・保管庫とこの ID を指定します。Kakikake が同期先とキーの対応を確認してから登録します。
+Keep the **Document ID** of the new sync key. With `--json`, it appears in `op_document`. On the Mac, specify the same account, vault and Document ID. Kakikake checks that the key matches the remote before registration.
 
 ```sh
-kakikake vault join "$HOME/notes" --device Mac --git git@github.com:OWNER/REPO.git --private --op-account アカウントID --op-vault 保管庫ID --op-document 同期キーのDocumentID
+kakikake vault join "$HOME/notes" --device Mac --git git@github.com:OWNER/REPO.git --private --op-account ACCOUNT_ID --op-vault VAULT_ID --op-document SYNC_DOCUMENT_ID
 ```
 
-WSL では `--device Mac` を `--device WSL` に変え、Windows 側の CLI を使う場合は `--op-exe` を追加します。作業フォルダは Linux 側に置きます。登録後に各端末で [`kakikake watch start`](./sync.md#自動で同期する) を実行します。通常の `watch` や `sync` は端末内のキーを使い、1Password に毎回アクセスしません。
+In WSL, replace `--device Mac` with `--device WSL`. Add `--op-exe` if you use the Windows CLI. Keep the working folder on the Linux filesystem. After registration, run [`kakikake watch start`](./sync.md#sync-automatically) on each device. Routine `watch` and `sync` operations use the local device key without contacting 1Password each time.
 
-## 手元の同期キーを保存する
+## Save an existing sync key
 
-すでに同期している端末で、登録した作業フォルダと対応する `.recovery` ファイルを指定します。対象を確認し、表示された確認IDを2行目に入れます。
+On a device that already syncs, specify the registered working folder and its matching `.recovery` file. Review the preview and use the confirmation ID it displays in the second command.
 
 ```sh
-kakikake --vault "$HOME/notes" vault key-upload --key-file "$HOME/notes.recovery" --op-account アカウントID --op-vault 保管庫ID --preview
-kakikake --vault "$HOME/notes" vault key-upload --key-file "$HOME/notes.recovery" --op-account アカウントID --op-vault 保管庫ID --confirm 確認ID
+kakikake --vault "$HOME/notes" vault key-upload --key-file "$HOME/notes.recovery" --op-account ACCOUNT_ID --op-vault VAULT_ID --preview
+kakikake --vault "$HOME/notes" vault key-upload --key-file "$HOME/notes.recovery" --op-account ACCOUNT_ID --op-vault VAULT_ID --confirm CONFIRMATION_ID
 ```
 
-元のファイルと登録情報は残ります。再初期化やキーの再発行は不要です。新たに参加する端末では、表示された Document ID を上の `vault join` で使います。
+The original file and registration stay in place. You can keep using the same key. To join another device, use the returned Document ID with `vault join` as shown above.
 
-## 復元キーをバックアップごとに保存する
+## Save a recovery key for each backup
 
-編集を終えてから、[出力先の条件](./notes.md#バックアップと復元)を確認します。次の例では履歴も含めます。`--preview` で対象と不足の有無を確認し、表示された確認IDで確定します。
+Finish editing and check the [destination requirements](./notes.md#backups-and-restores). This example includes history. Review the preview for missing items and confirm with the ID it displays.
 
 ```sh
 kakikake scan
-kakikake backup create --to "$HOME/backup" --history --op-account アカウントID --op-vault 保管庫ID --preview
-kakikake backup create --to "$HOME/backup" --history --op-account アカウントID --op-vault 保管庫ID --confirm 確認ID
+kakikake backup create --to "$HOME/backup" --history --op-account ACCOUNT_ID --op-vault VAULT_ID --preview
+kakikake backup create --to "$HOME/backup" --history --op-account ACCOUNT_ID --op-vault VAULT_ID --confirm CONFIRMATION_ID
 ```
 
-作成のたびに新しい復元キーが発行されます。表示されたバックアップID（`backup_id`）と **復元キーの Document ID**（`op_document`）を組にして控えます。検証と復元には後者を使います。復元先に新しいフォルダ名を指定します。
+Each backup gets a new recovery key. Keep the backup ID (`backup_id`) and the **recovery key's Document ID** (`op_document`) together. Use the Document ID for verification and recovery. Choose a new folder for restored files.
 
 ```sh
-kakikake backup verify --from "$HOME/backup" --op-account アカウントID --op-vault 保管庫ID --op-document 復元キーのDocumentID
-kakikake restore --from "$HOME/backup" --to "$HOME/restored" --op-account アカウントID --op-vault 保管庫ID --op-document 復元キーのDocumentID
+kakikake backup verify --from "$HOME/backup" --op-account ACCOUNT_ID --op-vault VAULT_ID --op-document RECOVERY_DOCUMENT_ID
+kakikake restore --from "$HOME/backup" --to "$HOME/restored" --op-account ACCOUNT_ID --op-vault VAULT_ID --op-document RECOVERY_DOCUMENT_ID
 ```
 
-`restore --from cloud` で同期先から直接復元する場合は、**同期キーの Document ID** を使います。対応する同期先はローカルのベアリポジトリと GCS エミュレーターです。GitHub からは `vault join` で受け取ります。
+For a direct restore with `restore --from cloud`, use the **sync key's Document ID**. Direct restore supports local bare repositories and the GCS emulator. For GitHub, use `vault join`.
 
-## 保存できたか分からないとき
+## Check whether a save succeeded
 
-認証のキャンセルや通信の中断があっても、Kakikake はキーファイルへの保存に自動で切り替えません。`op_unavailable` が出たら、実行ファイルの場所、ロック解除、指定した ID と権限を確認します。
+If authentication is canceled or the connection is interrupted, Kakikake never switches automatically to saving the key in a file. For `op_unavailable`, check the executable path, unlock the app and verify the IDs and permissions.
 
-`op_unconfirmed` が出たら、作成を繰り返さず、既存の登録、キー、バックアップを残してください。先に 1Password で Document の有無を確認します。タイトルの末尾は Kakikake の識別子です。`--op-document` には 1Password のアイテムIDを指定します。
+For `op_unconfirmed`, pause before trying to create another item. Keep your registration, keys and backups. Check 1Password for the Document first. The suffix in its title is a Kakikake identifier. Use the 1Password item ID for `--op-document`.
 
-| 中断した操作 | 再開する方法 |
+| Interrupted operation | How to resume |
 | --- | --- |
-| `vault init` | 同じ端末で下記の手順を使います。`vault init` を繰り返さないでください。 |
-| `vault key-upload` | `Kakikake Sync <vault_id>` が見つかったら、上の `key-upload` の両方のコマンドに `--op-document 同期キーのDocumentID` を追加し、新しい確認IDで確定します。既存の Document と手元のキーを照合します。 |
-| `backup create` | バックアップ先の `backup-<backup_id>.kk` のファイル名からバックアップIDを確認します。保管庫で `Kakikake Backup <backup_id>` を探し、復元キーの Document ID で `backup verify` を実行します。 |
+| `vault init` | Follow the steps below on the same device. Avoid running `vault init` again. |
+| `vault key-upload` | If you find `Kakikake Sync <vault_id>`, add `--op-document SYNC_DOCUMENT_ID` to both `key-upload` commands above and use a fresh confirmation ID. Kakikake compares the existing Document with the local key. |
+| `backup create` | Find the backup ID in the file name `backup-<backup_id>.kk` in the destination. Look for `Kakikake Backup <backup_id>` in the vault and run `backup verify` with the recovery key's Document ID. |
 
-バックアップ本体の書き込み後にキーを保存するため、認証を取り消した場合などは暗号化したフォルダだけが残ることがあります。復元キーが保存されなかったと確認できた場合、その出力からは復元できません。元の記録を残したまま、権限などを確認し、別の新しいフォルダにバックアップを作り直してください。
+Kakikake writes the backup before saving the key. If you cancel authentication, only the encrypted backup may remain. If you confirm the recovery key was never saved, that backup cannot be restored. Keep the original records, check permissions and create a fresh backup in a new folder.
 
-### 初回の登録を再開する
+### Resume initial registration
 
-登録を始めた端末で、エラーに表示されたタイトル `Kakikake Sync <vault_id>` を保管庫から探します。表示を見失ったら `kakikake --vault "$HOME/notes" vault retry` を実行します。保存が未確認なら再びタイトルを表示し、確認済みなら初回同期を再開します。
+On the device where you started, search the vault for the title shown in the error, `Kakikake Sync <vault_id>`. If you lost the message, run `kakikake --vault "$HOME/notes" vault retry`. It displays the title again if the save is unconfirmed or resumes the first sync if the save was confirmed.
 
-アカウントと保管庫は初回に指定したものを使います。実行ファイルを指定した場合は、照合や作成の際にも同じ `--op-exe` を追加します。
+Use the original account and vault. If you specified an executable, add the same `--op-exe` when checking or creating the Document.
 
-| 状況 | コマンド |
+| Situation | Command |
 | --- | --- |
-| Document が見つかった | `kakikake --vault "$HOME/notes" vault retry --op-document 同期キーのDocumentID` で端末に残るキーと照合 |
-| **Document が存在しないと確認できた** | `kakikake --vault "$HOME/notes" vault retry --op-create` で同じキーを新しい Document に保存 |
-| 保存の確認が済み、初回同期だけが中断した | `kakikake --vault "$HOME/notes" vault retry` で同期を再開 |
+| You found the Document | Run `kakikake --vault "$HOME/notes" vault retry --op-document SYNC_DOCUMENT_ID` to compare it with the key on the device. |
+| **You confirmed the Document is missing** | Run `kakikake --vault "$HOME/notes" vault retry --op-create` to save the same key in a new Document. |
+| The save was confirmed and only the first sync was interrupted | Run `kakikake --vault "$HOME/notes" vault retry` to resume sync. |

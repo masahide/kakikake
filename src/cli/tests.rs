@@ -2,7 +2,11 @@ use super::*;
 use serde_json::Value;
 
 fn execute(args: &[&str]) -> Output {
-    run(args.iter().map(OsString::from).collect())
+    dispatch(
+        args.iter().map(OsString::from).collect(),
+        None,
+        Language::Ja,
+    )
 }
 
 fn json_output(args: &[&str], code: u8) -> Value {
@@ -21,6 +25,7 @@ fn help_is_scoped_to_the_command_even_with_global_options() {
     let topics = [
         ("vault", "--include-existing"),
         ("scan", "保存済み"),
+        ("replacement", "replacement hold"),
         ("status", "--path"),
         ("watch", "--sync-interval-secs"),
         ("sync", "--same"),
@@ -45,6 +50,74 @@ fn help_is_scoped_to_the_command_even_with_global_options() {
     let logs = execute(&["--vault=log", "watch", "logs", "--help"]);
     assert!(logs.stdout.contains("watch logs -n 0 -f"));
     assert!(!logs.stdout.contains("--key-file"));
+}
+
+#[test]
+fn every_command_has_matching_help_in_both_languages() {
+    use clap::CommandFactory;
+    use std::collections::BTreeSet;
+
+    let option = regex::Regex::new(r"--[a-z][a-z-]*").unwrap();
+    let flags = |usage: &str| {
+        option
+            .find_iter(usage)
+            .map(|m| m.as_str().to_owned())
+            .collect::<BTreeSet<_>>()
+    };
+    for command in Cli::command().get_subcommands() {
+        let name = command.get_name();
+        let en = json_output(
+            &["--vault", "log", name, "--help", "--lang=en", "--json"],
+            0,
+        );
+        let ja = json_output(&["--lang", "ja", "--json", name, "-h"], 0);
+        assert_eq!(en["topic"], name);
+        assert_eq!(ja["topic"], name);
+        let usage = en["usage"].as_str().unwrap();
+        assert_eq!(usage, execute(&["--lang", "en", name, "-h"]).stdout);
+        assert!(usage.contains(&format!("kakikake {name}")), "{name}");
+        let japanese = ja["usage"].as_str().unwrap();
+        assert_ne!(usage, japanese, "{name}");
+        assert_eq!(flags(usage), flags(japanese), "{name}");
+    }
+    let nested = execute(&["--vault=sync", "watch", "logs", "--lang", "en", "-h"]);
+    assert!(nested.stdout.contains("Automatic recording and sync"));
+}
+
+#[test]
+fn language_selection_applies_to_errors_without_echoing_the_input() {
+    let private = "private\u{1b}[31m";
+    let err = json_output(&["--lang=en", "log", "--limit", private, "--json"], 2);
+    assert_eq!(err["command"], "log");
+    assert_eq!(err["error"]["code"], "invalid_argument");
+    assert!(
+        err["error"]["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("Invalid argument")
+    );
+    assert!(!err.to_string().contains("private"));
+    for args in [
+        &["--lang", private, "--help", "--json"][..],
+        &["--lang", "en", "watch", "status", "--lang=ja", "--json"],
+        &["--json", "vault", "--lang=ja", "list", "--lang", "ja"],
+        &["--help", "--json", "--lang="],
+        &["--json", "--lang"],
+    ] {
+        let invalid = json_output(args, 2);
+        assert_eq!(invalid["error"]["code"], "invalid_argument");
+        assert!(!invalid.to_string().contains("private"));
+    }
+    assert!(
+        execute(&["--lang", "en", "--bad"])
+            .stderr
+            .contains("Invalid argument")
+    );
+    assert!(
+        execute(&["--bad", "--", "--lang=en"])
+            .stderr
+            .contains("引数")
+    );
 }
 
 #[test]
@@ -95,11 +168,18 @@ fn option_terminator_also_ends_global_flag_detection_on_errors() {
     let invalid = execute(&["unknown", "--", "--json"]);
     assert_eq!(invalid.code, 2);
     assert!(invalid.stdout.is_empty() && !invalid.stderr.is_empty());
-    let args = ["kakikake", "search", "--", "--json", "--vault=log"];
+    let args = [
+        "kakikake",
+        "search",
+        "--",
+        "--json",
+        "--vault=log",
+        "--lang=en",
+    ];
     let cli = Cli::try_parse_from(args).unwrap();
-    assert!(!cli.json && cli.vault.is_none());
+    assert!(!cli.json && cli.vault.is_none() && cli.lang.is_none());
     let Some(Command::Search { filters, .. }) = cli.command else {
         panic!("search");
     };
-    assert_eq!(filters.terms, ["--json", "--vault=log"]);
+    assert_eq!(filters.terms, ["--json", "--vault=log", "--lang=en"]);
 }

@@ -1,8 +1,7 @@
 //! 同じファイルに複数の保留があっても、最後に見つけた理由で上書きしない。
 use super::*;
+use crate::cli::i18n::status as msg;
 use std::collections::{BTreeMap, BTreeSet};
-
-const SCOPE: &str = "kakikake vault scope で同期範囲を確認してください。";
 
 pub(super) fn next(s: &State, file: &str, code: &str) -> String {
     // 衝突がある間は resolve が受理されない。置き換え候補も残る場合は衝突を先に案内する。
@@ -11,43 +10,25 @@ pub(super) fn next(s: &State, file: &str, code: &str) -> String {
         .is_some_and(|why| why == "identity_conflict")
         || code == "identity_conflict"
     {
-        return "それぞれのファイルを別名で保存し、kakikake scan で再スキャンしてください。".into();
+        return msg::rename_files().into();
     }
     let resolve = format!("kakikake sync resolve {file}");
     match code {
-        "identity_unknown" => {
-            format!("同じファイルの続きとして扱うなら {resolve} --same --preview\n  別ファイルとして残すなら {resolve} --separate --preview\n  元のファイルも置換候補もなく、候補の保留を取り下げるなら {resolve} --cancel --preview")
-        }
-        "path_occupied" if s.bindings.contains_key(file) => {
-            "このPCでファイル名を変更して kakikake scan を実行するか、未反映のバージョンを別名で保存してください。".into()
-        }
-        "path_occupied" => format!(
-            "同名のファイルを残し、未使用の相対パスを指定して {resolve} --as <相対パス> --preview"
-        ),
-        "remote_move" => format!(
-            "別のPCでの移動を確認し、このPCの作業ファイルを残すなら {resolve} --keep-local --preview"
-        ),
-        "deletion_pending" if s.missing.contains(file) => format!(
-            "このPCで削除したファイルを確認し、削除を記録するなら {resolve} --delete --preview"
-        ),
+        "identity_unknown" => msg::review_replacement(resolve),
+        "path_occupied" if s.bindings.contains_key(file) => msg::rename_local().into(),
+        "path_occupied" => msg::save_as(resolve),
+        "remote_move" => msg::review_move(resolve),
+        "deletion_pending" if s.missing.contains(file) => msg::review_deletion(resolve),
         "local_edit" | "conflict" if s.bindings.get(file).is_some_and(|b| b.absent) => {
-            format!("バージョンを選んで元の場所に復元するなら {resolve} --use <バージョンID> --preview\n  統合した本文を標準入力で渡すなら {resolve} --stdin --preview")
+            msg::restore_version(resolve)
         }
-        "deletion_pending" | "local_edit" => {
-            format!("このPCの作業ファイルを残すなら {resolve} --keep-local --preview")
-        }
-        "write_in_doubt" => format!(
-            "現在の内容を残すなら {resolve} --keep-local --preview\n  ファイルが存在せず、書き込みを取り消すなら {resolve} --cancel --preview"
-        ),
-        "conflict" => format!(
-            "残すバージョンを選ぶなら {resolve} --use <バージョンID> --preview\n  手元の内容を残すなら {resolve} --keep-local --preview\n  統合した本文を標準入力で渡すなら {resolve} --stdin --preview"
-        ),
-        "pending_download" | "not_downloaded" if s.settings.paused => {
-            "同期範囲を確認し、再開するなら kakikake sync resume".into()
-        }
-        "pending_download" | "not_downloaded" => "接続を確認した後、kakikake sync".into(),
-        "scope_excluded" | "excluded_parent" => SCOPE.into(),
-        _ => "読み取り権限とファイルの状態を確認し、kakikake scan で再確認してください。".into(),
+        "deletion_pending" | "local_edit" => msg::keep_local(resolve),
+        "write_in_doubt" => msg::review_write(resolve),
+        "conflict" => msg::resolve_conflict(resolve),
+        "pending_download" | "not_downloaded" if s.settings.paused => msg::review_resume().into(),
+        "pending_download" | "not_downloaded" => msg::review_connection().into(),
+        "scope_excluded" | "excluded_parent" => msg::review_scope().into(),
+        _ => msg::review_access().into(),
     }
 }
 
@@ -84,8 +65,8 @@ pub(super) fn holds(s: &State, downloads: &BTreeSet<&str>, report: &mut Report) 
         let step = next(s, file, code);
         writeln!(
             report.text,
-            "保留  {file}  {}（{code}）\n  {step}",
-            overview::explain(code)
+            "{}",
+            msg::hold(file, overview::explain(code), code, &step)
         )
         .unwrap();
         reviews
@@ -118,12 +99,17 @@ pub(super) fn downloads<'a>(s: &'a State, report: &mut Report) -> Result<BTreeSe
         }
     }
     if !pending.is_empty() || excluded + excluded_parent > 0 {
-        writeln!(report.text, "未ダウンロード  受信待ち {}件  同期対象外 {excluded}件  元のバージョンが同期対象外 {excluded_parent}件", pending.len()).unwrap();
+        writeln!(
+            report.text,
+            "{}",
+            msg::downloads(pending.len(), excluded, excluded_parent)
+        )
+        .unwrap();
         for id in &pending {
-            writeln!(report.text, "  受信待ち  {id}").unwrap();
+            writeln!(report.text, "{}", msg::awaiting(id)).unwrap();
         }
         if excluded + excluded_parent > 0 {
-            writeln!(report.text, "  {SCOPE}").unwrap();
+            writeln!(report.text, "  {}", msg::review_scope()).unwrap();
         }
     }
     report.data["downloads"] = json!({

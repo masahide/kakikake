@@ -60,4 +60,4 @@ Python 3 と bash または zsh を使い、外側のかっこも含めて実行
 )
 ```
 
-再び履歴を開く場合は、表示された試験場所の `history` を `KAKIKAKE_HOME` に、`notes` を `--vault` に指定します。初回利用者向けの案内は[初めて使う](../../guide/first-use.md)にあります。
+再び履歴を開く場合は、表示された試験場所の `history` を `KAKIKAKE_HOME` に、`notes` を `--vault` に指定します。初回利用者向けの案内は[初めて使う](../../guide/first-use-ja.md)にあります。

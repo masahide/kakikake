@@ -39,11 +39,14 @@ namespace KakikakePreview {
         throw $platformError
     }
     $version = 'v0.1.0-preview.1'
+    # The unfilled preview template predates the English guide.
+    $englishGuideHash = ''
     $hashes = [ordered]@{
         'README-ja.md' = '3cbd8c2fa3a31d1f5993b628257fbb092d56d009d5583afd9fca6fadd7bf82cf'
         'THIRD-PARTY-NOTICES.txt' = 'e340d09a864c433bd5b5765e33a951b761543cbb05d87934eab601bdbc8b8f89'
         'kakikake.exe' = '0c3674c154daae013e3d889bd27e95eb737bd6e478cb364628f1f7d540c1cced'
     }
+    if ($englishGuideHash) { $hashes['README.md'] = $englishGuideHash }
     $receipt = '.kakikake-install'
     $names = @($hashes.Keys) + $receipt
     # Compare components before opening anything, including absent directories.
@@ -555,7 +558,7 @@ namespace KakikakePreview {
             $removeStreams = @(
                 if ($plan.Directory) { foreach ($name in $binNames) { $plan.Streams[$name] } }
                 if ($directory) {
-                    foreach ($name in 'kakikake.exe', 'README-ja.md', 'THIRD-PARTY-NOTICES.txt', $receipt) {
+                    foreach ($name in @('kakikake.exe') + ($names -cne 'kakikake.exe')) {
                         $streams[$name]
                     }
                 }

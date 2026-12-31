@@ -1,5 +1,6 @@
 use super::super::storage::Remote;
 use super::*;
+use crate::cli::i18n::{common, status as msg};
 use std::collections::{BTreeMap, BTreeSet};
 
 // Never return raw reason strings from the ledger or external commands.
@@ -20,30 +21,28 @@ pub(super) fn reason(code: &str) -> &'static str {
 
 pub(super) fn explain(code: &str) -> &'static str {
     match code {
-        "identity_unknown" => "同名ファイルの置き換えを確認してください",
-        "identity_changed" => "ファイルの実体が変わりました",
-        "identity_conflict" => "名前と実体が別々のファイルに一致しました",
-        "deletion_pending" => "削除を保留しています",
-        "write_in_doubt" => "書き込み結果が未確定です。追記を繰り返さないでください",
-        "conflict" => "複数のバージョンが競合しています",
-        "path_occupied" | "ambiguous_path" => "同じパスに別のファイルがあります",
-        "remote_move" => "別のPCでの移動を確認してください",
-        "local_edit" => "このPCでの変更を確認してください",
-        "pending_download" | "not_downloaded" => {
-            "このPCにまだダウンロードされていないバージョンがあります"
-        }
-        "scope_excluded" => "このPCの同期対象外です",
-        "excluded_parent" => "元のバージョンが同期対象外のため、ダウンロードできません",
-        "version_changed" => "作業ファイルと履歴のバージョンが異なります",
-        "resaving" => "保存中か、安定して読み取れません",
-        "access_denied" => "読み取りを拒否されました",
-        "scan_failed" => "表示できないバージョンがあります",
-        "auth_expired" => "認証切れまたは権限不足",
-        "cloud_full" => "同期先の空き容量不足または利用制限",
-        "sync_unavailable" => "同期先を確認できません",
-        "sync_paused" => "同期を一時停止しています",
-        "verification_failed" => "同期先の内容を検証できません",
-        _ => "確認できません",
+        "identity_unknown" => msg::identity_unknown(),
+        "identity_changed" => msg::identity_changed(),
+        "identity_conflict" => msg::identity_conflict(),
+        "deletion_pending" => msg::deletion_pending(),
+        "write_in_doubt" => msg::write_in_doubt(),
+        "conflict" => msg::conflict(),
+        "path_occupied" | "ambiguous_path" => msg::path_occupied(),
+        "remote_move" => msg::remote_move(),
+        "local_edit" => msg::local_edit(),
+        "pending_download" | "not_downloaded" => msg::not_downloaded(),
+        "scope_excluded" => msg::scope_excluded(),
+        "excluded_parent" => msg::excluded_parent(),
+        "version_changed" => msg::version_changed(),
+        "resaving" => msg::resaving(),
+        "access_denied" => msg::access_denied(),
+        "scan_failed" => msg::scan_failed(),
+        "auth_expired" => msg::auth_expired(),
+        "cloud_full" => msg::cloud_full(),
+        "sync_unavailable" => msg::sync_unavailable(),
+        "sync_paused" => msg::sync_paused(),
+        "verification_failed" => msg::verification_failed(),
+        _ => msg::unverifiable(),
     }
 }
 
@@ -64,19 +63,13 @@ fn stop(s: &State) -> Option<(&'static str, Option<String>)> {
 
 fn stop_steps(code: &str) -> Vec<&'static str> {
     match code {
-        "auth_expired" => vec![
-            "同期先の権限を確認し、再認証してください。",
-            "kakikake sync で再試行してください。",
-        ],
-        "cloud_full" => vec![
-            "同期先の空き容量を確保し、利用制限を確認してください。",
-            "kakikake sync で送信を再試行してください。",
-        ],
-        "sync_paused" => vec!["同期範囲を確認し、kakikake sync resume で再開できます。"],
+        "auth_expired" => vec![msg::sign_in(), msg::retry()],
+        "cloud_full" => vec![msg::check_quota(), msg::retry_upload()],
+        "sync_paused" => vec![msg::resume()],
         "verification_failed" => {
-            vec!["同期先とキーを確認してください。既存の保存先は初期化しないでください。"]
+            vec![msg::check_key()]
         }
-        _ => vec!["接続と同期先を確認し、kakikake sync で再試行してください。"],
+        _ => vec![msg::reconnect()],
     }
 }
 
@@ -112,28 +105,24 @@ fn purges(s: &State, report: &mut Report) -> Result<()> {
             quarantines.push(json!({
                 "quarantine_id":id, "device":device(s, &s.device), "reason":"local_changes_after_stop"
             }));
-            writeln!(report.text, "  隔離中  {id}  未送信の変更または保留があります。sync resolve {id} --preview で選択肢を確認できます。").unwrap();
+            writeln!(report.text, "{}", msg::quarantined(id)).unwrap();
         }
     }
     report.data["quarantines"] = json!(quarantines);
     report.data["erasure"] = super::erasure(s);
     let retired = s.sync.retired.len();
     if !entries.is_empty() {
-        writeln!(
-            report.text,
-            "配布停止処理中 {pending}件  配布停止済み {retired}件  完全削除は未完了です。"
-        )
-        .unwrap();
+        writeln!(report.text, "{}", msg::distribution(pending, retired)).unwrap();
         for id in s.sync.stopping.difference(&s.sync.retired) {
-            writeln!(report.text, "  処理中  {id}  登録結果は未確認").unwrap();
+            writeln!(report.text, "{}", msg::stopping(id)).unwrap();
         }
         for id in &s.sync.retired {
-            writeln!(report.text, "  配布停止済み  {id}").unwrap();
+            writeln!(report.text, "{}", msg::retired(id)).unwrap();
         }
         report.text.push_str(if git {
-            "各PCの作業ファイルやGitの過去のコミットに記録が残ります。\n"
+            msg::git_retained()
         } else {
-            "各PCの作業ファイルや同期先の旧世代、保持中のデータの消去は未確認です。\n"
+            msg::erasure_unconfirmed()
         });
     }
     report.data["purge_counts"] = json!({"stopping":pending,"retired":retired});
@@ -161,10 +150,13 @@ fn queue(s: &State, report: &mut Report) {
             let (mut scan, label) = notice(d);
             scan["ref"] = json!(id);
             scans.push(scan);
-            writeln!(report.text, "送信保留  {id}  {label}").unwrap();
+            writeln!(report.text, "{}", msg::held(id, label)).unwrap();
         }
     }
-    for (label, ids) in [("送信待ち", &pending), ("送信未確認", &unconfirmed)] {
+    for (label, ids) in [
+        (common::pending(), &pending),
+        (msg::unconfirmed_upload(), &unconfirmed),
+    ] {
         for id in ids {
             writeln!(report.text, "{label}  {id}").unwrap();
         }
@@ -199,7 +191,7 @@ fn conflicts(v: &Vault, report: &mut Report) -> Result<Vec<Value>> {
             Err(Error::Conflict) => {}
             Err(e) => return Err(e),
         }
-        writeln!(report.text, "競合中  {file}").unwrap();
+        writeln!(report.text, "{}", msg::file_conflict(file)).unwrap();
         let mut versions = Vec::new();
         for id in &refs {
             let h = &s.entry(id).ok_or(Error::Corrupt)?.h;
@@ -224,35 +216,27 @@ pub(super) fn summary(v: &Vault) -> Result<Report> {
     let root = safe(&v.state.root);
     report.data["vault_root"] = json!(root);
     report.data["vault_id"] = json!(v.state.vault);
-    report
-        .text
-        .insert_str(0, &format!("対象フォルダ  {root}\n"));
+    report.text.insert_str(0, &msg::folder(root));
     let storage = super::super::retention::storage(v)?;
     writeln!(
         report.text,
-        "履歴データベースと関連ファイル {} バイト　過去のバージョン {} バイト　整理対象 {} バイト",
-        storage["local"]["used_bytes"],
-        storage["local"]["history_bytes"],
-        storage["local"]["reclaimable_bytes"]
+        "{}",
+        msg::storage(
+            &storage["local"]["used_bytes"],
+            &storage["local"]["history_bytes"],
+            &storage["local"]["reclaimable_bytes"]
+        )
     )
     .unwrap();
     if let Some(bytes) = storage["local"]["available_bytes"].as_u64() {
-        writeln!(report.text, "データフォルダの空き容量 {bytes} バイト").unwrap();
+        writeln!(report.text, "{}", msg::available(bytes)).unwrap();
     } else {
-        report
-            .text
-            .push_str("データフォルダの空き容量は不明です。\n");
+        report.text.push_str(msg::space_unknown());
     }
-    report
-        .text
-        .push_str("整理対象のサイズは削除前のデータの合計です。実際に増える空き容量は不明です。\n");
+    report.text.push_str(msg::prune_estimate());
     match &v.state.settings.remote {
-        Some(Remote::Git(_)) => report
-            .text
-            .push_str("Gitの過去のコミットには暗号文が残ります。同期先の空きは未確認です。\n"),
-        Some(Remote::Gcs { .. }) => report
-            .text
-            .push_str("GCSの旧世代、保持設定と空きは未確認です。\n"),
+        Some(Remote::Git(_)) => report.text.push_str(msg::git_storage()),
+        Some(Remote::Gcs { .. }) => report.text.push_str(msg::gcs_storage()),
         None => (),
     }
     report.data["storage"] = storage;
@@ -262,11 +246,11 @@ pub(super) fn summary(v: &Vault) -> Result<Report> {
 
 pub(super) fn snapshot(s: &State) -> Result<Report> {
     let (scope, label) = if s.settings.remote.is_none() {
-        ("local_only", "このPCのみ")
+        ("local_only", common::local_only())
     } else if s.settings.excluded.is_empty() {
-        ("all", "記録対象の全体")
+        ("all", msg::all_tracked())
     } else {
-        ("selected", "選択した範囲")
+        ("selected", msg::selected())
     };
     let last = s.sync.last_success.map(stamp);
     let unknown = json!({"used_bytes":null,"history_bytes":null,"available_bytes":null,"reclaimable_bytes":null});
@@ -276,21 +260,12 @@ pub(super) fn snapshot(s: &State) -> Result<Report> {
         "holds":[], "quarantines":[], "recording_failures":[], "scan_failed":false,
         "storage":{"local":unknown,"cloud":unknown}
     }));
-    report
-        .text
-        .push_str("記録済みの情報を表示しています。作業ファイルは再スキャンしていません。\n");
+    report.text.push_str(msg::recorded_only());
     if !s.replacement_holds.is_empty() {
-        report.text.push_str(
-            "置換保存を毎回保留する設定があります。対象は kakikake replacement list で確認できます。\n",
-        );
+        report.text.push_str(msg::holds_configured());
     }
-    writeln!(report.text, "同期範囲  {label}").unwrap();
-    writeln!(
-        report.text,
-        "同期先との通信が最後に成功した時刻  {}",
-        when(&last)
-    )
-    .unwrap();
+    writeln!(report.text, "{}", msg::scope(label)).unwrap();
+    writeln!(report.text, "{}", msg::last_success(when(&last))).unwrap();
     let unsent = super::super::sync::Unsent::from_state(s);
     if let Some(summary) = unsent.summary() {
         writeln!(report.text, "{summary}").unwrap();
@@ -301,32 +276,29 @@ pub(super) fn snapshot(s: &State) -> Result<Report> {
         report.data["sync_stop"] = json!({"reason":code,"at":at});
         writeln!(
             report.text,
-            "同期の停止理由  {}（{code}）  {}",
-            explain(code),
-            when(&at)
+            "{}",
+            msg::stop_reason(explain(code), code, when(&at))
         )
         .unwrap();
         steps.extend(stop_steps(code));
     }
     purges(s, &mut report)?;
     if !s.sync.stopping.is_subset(&s.sync.retired) && !s.settings.paused {
-        steps.push("kakikake sync で配布停止の登録結果を再確認してください。");
+        steps.push(msg::check_stop());
     }
     queue(s, &mut report);
     let downloads = review::downloads(s, &mut report)?;
     review::holds(s, &downloads, &mut report)?;
     if s.incomplete {
         report.data["recording_failures"] = json!([{"reason":"read_failed","at":null}]);
-        report
-            .text
-            .push_str("前回の記録で確認できないファイルがありました。\n");
-        steps.push("作業ファイルを残し、読み取り権限やファイルサイズを確認してください。");
+        report.text.push_str(msg::last_scan_incomplete());
+        steps.push(msg::check_files());
     }
     if !report.data["scans"].as_array().unwrap().is_empty() {
-        steps.push("送信が保留された理由をこのPCで確認してください。");
+        steps.push(msg::check_holds());
     }
     for step in &steps {
-        writeln!(report.text, "次の操作  {step}").unwrap();
+        writeln!(report.text, "{}", msg::next_step(step)).unwrap();
     }
     report.data["next_steps"] = json!(steps);
     Ok(report)

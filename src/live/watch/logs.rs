@@ -2,6 +2,7 @@
 mod store;
 
 use super::{Error, Output, Result, model, success, sync};
+use crate::cli::i18n::{common, watch as msg};
 use crate::cli::live::scan;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -93,13 +94,11 @@ impl Event {
                 sync_interval_secs,
             } => {
                 let mode = if *notifications {
-                    "変更通知あり"
+                    msg::notifications()
                 } else {
-                    "変更通知なし、定期スキャンのみ"
+                    msg::polling()
                 };
-                format!(
-                    "自動記録を開始　{mode}　全体スキャン {interval_ms}ms　同期間隔 {sync_interval_secs}秒"
-                )
+                msg::started(mode, interval_ms, sync_interval_secs)
             }
             Self::Scan {
                 trigger,
@@ -107,40 +106,28 @@ impl Event {
                 stats,
             } => {
                 let why = match trigger {
-                    Trigger::Startup => "起動時",
-                    Trigger::Notification => "変更通知",
-                    Trigger::Periodic => "定期",
-                    Trigger::Sync => "同期前",
-                    Trigger::Shutdown => "停止時",
+                    Trigger::Startup => msg::startup(),
+                    Trigger::Notification => msg::notification(),
+                    Trigger::Periodic => msg::periodic(),
+                    Trigger::Sync => msg::before_sync(),
+                    Trigger::Shutdown => msg::shutdown(),
                 };
-                let mut msg = format!(
-                    "スキャン（{why}）　新しい記録 {}件　新しい保留 {}件",
-                    stats.captured, stats.held
-                );
+                let mut message = msg::scan(why, stats.captured, stats.held);
                 if stats.incomplete {
-                    msg.push_str("　一部未確認（partial_result）");
+                    message.push_str(msg::partial());
                 }
                 for (count, reason) in [
-                    (
-                        stats.identity_unknown,
-                        "同名ファイルの置き換え（identity_unknown）",
-                    ),
-                    (stats.deletion_pending, "削除の確認待ち（deletion_pending）"),
-                    (
-                        stats.identity_conflict,
-                        "名前と実体の不一致（identity_conflict）",
-                    ),
-                    (
-                        stats.content_withheld,
-                        "表示・送信の保留（content_withheld）",
-                    ),
+                    (stats.identity_unknown, common::replacement()),
+                    (stats.deletion_pending, msg::deletion()),
+                    (stats.identity_conflict, common::identity_conflict()),
+                    (stats.content_withheld, msg::held()),
                 ] {
                     if count > 0 {
-                        let _ = write!(msg, "　{reason} {count}件");
+                        let _ = write!(message, "{}", msg::hold_count(reason, count));
                     }
                 }
                 for reason in &stats.replacement_blocked {
-                    let _ = write!(msg, "　置換の継続を保留（{}）", reason.message());
+                    let _ = write!(message, "{}", msg::blocked(reason.message()));
                 }
                 if stats.held
                     + stats.identity_unknown
@@ -148,40 +135,40 @@ impl Event {
                     + stats.identity_conflict
                     > 0
                 {
-                    msg.push_str("　status で確認してください");
+                    message.push_str(msg::check_status());
                 }
                 match network {
-                    Network::Unconfigured => msg.push_str("　同期先なし"),
-                    Network::Paused => msg.push_str("　同期停止中（sync_paused）"),
+                    Network::Unconfigured => message.push_str(msg::unconfigured()),
+                    Network::Paused => message.push_str(msg::paused()),
                     Network::Enabled => (),
                 }
-                msg
+                message
             }
-            Self::ScanFailed { code } => format!("スキャン失敗（{code}）"),
-            Self::SyncStarted => "自動同期開始".into(),
+            Self::ScanFailed { code } => msg::scan_failed(code),
+            Self::SyncStarted => msg::sync_started().into(),
             Self::SyncFinished { stats } => {
                 let state = if stats.incomplete {
-                    "　照合は一部未確認（partial_result）"
+                    msg::sync_partial()
                 } else {
                     ""
                 };
-                format!("自動同期　同期先との通信成功{state}　{}", stats.summary())
+                msg::sync_finished(state, stats.summary())
             }
             Self::SyncFailed { code, retry_secs } => {
-                let mut msg = format!("自動同期失敗（{code}）");
+                let mut message = msg::sync_failed(code);
                 if let Some(secs) = retry_secs {
-                    let _ = write!(msg, "　{secs}秒後に再試行予定");
+                    let _ = write!(message, "{}", msg::retry(secs));
                 }
-                msg
+                message
             }
             Self::Stopped {
                 final_scan_complete: true,
-            } => "自動記録を停止　最終スキャン完了".into(),
+            } => msg::stopped().into(),
             Self::Stopped {
                 final_scan_complete: false,
-            } => "自動記録を停止　最終スキャンで確認できなかった変更があります。kakikake scan で確認してください".into(),
-            Self::Failed { code } => format!("自動記録エラー（{code}）"),
-            Self::LogGap { missed } => format!("保存できなかった動作ログ {missed}件"),
+            } => msg::stopped_incomplete().into(),
+            Self::Failed { code } => msg::failed(code),
+            Self::LogGap { missed } => msg::gap(missed),
         }
     }
 }
@@ -305,7 +292,7 @@ pub(super) fn show(dir: &Path, opts: Options, json: bool) -> Result<Output> {
         if !opts.follow {
             let mut out = output(&history, json);
             if history.is_empty() && !json && opts.lines > 0 {
-                out.stdout = "この端末には自動記録のログがまだありません。\n".into();
+                out.stdout = msg::empty().into();
             }
             return Ok(out);
         }
@@ -325,7 +312,16 @@ fn sync_log_requires_unsent_counts() {
     assert!(serde_json::from_value::<Entry>(data.clone()).is_err());
     data["unsent"] = json!({"identity_unknown":1, "identity_conflict":0, "content_withheld":0});
     let entry: Entry = serde_json::from_value(data).unwrap();
-    assert!(entry.event.message().contains("未送信"));
+    assert!(
+        crate::cli::Language::Ja
+            .scope(|| entry.event.message())
+            .contains("未送信")
+    );
+    assert!(
+        crate::cli::Language::En
+            .scope(|| entry.event.message())
+            .contains("Unsent")
+    );
     assert_eq!(json!(entry.event)["unsent"]["identity_unknown"], 1);
 }
 

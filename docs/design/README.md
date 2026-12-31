@@ -1,21 +1,23 @@
-# 設計
+# Design
 
-[全体設計](./design.md)では、1台で記録したメモを別の端末で開き、追記を元の端末へ返す流れを図で追えます。設計案には未実装の項目も含まれます。実行できる操作は[ユーザーガイド](../guide/README.md)で確認してください。
+English · [日本語](./README-ja.md)
 
-## 目的と仕様
+The [architecture diagrams](./design.md) follow a note as you record it on one device, open it on another and send an edit back. The design documents linked below are in Japanese and include proposals. Check the [user guide](../guide/README.md) for available commands.
 
-- [コンセプト](./concept.md)で、仕事を再開するときに一行の記録がどう役立つかを説明します。
-- [ユーザー仕様案](./user-spec.md)と [CLI 仕様案](./cli-spec.md)に、操作の流れ、JSON の形式、終了コード、受け入れ条件をまとめています。
-- [記録と開示の境界](./secret-access.md)で、原本へのアクセスと、検出した情報を表示・共有する条件を扱います。
+## Goals and specifications
 
-## 実装の仕組み
+- The [concept](./concept.md) explains how a single recorded line can help you pick up a task again.
+- The [user specification](./user-spec.md) and [CLI specification](./cli-spec.md) cover workflows, JSON formats, exit codes and acceptance criteria.
+- [Recording and disclosure](./secret-access.md) describes access to original files and the conditions for displaying and sharing detected information.
 
-| 調べたいこと | 読む箇所 |
+## Implementation
+
+| Topic | References |
 | --- | --- |
-| どの処理が何を担当するか | [1台の構成](./design.md#1台のpcの構成)・[Rust のモジュール](./rust-design.md#モジュールと処理の分担)・[設計例のテスト](./rust-design.md#設計例のテスト) |
-| どのデータを残すか | [履歴の型](./data-model.md#履歴と読み取りのクラス図)・[SQLite の構成](./data-model.md#ローカルの保存先)・[同期先のデータ](./data-model.md#同期先のデータ構成) |
-| ファイルを保存したときの動作 | [ファイルの検出](./implementation.md#ファイルを見つける)・[書き込みと再起動後の復旧](./implementation.md#書き込みの状態遷移) |
-| 2台の編集が重なった場合 | [現在のバージョンと競合](./implementation.md#現在のバージョンを決める)・[GitHub への同時送信](./github-storage.md#2台が同じ時点から送信した場合) |
-| 受信や削除を確認する方法 | [送信の状態遷移](./sync-protocol.md#送信の状態遷移)・[暗号化の範囲](./sync-protocol.md#暗号化と信頼の範囲)・[完全削除と復帰した端末](./sync-protocol.md#完全削除と復帰したpc) |
+| Component responsibilities | [Single-device architecture](./design.md#1台のpcの構成) · [Rust modules](./rust-design.md#モジュールと処理の分担) · [Tests for design examples](./rust-design.md#設計例のテスト) |
+| Stored data | [History types](./data-model.md#履歴と読み取りのクラス図) · [SQLite layout](./data-model.md#ローカルの保存先) · [Remote data](./data-model.md#同期先のデータ構成) |
+| Saving a file | [File discovery](./implementation.md#ファイルを見つける) · [Writes and recovery after restart](./implementation.md#書き込みの状態遷移) |
+| Concurrent edits | [Current version and conflicts](./implementation.md#現在のバージョンを決める) · [Concurrent uploads to GitHub](./github-storage.md#2台が同じ時点から送信した場合) |
+| Confirming delivery and deletion | [Upload states](./sync-protocol.md#送信の状態遷移) · [Encryption and trust](./sync-protocol.md#暗号化と信頼の範囲) · [Erasure and returning devices](./sync-protocol.md#完全削除と復帰したpc) |
 
-[ドキュメントの目次](../README.md) ／ [開発記録](../development/README.md)
+[Documentation](../README.md) · [Development](../development/README.md)

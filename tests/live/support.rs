@@ -232,7 +232,8 @@ impl Pc {
 
     pub(super) fn command(&self) -> Command {
         let mut cmd = isolated(env!("CARGO_BIN_EXE_kakikake"), self.root.parent().unwrap());
-        cmd.env("KAKIKAKE_HOME", &self.home);
+        cmd.env("KAKIKAKE_HOME", &self.home)
+            .env("KAKIKAKE_LANG", "ja");
         cmd
     }
 

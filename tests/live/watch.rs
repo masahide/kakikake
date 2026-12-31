@@ -56,6 +56,35 @@ fn recording_ready(pc: &Pc) -> bool {
 }
 
 #[test]
+fn watch_uses_the_callers_language_for_each_request_and_for_stored_logs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let pc = Pc::local(&tmp);
+    pc.local_init(&[], 0);
+    let render = |lang: &str, args: &[&str]| {
+        let out = pc
+            .command()
+            .env("KAKIKAKE_LANG", lang)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success() && out.stderr.is_empty());
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let watch = Watch::start(&pc);
+    assert!(render("en", &["status"]).contains("Working folder"));
+    assert!(render("ja", &["status"]).contains("対象フォルダ"));
+    assert!(render("ja", &["scan", "--lang=en"]).contains("New records"));
+    assert!(render("en", &["--lang", "ja", "scan"]).contains("新しい記録"));
+    drop(watch);
+    assert!(render("en", &["watch", "logs"]).contains("Automatic recording stopped"));
+    assert!(render("ja", &["watch", "logs"]).contains("自動記録を停止"));
+    assert_eq!(
+        pc.run(&["watch", "logs", "--lang=en"]),
+        pc.run(&["watch", "logs", "--lang=ja"])
+    );
+}
+
+#[test]
 fn changing_ignore_rules_while_watching_skips_known_paths_then_resumes() {
     let tmp = tempfile::tempdir().unwrap();
     let pc = Pc::local(&tmp);

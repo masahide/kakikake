@@ -10,8 +10,10 @@ use super::{
     resolve::Options,
     scan,
 };
+use crate::cli::i18n::{common, recovery as msg};
 use serde::Serialize;
 use serde_json::json;
+use std::fmt::Write;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
@@ -221,35 +223,27 @@ fn verified(v: &Vault, dir: &Path, items: &[Part]) -> Result<Vec<fs::Guard>> {
 }
 
 fn description(items: &[Part], action: &str, location: Option<&Path>, file: &str) -> String {
-    use std::fmt::Write;
-    let mut msg = format!("隔離ID  {file}  このPCの未送信分 {}件\n", items.len());
+    let mut message = msg::quarantine(file, items.len());
     for (index, item) in items.iter().enumerate() {
-        let what = if item.held {
-            "非表示・救出対象外"
-        } else {
-            &item.name
-        };
+        let what = if item.held { msg::hidden() } else { &item.name };
         writeln!(
-            msg,
-            "{}  {}  {}  {} バイト",
-            index + 1,
-            stamp(item.at),
-            what,
-            item.size
+            message,
+            "{}",
+            msg::quarantine_item(index + 1, stamp(item.at), what, item.size)
         )
         .unwrap();
     }
     if let Some(path) = location {
-        writeln!(msg, "救出先  {}", safe(&path.to_string_lossy())).unwrap();
+        writeln!(message, "{}", msg::rescue_to(safe(&path.to_string_lossy()))).unwrap();
     }
-    msg.push_str(match action {
-        "discard" => "この隔離IDの未送信の記録本文をすべて破棄します。非表示分も含みます。\n",
-        "release" => "救出済みの全件を照合し、この隔離IDの未送信の記録本文を取り除きます。\n",
-        "rescue" => "表示できる分を暗号化せず新規出力します。隔離は継続します。\n",
-        _ => "判断を保留します。--rescue <新規フォルダ> で救出し、内容を確認後に --release <救出先> で解除できます。--discard で破棄できます。\n"
+    message.push_str(match action {
+        "discard" => msg::discard(),
+        "release" => msg::release(),
+        "rescue" => msg::rescue(),
+        _ => msg::defer(),
     });
-    msg.push_str("作業ファイルは変更せず、配布停止も維持します。後で保存した変更は scan で再び隔離します。完全削除は未完了です。\n");
-    msg
+    message.push_str(msg::quarantine_note());
+    message
 }
 
 pub fn run(v: &mut Vault, args: Options, as_json: bool) -> Result<Output> {
@@ -293,7 +287,7 @@ pub fn run(v: &mut Vault, args: Options, as_json: bool) -> Result<Output> {
         "distribution_stopped":true,"erased":false,"preview":args.preview});
     if destination.is_some() {
         data["incomplete_marker"] = json!(super::destination::NOTICE);
-        message.push_str(super::destination::GUIDANCE);
+        message.push_str(msg::guidance());
     }
     if action == "defer" {
         if args.confirm.is_some() {
@@ -332,14 +326,14 @@ pub fn run(v: &mut Vault, args: Options, as_json: bool) -> Result<Output> {
         v.reserve_ticket()?;
         let ticket = v.preview("quarantine", &binding)?;
         data["confirmation_id"] = json!(ticket);
-        message.push_str(&format!("確認ID  {ticket}\n"));
+        writeln!(message, "{}", common::confirmation(&ticket)).unwrap();
     } else {
         if let Some(dest) = &destination {
             rescue(v, &items, dest)?;
             data["rescued"] = json!(items.len() - held);
-            message.push_str("救出した内容を確認してください。隔離は解除していません。\n");
+            message.push_str(msg::rescued());
             if held > 0 {
-                data["error"] = json!({"code":"partial_result","message":"非表示の記録は救出していません。隔離を維持します。"});
+                data["error"] = json!({"code":"partial_result","message":msg::partial_rescue()});
                 let mut out = success("sync", as_json, data, message);
                 out.code = 8;
                 return Ok(out);
@@ -353,7 +347,7 @@ pub fn run(v: &mut Vault, args: Options, as_json: bool) -> Result<Output> {
             v.state.epoch = id()?;
             v.remove_bodies(&items.iter().map(|i| i.block.as_str()).collect::<Vec<_>>())?;
             data["resolved"] = json!(true);
-            message.push_str("このPCでの隔離処理を完了しました。\n");
+            message.push_str(msg::quarantine_complete());
         }
     }
     Ok(success("sync", as_json, data, message))

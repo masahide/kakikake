@@ -1,7 +1,9 @@
-# Kakikake ドキュメント
+# Kakikake documentation
 
-- [ユーザーガイド](./guide/README.md)　記録、検索、同期、復元
-- [設計](./design/README.md)　仕様、データ形式、同期の仕組み
-- [開発記録](./development/README.md)　ビルド、試験手順、検証結果
+English · [日本語](./README-ja.md)
 
-[インストール](../README.md#インストール)
+- [User guide](./guide/README.md) covers recording changes, searching history, syncing and restoring files.
+- [Design](./design/README.md) describes the specifications, data formats and sync protocol.
+- [Development](./development/README.md) includes build instructions, test procedures and results.
+
+[Install Kakikake](../README.md#install)

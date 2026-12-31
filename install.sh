@@ -10,6 +10,8 @@ version=v0.1.0-preview.1
 notice=THIRD-PARTY-NOTICES.txt
 notice_sha=e340d09a864c433bd5b5765e33a951b761543cbb05d87934eab601bdbc8b8f89
 guide_sha=691b03f4a98f7a70a6c4755293f29d255993bfe81e1b024c9bba0b0e032d770c
+# The unfilled preview template predates the English guide.
+guide_en_sha=
 receipt=.kakikake-preview
 fail() { printf 'Kakikake: %s\n' "$*" >&2; exit 1; }
 exists() { [ -e "$1" ] || [ -L "$1" ]; }
@@ -192,8 +194,12 @@ make_receipt() {
     guide=$(metadata "$1/README-ja.md") || return 1
     licenses=$(metadata "$1/$notice") || return 1
     marker=$(metadata "$1/$receipt") || return 1
-    printf 'Kakikake %s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n' \
-        "$version" "$archive_sha" "$path_id" "$directory" "$binary" "$guide" "$licenses" "$marker"
+    if [ -n "$guide_en_sha" ]; then
+        guide_en=$(metadata "$1/README.md") || return 1
+    fi
+    printf 'Kakikake %s\n' "$version"
+    printf '%s\n' "$archive_sha" "$path_id" "$directory" "$binary" "$guide" \
+        ${guide_en_sha:+"$guide_en"} "$licenses" "$marker"
 }
 
 matches() {
@@ -202,10 +208,17 @@ matches() {
     case "$info" in "$user_id:700:"*) ;; *) return 1 ;; esac
     for entry in "$1"/* "$1"/.[!.]* "$1"/..?*; do
         exists "$entry" || continue
-        case "${entry##*/}" in kakikake|README-ja.md|"$notice"|"$receipt") ;; *) return 1 ;; esac
+        case "${entry##*/}" in
+            kakikake|README-ja.md|"$notice"|"$receipt") ;;
+            README.md) [ -n "$guide_en_sha" ] || return 1 ;;
+            *) return 1 ;;
+        esac
     done
     file_matches "$1/kakikake" 700 "$binary_sha" || return 1
     file_matches "$1/README-ja.md" 600 "$guide_sha" || return 1
+    if [ -n "$guide_en_sha" ]; then
+        file_matches "$1/README.md" 600 "$guide_en_sha" || return 1
+    fi
     file_matches "$1/$notice" 600 "$notice_sha" || return 1
     expected=$(make_receipt "$1") || return 1
     expected_sha=$(printf '%s\n' "$expected" | digest) || return 1
@@ -431,7 +444,7 @@ cleanup() {
     # Only files in this invocation's private staging area. No recursive deletion.
     if [ -d "$stage" ] && [ ! -L "$stage" ]; then
         if [ -d "$payload" ] && [ ! -L "$payload" ]; then
-            rm -f "$payload/$receipt" "$payload/$notice" "$payload/README-ja.md" "$payload/kakikake"
+            rm -f "$payload/$receipt" "$payload/$notice" "$payload/README-ja.md" ${guide_en_sha:+"$payload/README.md"} "$payload/kakikake"
             rmdir "$payload" || printf 'Staging files remain in %s\n' "$stage" >&2
         fi
         rm -f "$stage/$asset"
@@ -494,9 +507,9 @@ install_preview() {
     [ "$actual" = "$archive_sha" ] || fail 'Archive SHA-256 mismatch. Nothing installed.'
     mkdir "$payload"
     check_data_locations "$stage"
-    tar -xzf "$stage/$asset" -C "$payload" kakikake README-ja.md "$notice" || fail 'Cannot extract archive.'
+    tar -xzf "$stage/$asset" -C "$payload" kakikake README-ja.md ${guide_en_sha:+"README.md"} "$notice" || fail 'Cannot extract archive.'
     chmod 700 "$payload/kakikake"
-    chmod 600 "$payload/README-ja.md" "$payload/$notice"
+    chmod 600 "$payload/README-ja.md" ${guide_en_sha:+"$payload/README.md"} "$payload/$notice"
     make_receipt "$payload" > "$payload/$receipt"
     matches "$payload" || fail 'Extracted files do not match the preview.'
     if exists "$dest"; then fail 'A destination appeared. Nothing overwritten.'; fi
@@ -506,7 +519,9 @@ install_preview() {
     matches "$dest" || fail "Cannot verify the installed files. Do not run them. Inspect $dest"
     publish_path
     printf 'Installed Kakikake %s at %s\n' "$version" "$dest"
-    printf 'No watcher or sync started. See %s/README-ja.md\n' "$dest"
+    guide_name=README-ja.md
+    if [ -n "$guide_en_sha" ]; then guide_name=README.md; fi
+    printf 'No watcher or sync started. See %s/%s\n' "$dest" "$guide_name"
 }
 
 # Keep the call last so a partial transfer cannot start the installation.

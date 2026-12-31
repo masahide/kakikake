@@ -39,11 +39,14 @@ namespace KakikakePreview {
         throw $platformError
     }
     $version = 'v0.1.0-preview.1'
+    # The unfilled preview template predates the English guide.
+    $englishGuideHash = ''
     $hashes = [ordered]@{
         'README-ja.md' = '3cbd8c2fa3a31d1f5993b628257fbb092d56d009d5583afd9fca6fadd7bf82cf'
         'THIRD-PARTY-NOTICES.txt' = 'e340d09a864c433bd5b5765e33a951b761543cbb05d87934eab601bdbc8b8f89'
         'kakikake.exe' = '0c3674c154daae013e3d889bd27e95eb737bd6e478cb364628f1f7d540c1cced'
     }
+    if ($englishGuideHash) { $hashes['README.md'] = $englishGuideHash }
     $receipt = '.kakikake-install'
     $names = @($hashes.Keys) + $receipt
     # Compare components before opening anything, including absent directories.
@@ -517,6 +520,7 @@ namespace KakikakePreview {
     }
     # End of shared checks.
 
+    $guideName = if ($englishGuideHash) { 'README.md' } else { 'README-ja.md' }
     $archiveHash = 'c3714eab7c2e1705422d321dab496d3dbec0b1580e2d799f906ecb4a9c734ca7'
     function Get-ReleaseBytes {
         Add-Type -AssemblyName System.Net.Http
@@ -719,7 +723,7 @@ namespace KakikakePreview {
                 }
                 Install-Command
                 "Kakikake $version already verified in $dest"
-                'Open README-ja.md for usage instructions. No recording, watcher or sync was started.'
+                "Open $guideName for usage instructions. No recording, watcher or sync was started."
                 return
             }
         } elseif (!$default -or $pins.Count -ne $parts.Length - 1) {
@@ -764,7 +768,7 @@ namespace KakikakePreview {
             }
         }
         # Only publish the executable when all four private files are verified.
-        foreach ($name in 'README-ja.md', 'THIRD-PARTY-NOTICES.txt', $receipt, 'kakikake.exe') {
+        foreach ($name in @($names -cne 'kakikake.exe') + 'kakikake.exe') {
             [KakikakePreview.Create]::Publish($streams[$name].SafeFileHandle, $name)
         }
         Assert-Members
@@ -789,5 +793,5 @@ namespace KakikakePreview {
         foreach ($pin in $storagePins) { $pin.Dispose() }
     }
     "Kakikake $version installed in $dest"
-    'Open README-ja.md for usage instructions. No recording, watcher or sync was started.'
+    "Open $guideName for usage instructions. No recording, watcher or sync was started."
 }

@@ -1,31 +1,31 @@
-# 開発記録
+# Development
 
-[バージョンごとの検証結果と未確認点](./current-iteration.md)から、対象の OS を確認できます。各記録の試験条件やコマンドは当時のものです。現在の操作手順は[ユーザーガイド](../guide/README.md)にあります。
+English · [日本語](./README-ja.md)
 
-[ソースからビルドする](./build.md) ／ [配布ファイルを作る](./build.md#github-actions-で配布ファイルを作る) ／ [開発者向けの再現手順](#開発者向けの再現手順)
+[Build from source](./build.md) · [Package a release with GitHub Actions](./build.md#package-a-release-with-github-actions) · [Verify release files](./release-validation.md) · [Reproduce tests](#reproduce-tests)
 
-## 実機での検証と配布
+See [results and open questions by version](./current-iteration.md) for the platforms covered. Historical reports and trial scripts are in Japanese. Their commands and conditions reflect the builds tested at the time. For current instructions, see the [user guide](../guide/README.md).
 
-| 記録 | 確認した内容 |
+## Platform tests and distribution
+
+| Report | What the tests cover |
 | --- | --- |
-| [初期ビルドの検証](./live-validation.md) | Windows 上での保存、履歴の照合、別環境への同期 |
-| [M3 の検証](./live-maintenance-validation.md) | Windows・WSL Ubuntu・Mac 間の同期、復元、隔離、履歴整理。Windows の自動記録中に発生した保存の競合 |
-| [Windows M4 の自動記録と保存](./live-windows-watch-validation.md) | M3 で競合した保存と置換の再試験、自動記録の継続と再起動 |
-| [配布ファイルの検証](./release-validation.md) | GitHub Actions の成果物の照合とインストール・削除の確認 |
-| [同期パックの比較](./sync-packs.md) | 1,000 件の転送量、GCS リクエスト数、1 件の読み取り、障害時の再試行 |
+| [Early builds](./live-validation.md) | Saving on Windows, checking history and syncing to another environment |
+| [M3](./live-maintenance-validation.md) | Sync, recovery, quarantine, history pruning across Windows, WSL Ubuntu and Mac, and conflicting saves during automatic recording on Windows |
+| [Windows M4](./live-windows-watch-validation.md) | Retests of M3 save conflicts and replacements, continued recording and restarts |
+| [Release verification](./release-validation.md) | Checking GitHub Actions artifacts, installation and removal |
+| [Sync pack comparison](./sync-packs.md) | Transfer sizes for 1,000 changes, GCS requests, reading a single change and retrying failures |
 
-## 開発者向けの再現手順
+## Reproduce tests
 
-以下は動作を再現するためのスクリプトです。通常の利用には[ユーザーガイド](../guide/README.md)を使ってください。
+- [Recover an overwritten line](./trials/history.md) checks importing existing files and searching history on each platform.
+- [Registration, editing and Git sync on Windows](./trials/windows-vault.md) includes an example of preparing a folder to receive the sync key on a second device.
+- Test archives include the applicable instructions for [automatic recording on Windows](./trials/windows-watch.md), [recovery and history pruning on Windows](./trials/windows-maintenance.md) or [recording and sync on Ubuntu and macOS](./trials/unix.md).
 
-- [上書き前の一行を取り出す](./trials/history.md)では、既存ファイルの取り込みと履歴検索を各 OS で確認します。
-- [Windows の登録・追記と Git 同期](./trials/windows-vault.md)には、2 台目で同期キーを受け取るフォルダの作成例もあります。
-- 試験用アーカイブには、[Windows の自動記録](./trials/windows-watch.md)、[Windows の復元と履歴整理](./trials/windows-maintenance.md)、[Ubuntu と macOS の記録と同期](./trials/unix.md)のうち対象の手順を同梱します。
+## Prototypes and research
 
-## 試作と調査
+- [Feasibility tests](./verification.md) describe the early Python prototype and link to its code.
+- [Reading prototypes](./r1-r4.md) document early history, search and text retrieval tests.
+- [Product comparisons](./memory-product-comparison.md) and [task resumption experiments](./resumption-experiments.md) examine the effort involved in finding an earlier line and picking up a task again.
 
-- [実装前の技術検証](./verification.md)に、Python の試作で行ったテストと当時のコードへのリンクがあります。
-- [読み取り試作の記録](./r1-r4.md)に、初期の一覧、検索、原文参照の試験結果を残しています。
-- [既存製品との比較](./memory-product-comparison.md)と[作業再開の実験計画](./resumption-experiments.md)では、過去の一行を見つけて仕事を再開するまでの手間を扱います。
-
-[ドキュメントの目次](../README.md) ／ [設計](../design/README.md) ／ [過去の作業記録](../../tasks/README.md)
+[Documentation](../README.md) · [Design](../design/README.md) · [Historical records](../../tasks/README.md)

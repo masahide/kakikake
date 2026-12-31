@@ -1,29 +1,31 @@
-# この端末だけで記録する
+# Record changes on this device
 
-[インストール](../../README.md#インストール)したら、記録したいフォルダを一つ選びます。[複数の端末で同期する](./sync.md)場合は、最初の登録方法が変わります。
+English · [日本語](./first-use-ja.md)
 
-## フォルダを登録する
+Once you [install Kakikake](../../README.md#install), choose a folder for your notes. If you plan to [sync across devices](./sync.md), follow the registration steps in the sync guide instead.
 
-次のどちらかを一度だけ実行します。`$HOME` は自分のホームフォルダ、`PC` は履歴に表示する端末名です。
+## Register a folder
 
-**新しいフォルダで始める**ときは、次のコマンドで `notes` を作成して登録します。
+Run one of the following commands once. `$HOME` is your home directory. `PC` is the name that will appear in the history for this device.
+
+**To start with a new folder**, create and register `notes`.
 
 ```sh
 kakikake vault init "$HOME/notes" --device PC
 ```
 
-**すでにファイルが入っている場合**は、`notes-copy` を手元のフォルダ名に置き換えます。`--include-existing` で今ある[対象ファイル](./notes.md#記録するファイル)を最初の履歴に取り込みます。
+**To start with existing files**, replace `notes-copy` with the name of your folder. `--include-existing` records an initial version of each [supported file](./notes.md#files-kakikake-records).
 
 ```sh
 kakikake vault init "$HOME/notes-copy" --device PC --include-existing
 ```
 
-## 自動記録を始める
+## Start automatic recording
 
 ```sh
 kakikake watch start
 ```
 
-あとは登録したフォルダに、普段のエディタでメモを保存します。次に `kakikake log` を開くと、保存したファイルと変更内容が一覧に出ます。
+Save a note in the registered folder using your usual editor. Run `kakikake log` to see the file and what changed.
 
-[履歴を読む](./README.md#以前の文章を探す) ／ [自動記録を止める](./README.md#自動記録を管理する) ／ [複数のフォルダを使う](./README.md#フォルダを選ぶ)
+[Read your history](./README.md#find-an-earlier-version) · [Stop automatic recording](./README.md#manage-automatic-recording) · [Use multiple folders](./README.md#choose-a-folder)

@@ -13,8 +13,10 @@ use super::{
     storage::Remote,
     sync,
 };
+use crate::cli::i18n::{common, setup as msg};
 use serde_json::json;
 use std::{
+    fmt::Write,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -304,11 +306,7 @@ fn registered(root: &Path, json: bool) -> Result<Output> {
         "vault",
         json,
         json!({"vault_id":s.vault,"device":s.device_name(),"recorded":s.versions.len(),"backend":kind,"watching":false}),
-        format!(
-            "{} に登録しました（{kind}）。記録 {}件\n自動記録を始めるには kakikake watch start を実行してください。\n",
-            safe(s.device_name()),
-            s.versions.len()
-        ),
+        msg::registered(safe(s.device_name()), kind, s.versions.len()),
     ))
 }
 
@@ -347,18 +345,17 @@ fn list(json: bool) -> Result<Output> {
         text.push('\n');
     }
     if items.is_empty() && unreadable == 0 {
-        text.push_str("登録済みのフォルダはありません。\n");
+        text.push_str(msg::no_folders());
     }
     let mut data = json!({"items":items, "unreadable":unreadable});
     if unreadable != 0 {
-        data["error"] =
-            json!({"code":"partial_result", "message":"一部の登録を読み取れませんでした。"});
+        data["error"] = json!({"code":"partial_result", "message":msg::unreadable_folders()});
     }
     let mut out = success("vault", json, data, text);
     if unreadable != 0 {
         out.code = 8;
         if !json {
-            out.stderr = format!("登録を {unreadable} 件読み取れませんでした。\n");
+            out.stderr = msg::unreadable_count(unreadable);
         }
     }
     Ok(out)
@@ -454,22 +451,21 @@ pub fn run(selected: Option<PathBuf>, setup: Setup, json: bool) -> Result<Output
             }
             let rules = v.state.ignore.custom_count();
             let excluded = if next.excluded.is_empty() {
-                "指定なし".to_string()
+                msg::none().to_string()
             } else {
-                safe(&next.excluded.join("、"))
+                safe(&next.excluded.join(common::list_separator()))
             };
-            let mut message = format!(
-                "デフォルトのメモ  {}\n標準で記録しない項目  ドットで始まる名前、一時ファイル、{} など\n.kakikakeignore  {rules} 件のルール\n同期だけを除外（--exclude）  {excluded}\n",
-                safe(next.default_path.as_deref().unwrap_or("未設定")),
-                ignore::DIRECTORIES.join("、"),
+            let mut message = msg::scope(
+                safe(next.default_path.as_deref().unwrap_or(msg::not_set())),
+                ignore::DIRECTORIES.join(common::list_separator()),
+                rules,
+                excluded,
             );
             if next.remote.is_some() {
-                message.push_str(
-                    "--exclude で除外中のバージョンは、対象に戻しても自動送信しません。現在のバージョンを送るには kakikake vault scope --send-current <バージョンID> --preview を使います。\n除外前に送信したバージョンは同期先に残ります。\n",
-                );
+                message.push_str(msg::scope_history());
             }
             if let Some(id) = &ticket {
-                message.push_str(&format!("確認ID  {id}\n"));
+                writeln!(message, "{}", common::confirmation(id)).unwrap();
             }
             Ok(success(
                 "vault",
@@ -550,17 +546,13 @@ fn allow_current(
     if preview {
         v.reserve_ticket()?;
         let ticket = v.preview("send-current", &binding)?;
-        let msg = format!(
-            "除外していた {} の現在のバージョン {reference}（{} バイト）だけを {backend} への送信対象に戻します。過去のバージョンは送信しません。\n確認ID  {ticket}\n",
-            safe(&h.path),
-            h.size
-        );
+        let message = msg::send_current(safe(&h.path), reference, h.size, backend, &ticket);
         return Ok(success(
             "vault",
             json,
             json!({"ref": reference, "path":h.path,"size":h.size,"backend":backend,
             "send_excluded_history":false,"confirmation_id":ticket}),
-            msg,
+            message,
         ));
     }
     v.confirm("send-current", &binding, confirm.ok_or(Error::Confirm)?)?;
@@ -572,6 +564,6 @@ fn allow_current(
         "vault",
         json,
         json!({"ref":reference, "cloud":{"state":"pending"},"paused":v.state.settings.paused}),
-        format!("{reference} を送信待ちにしました。到着は status で確認できます。\n"),
+        msg::queued(reference),
     ))
 }

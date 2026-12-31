@@ -12,6 +12,7 @@ use super::{
     resolve, scan,
     storage::{Backend, Head, Remote},
 };
+use crate::cli::i18n::{common, sync as msg};
 use catalog::Catalog;
 use serde_json::json;
 use std::{path::Path, sync::atomic::AtomicBool, time::Duration};
@@ -71,15 +72,9 @@ impl Unsent {
 
     fn reasons(&self) -> impl Iterator<Item = (&'static str, usize)> {
         [
-            (
-                "同名ファイルの置き換え（identity_unknown）",
-                self.identity_unknown,
-            ),
-            (
-                "名前と実体の不一致（identity_conflict）",
-                self.identity_conflict,
-            ),
-            ("内容の検出（content_withheld）", self.content_withheld),
+            (common::replacement(), self.identity_unknown),
+            (common::identity_conflict(), self.identity_conflict),
+            (msg::withheld(), self.content_withheld),
         ]
         .into_iter()
         .filter(|(_, n)| *n > 0)
@@ -88,9 +83,9 @@ impl Unsent {
     pub(super) fn summary(&self) -> Option<String> {
         let reasons = self
             .reasons()
-            .map(|(reason, n)| format!("{reason} {n}件"))
+            .map(|(reason, n)| msg::reason_count(reason, n))
             .collect::<Vec<_>>();
-        (!reasons.is_empty()).then(|| format!("保留のため未送信　{}", reasons.join("　")))
+        (!reasons.is_empty()).then(|| msg::unsent(reasons.join(common::column_separator())))
     }
 }
 
@@ -100,14 +95,11 @@ impl Stats {
     }
 
     pub(super) fn summary(&self) -> String {
-        let mut msg = format!(
-            "送信 {}件　受信 {}件　反映 {}件　競合 {}件",
-            self.sent, self.received, self.applied, self.conflicts
-        );
+        let mut message = msg::summary(self.sent, self.received, self.applied, self.conflicts);
         if let Some(held) = self.unsent.summary() {
-            msg.push_str(&format!("　{held}　kakikake status で確認してください"));
+            message.push_str(&msg::check_holds(held));
         }
-        msg
+        message
     }
 }
 
@@ -143,12 +135,12 @@ pub fn command(
                 "sync",
                 json,
                 json!({"paused":true}),
-                "同期を停止しました。ローカルでの記録は続けられます。\n".to_string(),
+                msg::paused().to_string(),
             ));
         }
     }
     let stats = sync_locked(root, false, gap, |_| {})?;
-    let msg = format!("{}\n", stats.summary());
+    let message = format!("{}\n", stats.summary());
     let mut payload = json!({"sent":stats.sent,"received":stats.received,"applied":stats.applied,"conflicts":stats.conflicts,"paused":false,"unsent":stats.unsent});
     if let Some(step) = stats.next_step() {
         payload["next_step"] = json!(step);
@@ -156,14 +148,14 @@ pub fn command(
     if stats.incomplete {
         let (code, key, note) = Error::Partial.info();
         payload["error"] = json!({"code":key,"message":note});
-        let mut out = success("sync", json, payload, msg);
+        let mut out = success("sync", json, payload, message);
         out.code = code;
         if !json {
             out.stderr = format!("{note}\n");
         }
         return Ok(out);
     }
-    Ok(success("sync", json, payload, msg))
+    Ok(success("sync", json, payload, message))
 }
 pub(super) fn background(
     root: &Path,
@@ -452,9 +444,9 @@ pub fn purge(
             .collect::<Vec<_>>();
         let devices = c.devices.values().collect::<Vec<_>>();
         let why = if matches!(remote, Remote::Git(_)) {
-            "過去の Git コミットとキャッシュの消去は確認できません。"
+            msg::git_erasure()
         } else {
-            "GCS のオブジェクト・旧世代・保持期間内のデータの消去は確認できません。"
+            msg::gcs_erasure()
         };
         return Ok(success(
             "vault",
@@ -463,8 +455,8 @@ pub fn purge(
             "visible_refs":visible,"devices":devices,"backend":remote.kind(),"device_acks":null,
             "erasure":super::status::erasure_details(&v.state,true),
             "action":"stop_distribution","deletes_working_files":false}),
-            format!(
-                "このファイルの同期済みバージョン（{count}件）の配布を停止します。各PCの作業ファイルと履歴データベースは残ります。\n表示できるバージョン  {}\n登録端末  {}\n{why}\n確認ID  {token}\n",
+            msg::stop_distribution(
+                count,
                 visible
                     .iter()
                     .map(|s| s.as_str())
@@ -474,7 +466,9 @@ pub fn purge(
                     .iter()
                     .map(|s| super::error::safe(s))
                     .collect::<Vec<_>>()
-                    .join("、")
+                    .join(common::list_separator()),
+                why,
+                token,
             ),
         ));
     }
@@ -510,7 +504,6 @@ pub fn purge(
         "vault",
         json,
         json!({"file_id":file,"stopped":true,"erased":false,"erasure":super::status::erasure(&v.state)}),
-        "配布停止を登録しました。作業ファイルや同期先の履歴は残っており、完全消去は未完了です。\n"
-            .into(),
+        msg::distribution_stopped().into(),
     ))
 }

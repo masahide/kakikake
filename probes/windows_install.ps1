@@ -130,7 +130,7 @@ param(
         return $reply
     }
     function Test-Installation([string]$Path) {
-        Assert-Trial ([IO.Directory]::GetFileSystemEntries($Path).Count -eq 4) 'three entries and installation receipt'
+        Assert-Trial ([IO.Directory]::GetFileSystemEntries($Path).Count -eq 5) 'four entries and installation receipt'
         Assert-Trial ([IO.File]::Exists([IO.Path]::Combine($Path, $receipt))) 'receipt'
         foreach ($name in $files.Keys) {
             Assert-Trial ((Get-Digest ([IO.Path]::Combine($Path, $name))) -eq $files[$name]) $name
@@ -446,7 +446,7 @@ param(
             [IO.File]::WriteAllText($sentinel, 'keep')
             Test-Refusal 'existing management child' $site
             Assert-Trial ([IO.File]::ReadAllText($sentinel) -ceq 'keep' -and
-                [IO.Directory]::GetFileSystemEntries($site).Length -eq 5) 'four files and management area intact'
+                [IO.Directory]::GetFileSystemEntries($site).Length -eq 6) 'five files and management area intact'
             [IO.File]::Delete($sentinel)
             [IO.Directory]::Delete($planned, $false)
             foreach ($homePath in @(
@@ -802,7 +802,7 @@ param(
         $env:KAKIKAKE_INSTALL_DIR = $custom.Replace('\','/') + '/'
         Invoke-Trial 'same absolute path with forward slashes' $true 0
         $env:KAKIKAKE_INSTALL_DIR = $custom
-        foreach ($name in 'README-ja.md','kakikake.exe','THIRD-PARTY-NOTICES.txt',$receipt) {
+        foreach ($name in 'README.md','README-ja.md','kakikake.exe','THIRD-PARTY-NOTICES.txt',$receipt) {
             $itemPath = [IO.Path]::Combine($custom, $name)
             $original = [IO.File]::ReadAllBytes($itemPath)
             $original[0] = $original[0] -bxor 1
@@ -814,7 +814,7 @@ param(
             [IO.File]::Move($itemPath, $moved)
             Test-Refusal "missing $name" $custom
             if ($name -eq 'THIRD-PARTY-NOTICES.txt') {
-                Invoke-Trial 'remainder after missing notices' $false 0 -Uninstall -Message 'No removal started.*3 item.*kakikake\.exe'
+                Invoke-Trial 'remainder after missing notices' $false 0 -Uninstall -Message 'No removal started.*4 item.*kakikake\.exe'
             }
             [IO.File]::Copy($moved, $itemPath)
             Test-Refusal "replaced by same bytes $name" $custom

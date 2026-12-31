@@ -1,10 +1,12 @@
-# Windows での停止・復旧試験
+# Windows interruption and recovery tests
 
-Windows のローカル NTFS、Python 3.12 以降、オフラインでビルドできる Rust stable と MSVC が必要。Python の外部パッケージは不要。試験用の実行ファイルや作業データは保管対象から外す。
+English · [日本語](./README-ja.md)
 
-## 実行方法
+Use local NTFS on Windows, Python 3.12 or later, stable Rust with dependencies available offline, and MSVC. The probes use only the Python standard library. Keep test executables and working data out of version control.
 
-信頼できるこのリポジトリのルートから PowerShell で実行する。作業用には、ローカルディスクに試験専用のディレクトリを用意する。ネットワークドライブや再解析ポイントを使わない。
+## Run the probe
+
+Start PowerShell at the root of a trusted checkout. Use a dedicated local test directory. Avoid network drives and reparse points.
 
 ```powershell
 $python = (Get-Command python.exe).Source
@@ -14,81 +16,83 @@ $probe = @("-I", "-B", "-X", "utf8", ".\probes\windows_recovery\recovery.py", "-
 & $python @probe --run
 ```
 
-提出されたソースのコピーからビルドする場合は、`--source` にコピーの絶対パス、`--sha256` にその `files.sha256` の期待 SHA-256、`--work` にコピーの外の作業ディレクトリを指定する。一覧の各行は「SHA-256小文字16進、半角空白2個、相対パス」で、区切りは `/` とする。通常の作業ツリーからの実行では `--sha256` は省略し、実行の前後でビルド入力が一致することを確認する。
+For a submitted source snapshot, set `--source` to its absolute path, `--sha256` to the expected SHA-256 of its `files.sha256` and `--work` to a directory outside the snapshot. Each manifest line has a lowercase hexadecimal SHA-256, two spaces and a relative path using `/`. For a working tree, omit `--sha256`. The probe checks that build inputs match before and after the run.
 
-- `--check` は読み取りとメモリ内の検査のみ。提出されたソースでは一覧と個別のハッシュを、すべての実行で各停止位置の一意性、98件の期待値を確認する。文脈が変わった場合は停止箇所を再確認する。`tests/` はコピーしない。
-- `--run` は同じ検査の後、`--work` 直下に新しい `trial-*/` を作る。`src/` の Rust ファイルと `src/live/help.txt`、`Cargo.toml`、`Cargo.lock`、`rust-toolchain.toml`、`docs/design/rust-design.md` だけを個別コピーする。再解析ポイント、コピー元ファイルのハードリンク、バージョンの違いを拒否する。`cargo build --offline --locked --release` でビルドし、依存関係の取得は行わない。
-- `stop.exe` は停止位置と予約IDを通知する変更だけを入れたビルド。別のコピーから作る `observer.exe` は `status` だけに用いる。開いた履歴データベースの読取結果、SQLite の整合性、製品の `sync::transfer::eligible` の戻り値を確認する。`observer` 側だけに観測用の関数とモジュールの可視性変更がある。送信処理、自動記録、ネットワーク、Git、外部認証は使わない。
-- `cases-*/<ケース名>/` ごとに空の `vault` と `home`、作業用の `probe` を分ける。全子プロセスで `KAKIKAKE_HOME` を当該 `home` の絶対パスに固定し、引数もその Vault に限定する。環境変数は許可したものだけで作り直す。試験入力は合成した短いテキストだけ。標準入出力、本文、キー、実際のIDは集計結果に出さない。
-- 実行終了後、提出されたソースのハッシュを再照合する。`trial-*/` 内の `inputs.sha256`、`stop.sha256`、`observer.sha256`、`cases-*/results.jsonl` が照合用。結果は1行1ケースで、終了0は全期待値一致。ビルドと実ファイルを含む検証用フォルダは再利用しない。作業終了後の整理はこの実行で作成したフォルダに限定する。
+- `--check` reads the inputs and runs checks in memory. It verifies the manifest and individual hashes for submitted snapshots. In every mode it checks that each stop site is unique and verifies expectations for 98 cases. Review the stop sites if their context changes. The probe skips `tests/`.
+- `--run` performs the same checks and creates a new `trial-*/` under `--work`. It copies only Rust files under `src/`, `src/live/help.txt`, `src/live/help-ja.txt`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` and `docs/design/rust-design.md`. It rejects reparse points, hard-linked source files and version mismatches. It builds with `cargo build --offline --locked --release`.
+- `stop.exe` adds only the stop marker and reserved ID reporting. A separate copy produces `observer.exe` for `status`. This build alone adds observation functions and changes module visibility to read the history database, check SQLite integrity and call `sync::transfer::eligible`. The recovery probe uses no transfers, automatic recording, network, Git or external authentication.
+- Every `cases-*/<case>/` gets separate, empty `vault` and `home` directories and a `probe` workspace. Child processes receive a restricted environment, an absolute `KAKIKAKE_HOME` for that case and arguments limited to that vault. Only short synthetic texts are used. Summaries omit standard input and output, contents, keys and actual IDs.
+- The probe rechecks source hashes after the run. Inspect `inputs.sha256`, `stop.sha256`, `observer.sha256` and `cases-*/results.jsonl` in the trial directory. Results have one line per case. Exit code 0 means all expectations matched. Use a fresh directory each time and limit cleanup to directories created by that run.
 
-## 停止位置
+## Stop sites
 
-検証用 CLI をシェルなしの `Popen` で直接起動する。子が所定の位置でマーカーを書き終えて待機したときだけ、親がその子のハンドルに対して `kill()` を実行する。Windows では `TerminateProcess` による強制終了。正常終了、タイムアウト、マーカー違い、停止時の応答出力は失敗とする。親ディレクトリを固定する製品の処理と干渉しないようにマーカーは `vault` の兄弟ディレクトリに置く。
+The parent starts the test CLI directly with `Popen`, without a shell. After the child writes the expected marker and waits, the parent calls `kill()` on that child's handle, invoking `TerminateProcess` on Windows. Normal exit, timeout, a mismatched marker or a response at the stop point fails the case. The marker lives in a sibling of `vault` to avoid interfering with directory handles held by Kakikake.
 
-| マーカー | 停止時点 | 変更しない場合の期待値 |
-|---|---|---|
-| `prepared` | 予定ID、予定本文、操作を履歴データベースに確定した直後 | `scan` は書き込まない。同一依頼の再送で予定IDを使う |
-| `writing` | 排他取得、照合、実体IDと開始状態を確定した直後 | 書き込み前のままでも保留 |
-| `partial` | 同じハンドルで書く部分の前半だけを書いた直後 | 半端な内容を保全して保留 |
-| `flushed` | フラッシュと全バイト再読の後、最終確定の前 | 予定IDの確定のみ |
-| `db_in_progress` | 最終状態の SQL 実行後、トランザクションのコミット前 | 永続状態は `writing`。予定IDの確定のみ |
-| `done` | 完了コミット後、最初の応答作成前 | 再送に予約済みIDを返す |
-| `stage` | 空の一時ファイルを排他作成して実体IDを保存する前 | 正式名なし。`prepared` のまま。明示再送で新しい一時ファイルから作成 |
-| `saved` | 一時ファイルの実体ID保存後、正式名への切り替え前 | 正式名なし。`prepared` と実体IDが残り、復旧で保留 |
-| `published` | `publish_new` の成功直後 | 正式名の空ファイル。`prepared` と実体IDが残り、復旧で保留 |
-| `created` | 正式名での作成後にルートを再確認し、書き込み前の照合に入る直前 | `published` と同じ。リネーム・ロック試験にも使う |
+| Marker | Stop point | Expected result with no further changes |
+| --- | --- | --- |
+| `prepared` | Planned ID, content and operation committed to the history database | `scan` leaves the file alone. Replaying the request uses the planned ID. |
+| `writing` | Exclusive access, checks, file identity and initial state confirmed | Hold even if writing has yet to begin. |
+| `partial` | First half of the write completed on the same handle | Preserve the partial contents and hold. |
+| `flushed` | Flush and full readback completed, before final commit | Finalize only the planned ID. |
+| `db_in_progress` | Final SQL executed, before transaction commit | Durable state remains `writing`. Finalize only the planned ID. |
+| `done` | Completion committed, before the first response | Return the reserved ID on replay. |
+| `stage` | Empty temporary file created exclusively, before saving its identity | No final name. State stays `prepared`. Explicit replay starts with a new temporary file. |
+| `saved` | Temporary file identity saved, before publication | No final name. Keep `prepared` and the identity. Hold on recovery. |
+| `published` | Immediately after `publish_new` succeeds | Empty file at the final name. Keep `prepared` and the identity. Hold on recovery. |
+| `created` | Root rechecked after creation, before pre-write checks | Same as `published`. Also used in rename and lock tests. |
 
-## 照合するもの
+## Checks
 
-1. `vault init <空のroot> --device A --json` でローカル専用、記録0件、自動記録なしを確認。追記時だけ `add --new memo.md --stdin --request-id base-q0` で元のバージョンを用意する。停止対象は `--vault <root> add --new memo.md` または `--vault <root> add --to <元バージョンID>` に `--stdin --request-id recovery-q1 --json` を付ける。
-2. 既存プローブの6停止点 × 新規と追記 × 復旧の2経路で24件。`scan` 先行時は復旧前の `status` も調べる。再送先行時は停止と同じ依頼の再送の間に別の CLI を起動しない。全コマンドの前後でファイルの有無、全バイト、ボリューム・ファイル番号と作成時刻、更新時刻を確認する。新規作成と明示的な再開以外の再書き込みを拒否する。
-3. 追加20件は外部編集、同一実体で元の内容に戻した場合、消失、同名・同内容の別実体への置換、応答だけを失った後の保存、作成先の出現、`created` の境界。外部変更では可能なときに元の更新時刻も戻す。`prepared` の追記元が変われば `stale_ref`。新規作成の予定先にファイルがあれば予定と全バイトが同じでも `blocked`。
-4. 同一依頼を2回再送し、完了なら予約ID、`replayed=true`、`local_only` を比較する。保留なら終了1の `io_error`、取消なら終了6の `stale_ref`、同一依頼IDで入力を変えた場合は終了6の `request_id_reused`。`scan` を繰り返し、`status`、`status --path memo.md`、`log`、`show`、履歴データベースで照合する。
-5. 保留なら `write_in_doubt` と保留ID、照合不能、送信情報なし、履歴に記録予定のバージョンがなく送信対象もないことを確認する。変更前・予定・観測内容を別々に照合し、観測可能だった内容は別の暗号文から復号した後のハッシュを比較する。ファイル消失時は観測内容なし。完了後の別の編集は独立したバージョンとして残し、元の依頼で巻き戻さない。
+1. Run `vault init <empty-root> --device A --json` and check for local-only mode, zero records and no watcher. For appends, create the original version with `add --new memo.md --stdin --request-id base-q0`. Interrupt `--vault <root> add --new memo.md` or `--vault <root> add --to <original-version-id>` with `--stdin --request-id recovery-q1 --json`.
+2. Six original stop sites, two operations and two recovery paths give 24 cases. The scan-first path also checks `status` before recovery. The replay-first path runs no other CLI command between interruption and replay. Before and after each command, check existence, full contents, volume and file numbers, and creation and modification times. Allow writes only for creation and explicit resumption.
+3. Another 20 cases cover external edits, restoring the original bytes on the same file, disappearance, replacement with identical name and bytes, saves after losing a response, a newly occupied destination and the `created` boundary. Restore the original modification time where possible. A changed append source at `prepared` yields `stale_ref`. An occupied new-file destination yields `blocked` even when bytes match.
+4. Replay each request twice. For completion, compare the reserved ID, `replayed=true` and `local_only`. Expect exit 1 and `io_error` for a hold, exit 6 and `stale_ref` for cancellation, and exit 6 and `request_id_reused` for changed input under the same request ID. Repeat `scan` and compare `status`, `status --path memo.md`, `log`, `show` and the database.
+5. For holds, check `write_in_doubt`, the hold ID, unavailable verification, absence of transfer information, and absence of the planned version from history and transfer candidates. Check prior, planned and observed contents separately. Compare hashes after decrypting the separately stored observation when readable. A missing file has no observation. Later edits after completion keep their own version across replays.
 
-同じ内容でファイルが置き換わった場合は、追記の準備後と完了後の両方で既定の動作と `replacement hold --path memo.md` を比較する。既定では同じ内容を重複して記録せず、保留を設定した場合だけ候補の確認を求める。書き込み途中で実体が変わった場合の `write_in_doubt` は別に確認する。
+For replacement with identical contents after append preparation or completion, compare default handling with `replacement hold --path memo.md`. The default avoids duplicate versions. The hold policy requires review. Check `write_in_doubt` separately for identity changes during a write.
 
-## ロック中に復旧する追加12件
+## Recovery under locks
 
-新規作成中に停止して空ファイルが残った場合、作成前に停止して別のアプリがファイルを置いた場合、既存ファイルへの追記をフラッシュして停止した場合を調べる。それぞれに `scan` 先行と再送先行、次の2種類のハンドルを組み合わせる。
+Twelve cases cover an empty file after interrupted creation, a file placed by another app before creation, and a flushed append. Each case combines scan-first or replay-first recovery with one of two handles.
 
-- `busy` は親プロセスが `r+b` で開いたままにする。Windows の共有制約で製品の `FILE_SHARE_READ` 指定と両立しない。
-- `exclusive` は親プロセスが `CreateFileW` の共有なしで開く。どちらの試験も親のハンドルでは書き込まず、コマンドの前後にそのハンドルで全バイトと実体を調べる。
+- `busy` keeps an `r+b` handle open in the parent, incompatible with Kakikake's `FILE_SHARE_READ`.
+- `exclusive` opens with `CreateFileW` and no sharing. In both variants the parent checks all bytes and the identity through that handle before and after each command and never writes through it.
 
-新規作成の復旧では読み取り不能の時点で `blocked`、再送なら終了1と `io_error` が期待値。読み取れない内容を観測済みとして保存しない。ロック解除後も保留を続け、再送、繰り返しの `scan` で勝手に履歴や送信候補に加えない。追記の対照ではロック中は `writing` を維持し、解除後に同じ実体と全バイトを再照合して記録予定のバージョンを確定する。
+An unreadable new file becomes `blocked`. Replay returns exit 1 and `io_error`. Unreadable contents remain unobserved. Releasing the lock, replaying or repeating `scan` must leave the hold in place and the file outside history and transfer candidates. The append control stays in `writing` under lock, then rechecks identity and all bytes before finalizing the planned version.
 
-## リネームと範囲変更の追加20件
+## Renames and scope changes
 
-リネーム12件では、強制終了した子とは別の親プロセスから `memo.md` を同一Vaultの `moved.md` にリネームする。操作前後で実体ID、作成・更新時刻、全バイトの一致を調べる。未完了の実体を新しいバージョンとして記録せず、送信候補に含めないことを期待する。
+In 12 rename cases the parent renames `memo.md` to `moved.md` within the same vault after terminating the child. Check identity, timestamps and all bytes before and after. Incomplete files must stay out of history and transfer candidates.
 
-- 新規作成の `created`、`writing`、`partial` と既存追記の `writing`、`partial` について、停止直後と読み取り可能な状態で保留した後を比較する。
-- `created` で停止して別プロセスの排他ロック中に保留した場合と、`replacement hold` を設定した追記先を完了後に置き換えて候補にした場合も調べる。
-- `scan` の記録数、`log`、履歴データベース中の実体IDの有無、別名の送信可否、同一依頼を2回再送した後の状態を `results.jsonl` の `details` に残す。
-- リネームした未完了の操作16件では、最後に `sync resolve` の `--cancel` をプレビューし、確認IDで取り下げて再走査する。リネーム先がローカルのバージョンとして一度だけ残り、送信対象に入らないことを照合する。
+- Compare immediate renames with renames after a readable hold for `created`, `writing` and `partial` on creation and `writing` and `partial` on append.
+- Also test a hold under an external exclusive lock at `created` and a replacement candidate after completing an append with `replacement hold`.
+- Record scan counts, `log`, database identities, transfer eligibility under the new name and state after two replays in `details` in `results.jsonl`.
+- In the 16 incomplete rename cases across the suite, preview `sync resolve` with `--cancel`, confirm with the preview ID and rescan. The renamed file must appear exactly once as a local version and stay ineligible for transfer.
 
-範囲変更8件では、新規作成と追記の各4停止点で `vault scope --exclude memo.md` と `--include memo.md` を順にプレビューして確定する。世代が2つ進み、依頼時の世代は残ること、開始前の古い予定は取り消され、途中なら保留されること、確定した未送信のバージョンは範囲を戻しても非公開であることを検査する。
+Eight scope cases preview and confirm `vault scope --exclude memo.md` followed by `--include memo.md` at four stop sites each for creation and append. The generation advances twice while the request retains its original generation. Stale plans cancel before writing and go on hold during writing. Finalized unsent versions stay private when scope is restored.
 
-## 新規作成の追加20件
+## Additional creation cases
 
-- `stage`、`saved`、`published` で停止して `scan` 先行と同一依頼の再送先行を比較する。正式名に切り替える前は同じディレクトリに `.kakikake-<32桁の小文字16進>.tmp` が1個だけあり、空であることを確認する。残った一時ファイルは上書きせず、記録や送信の対象にならない。`published` の直後は正式名だけが存在する。
-- `published` で停止後の削除を両経路で試し、勝手に再作成しないことを調べる。リネームは直後、保留後、排他中の保留後、以前の同名ファイルを削除してからの作成、停止後に別実体として再作成して保留した後の5件。
-- 新規・追記で同一パスに削除直後に別実体を作る4件と、以前のファイルを削除してから新しいファイルを作成する3件を含む。NTFS が以前の作成時刻を引き継いでもファイル番号は区別する。履歴データベースの ID がある場合は、Windows で実測したボリューム番号とファイル番号の組をハッシュにして照合する。
-- `--case` で指定したケースのみ再実行できる。次の例はリネームの再現2件と対照1件、正式名への切り替え直後の再現2件を指定する。
+Twenty more cases check publication and file identity.
+
+- Stop at `stage`, `saved` and `published` and compare scan-first and replay-first recovery. Before publication, expect exactly one empty `.kakikake-<32 lowercase hex digits>.tmp` in the same directory. Leftover temporary files stay untouched and outside history and transfers. Only the final name exists after publication.
+- Test deletion after `published` on both paths and check that the file stays absent. Five rename cases cover immediate rename, rename after a hold, a hold under exclusive lock, creation after deleting a prior file of the same name and a hold after recreating the file with a new identity.
+- Four cases recreate a different file at the same path immediately after deletion during creation or append. Three cases create a new file after deleting an earlier one. Distinguish file numbers even when NTFS preserves creation time. Compare any database identity with the hash of the measured Windows volume and file numbers.
+- Use `--case` to repeat individual cases. This example runs two rename reproductions, one control and two cases immediately after publication.
 
 ```powershell
 & $python @probe --run --case new-created-immediate-move --case new-created-locked-move --case new-created-held-move --case new-published-immediate-move --case new-published-locked-move
 ```
 
-対象はプロセスの強制終了。電源断、ディスク障害、実リモートへの転送、バックグラウンドプロセスとの競合は検証しない。送信可否はローカルの送信候補判定を直接確認した結果であり、実際の送信を示さない。
+These tests cover forced process termination. Power loss, disk failure, actual remote transfers and races with background processes are outside their scope. Transfer eligibility refers to the local candidate check only.
 
-## 出力中断のテスト
+## Output interruptions
 
-[output_interruption.py](./output_interruption.py) はエクスポート、バックアップ、復元、隔離した編集の救出・解除・破棄を対象に、28か所の停止位置を使って100件を確認する。出力途中のファイルや未完了マーカー、確定前のキー、同じ出力先への再試行、元の記録の保護を調べる。同期先にはケースごとにローカルの Git リポジトリを使う。
+[output_interruption.py](./output_interruption.py) checks 100 cases at 28 stop sites during export, backup, restore, and rescue, release or disposal of quarantined edits. Checks cover partial files, incomplete markers, uncommitted keys, retries at the same destination and preservation of original records. Each case uses its own local Git remote.
 
 ```powershell
 python -I -B -X utf8 .\probes\windows_recovery\output_interruption.py --check
 python -I -B -X utf8 .\probes\windows_recovery\output_interruption.py --run
 ```
 
-`--check` は停止位置を確認する。`--run` は `target/output-checks/` 以下に新しい作業フォルダを作り、通常動作と中断用の実行ファイルを別々にビルドする。
+`--check` validates the stop sites. `--run` creates a fresh workspace under `target/output-checks/` and builds separate normal and interruptible executables.

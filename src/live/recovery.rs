@@ -15,9 +15,13 @@ use super::{
     model::*,
     op, scan,
 };
+use crate::cli::i18n::{common, recovery as msg};
 use plan::{Include, Item, Plan};
 use serde_json::json;
-use std::path::{Path, PathBuf};
+use std::{
+    fmt::Write,
+    path::{Path, PathBuf},
+};
 use zeroize::Zeroizing;
 
 #[derive(clap::Args)]
@@ -159,10 +163,7 @@ pub fn run(selected: Option<&Path>, cmd: Command, json: bool) -> Result<Output> 
                     "restore",
                     json,
                     json!({"ref":reference,"path":h.path,"recorded_at":stamp(h.at),"bytes":data.len(),"sync_started":false}),
-                    format!(
-                        "{} の記録を別の場所に復元しました。同期は開始していません。\n",
-                        stamp(h.at)
-                    ),
+                    msg::restored(stamp(h.at)),
                 ));
             }
             let from = args.from.as_deref().ok_or(Error::Invalid)?;
@@ -280,8 +281,8 @@ fn backup_id(ticket: &str) -> String {
 fn identify_backup(result: Result<Output>, vault: &str, json: bool) -> Result<Output> {
     let step = match &result {
         Ok(_) => None,
-        Err(Error::OpUnavailable) => Some("1Password CLI を起動できず、復元キーは保存されませんでした。元の記録を残し、実行環境を確認してから新しい出力先にバックアップを作成してください。".to_owned()),
-        Err(_) => Some(format!("暗号化した出力と元の記録を残してください。再作成せず、1Password で「Kakikake Backup {vault}」を探し、その Document ID を --op-document に指定して kakikake backup verify を実行してください。")),
+        Err(Error::OpUnavailable) => Some(msg::op_unavailable().to_owned()),
+        Err(_) => Some(msg::op_uncertain(vault)),
     };
     let mut out = result.unwrap_or_else(|e| e.output("backup", json));
     if json {
@@ -292,10 +293,9 @@ fn identify_backup(result: Result<Output>, vault: &str, json: bool) -> Result<Ou
         }
         out.stdout = format!("{data}\n");
     } else if let Some(step) = step {
-        out.stderr
-            .push_str(&format!("バックアップID  {vault}\n{step}\n"));
+        writeln!(out.stderr, "{}\n{step}", msg::backup_id(vault)).unwrap();
     } else {
-        out.stdout.push_str(&format!("バックアップID  {vault}\n"));
+        writeln!(out.stdout, "{}", msg::backup_id(vault)).unwrap();
     }
     Ok(out)
 }
@@ -326,7 +326,6 @@ fn write_index(dir: &mut Plaintext<'_>, plan: &Plan) -> Result<()> {
 type Preview<'a> = (&'a str, &'a Destination, Option<&'a KeyTarget<'a>>);
 
 fn report(command: &str, plan: &Plan, preview: Option<Preview<'_>>, json: bool) -> Result<Output> {
-    use std::fmt::Write;
     let failed_restore = command == "restore" && plan.omissions.contains_key("backup_unreadable");
     let mut data = json!({
         "items":plan.items,"bytes":plan.bytes(),"omissions":plan.omissions,
@@ -340,34 +339,36 @@ fn report(command: &str, plan: &Plan, preview: Option<Preview<'_>>, json: bool) 
     }
     writeln!(
         message,
-        "履歴 {}　削除したファイルの記録 {}",
-        if plan.include.history {
-            "あり"
-        } else {
-            "なし"
-        },
-        if plan.include.deleted {
-            "含む"
-        } else {
-            "含めない"
-        }
+        "{}",
+        msg::options(
+            if plan.include.history {
+                msg::with_history()
+            } else {
+                msg::without_history()
+            },
+            if plan.include.deleted {
+                msg::with_deleted()
+            } else {
+                msg::without_deleted()
+            }
+        )
     )
     .unwrap();
     message.push_str(match command {
-        "backup" => "暗号化バックアップの記録を確認します。\n",
-        "vault" => "このPCで記録済みのバージョンが対象です。未記録の変更は含みません。\n",
-        _ => "復元元にない未送信の編集は戻せません。\n",
+        "backup" => msg::check_backup(),
+        "vault" => msg::export_scope(),
+        _ => msg::restore_scope(),
     });
     if let Some((ticket, dest, key)) = preview {
         let path = dest.path.to_str().ok_or(Error::Invalid)?;
         data["confirmation_id"] = json!(ticket);
         data["to"] = json!(path);
-        writeln!(message, "出力予定  {}", safe(path)).unwrap();
+        writeln!(message, "{}", msg::destination(safe(path))).unwrap();
         if let Some(KeyTarget::File(key)) = key {
             let file = key.path.to_str().ok_or(Error::Invalid)?;
             data["key_file"] = json!(file);
-            writeln!(message, "復元キーの保存先  {}", safe(file)).unwrap();
-            message.push_str("作成後はバックアップと復元キーを指定して kakikake backup verify を実行してください。\n");
+            writeln!(message, "{}", msg::key_file(safe(file))).unwrap();
+            message.push_str(msg::verify_file());
             data["verify_with_key_file"] = json!(true);
         } else if let Some(KeyTarget::Password(op)) = key {
             let account = op.op_account.as_deref().ok_or(Error::NeedInput)?;
@@ -376,26 +377,16 @@ fn report(command: &str, plan: &Plan, preview: Option<Preview<'_>>, json: bool) 
             data["op_account"] = json!(account);
             data["op_vault"] = json!(vault);
             data["backup_id"] = json!(id);
-            writeln!(
-                message,
-                "復元キーの保存先  1Password  アカウント {account}  保管庫 {vault}"
-            )
-            .unwrap();
-            writeln!(message, "バックアップID  {id}").unwrap();
-            message.push_str("このバックアップ専用の復元キーを新しい Document に保存します。作成後は Document ID を指定して kakikake backup verify を実行してください。\n");
+            writeln!(message, "{}", msg::op_location(account, vault)).unwrap();
+            writeln!(message, "{}", msg::backup_id(id)).unwrap();
+            message.push_str(msg::op_verify());
         } else {
-            message.push_str("暗号化されていないファイルを出力します。\n");
-            message.push_str(super::destination::GUIDANCE);
+            message.push_str(msg::plaintext());
+            message.push_str(msg::guidance());
         }
-        writeln!(message, "確認ID  {ticket}").unwrap();
+        writeln!(message, "{}", common::confirmation(ticket)).unwrap();
     }
-    writeln!(
-        message,
-        "対象バージョン数 {}  データサイズ {} バイト  同期は開始しません",
-        plan.items.len(),
-        plan.bytes()
-    )
-    .unwrap();
+    writeln!(message, "{}", msg::versions(plan.items.len(), plan.bytes())).unwrap();
     for i in &plan.items {
         writeln!(
             message,
@@ -407,19 +398,19 @@ fn report(command: &str, plan: &Plan, preview: Option<Preview<'_>>, json: bool) 
         .unwrap();
     }
     for (reason, count) in &plan.omissions {
-        writeln!(message, "確認が必要  {}  {count}件", safe(reason)).unwrap();
+        writeln!(message, "{}", msg::omitted(safe(reason), count)).unwrap();
     }
     if working::needs_scan(plan) {
-        let step = "未記録の変更があるか、作業ファイルを読み取れませんでした。出力には記録済みのバージョンだけが含まれます。元のPCで保存を終え、ファイルを読める状態にしてから scan と status を実行し、--preview で再確認してください。";
+        let step = msg::needs_scan();
         data["next_step"] = json!(step);
         writeln!(message, "{step}").unwrap();
     }
     let partial = preview.is_none() && !plan.omissions.is_empty();
     if partial {
-        data["error"] = json!({"code":"partial_result","message":"欠落または競合があります。出力と対象外の理由を確認してください。"});
+        data["error"] = json!({"code":"partial_result","message":msg::partial()});
     }
     if failed_restore {
-        message.push_str("バックアップの欠損があるため出力先は作成していません。\n");
+        message.push_str(msg::failed_restore());
     }
     let mut out = success(command, json, data, message);
     if partial {

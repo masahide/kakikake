@@ -8,6 +8,7 @@ use super::{
     model::*,
     scan,
 };
+use crate::cli::i18n::sync as msg;
 use serde_json::json;
 use std::{
     collections::BTreeSet,
@@ -421,9 +422,9 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
             }))
         .then(|| safe(&path));
         let notice = if args.cancel && !candidates.is_empty() {
-            "候補の保留を取り下げ、記録済みのバージョンを残します。削除は別に確認します。\n"
+            msg::cancel_candidate()
         } else if private && !args.cancel {
-            "このバージョンは同期対象外です。\n"
+            msg::private()
         } else {
             ""
         };
@@ -431,12 +432,14 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
             "sync",
             json,
             json!({"confirmation_id":token,"resolution":kind,"path":display,"file_id":f,"heads":ids,"candidates":candidates.len(),"writes":active.len(),"private":private}),
-            format!(
-                "{}  {kind}  現在の候補 {}件　置換候補 {}件　保留した操作 {}件\n{notice}確認ID  {token}\n",
+            msg::resolution(
                 display.as_deref().unwrap_or(&f),
+                kind,
                 ids.len(),
                 candidates.len(),
-                active.len()
+                active.len(),
+                notice,
+                token,
             ),
         ));
     }
@@ -478,9 +481,9 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
             json,
             json!({"resolved":true,"cancelled":true,"file_id":f,"deletion_pending":before.is_some()}),
             if !candidates.is_empty() {
-                "候補の保留を取り下げました。記録済みのバージョンは残っています。削除の判断は status で確認してください。\n".into()
+                msg::candidate_cleared().into()
             } else {
-                "未完了の書き込みを取り消しました。ファイルには触れていません。\n".into()
+                msg::write_cancelled().into()
             },
         ));
     }
@@ -627,6 +630,6 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
         "sync",
         json,
         json!({"resolved":true,"file_id":result_file,"ref":result_id}),
-        format!("指定した判断を記録しました。  {result_id}\n"),
+        msg::resolved(result_id),
     ))
 }

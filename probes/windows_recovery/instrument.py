@@ -58,7 +58,7 @@ def snapshot(source, bundle):
                     "reparse in src")
             if path.is_dir():
                 stack.append(path)
-            elif path.suffix == ".rs" or path == root / "src/live/help.txt":
+            elif path.suffix == ".rs" or path in (root / "src/live/help.txt", root / "src/live/help-ja.txt"):
                 paths.append(path.relative_to(root).as_posix())
     files = {p: guarded(root / p).read_bytes() for p in sorted(paths)}
     if bundle is not None:

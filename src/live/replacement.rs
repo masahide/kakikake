@@ -8,8 +8,10 @@ use super::{
     model::*,
     resolve, scan,
 };
+use crate::cli::i18n::{common, sync as msg};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::fmt::Write;
 use std::{
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
@@ -30,12 +32,12 @@ pub enum Blocked {
 impl Blocked {
     pub fn message(&self) -> &'static str {
         match self {
-            Self::Manual => "この場所の置換保存は毎回確認する設定",
-            Self::ObservationGap => "監視・読み取りの空白",
-            Self::OtherName => "別名で旧ファイル番号を検出",
-            Self::UnverifiedBase => "基準のバージョンまたは名前の競合",
-            Self::ParentChanged => "元の親フォルダを確認できず",
-            Self::ChangedAgain => "照合中に再変更",
+            Self::Manual => msg::manual(),
+            Self::ObservationGap => msg::gap(),
+            Self::OtherName => msg::other_name(),
+            Self::UnverifiedBase => msg::unverified_base(),
+            Self::ParentChanged => msg::parent_changed(),
+            Self::ChangedAgain => msg::changed_again(),
         }
     }
 }
@@ -218,8 +220,7 @@ pub fn run(root: &Path, options: Replacement, json: bool, gap: &AtomicBool) -> R
         Action::Hold(t) => (t, true),
         Action::Auto(t) => (t, false),
         Action::List => {
-            let mut text =
-                String::from("この端末で置換保存を毎回保留する場所（フォルダは直下のみ）\n");
+            let mut text = String::from(msg::rules());
             let rules = v
                 .state
                 .replacement_holds
@@ -291,21 +292,17 @@ pub fn run(root: &Path, options: Replacement, json: bool, gap: &AtomicBool) -> R
         v.save()?;
         None
     };
-    let verb = if hold {
-        "毎回保留する"
-    } else {
-        "自動判定に戻す"
-    };
-    let mut text = format!(
-        "この端末で置換保存を{verb}  --{} {}{}\n",
+    let verb = if hold { msg::hold() } else { msg::auto() };
+    let mut text = msg::replacement(
+        verb,
         rule.label(),
         safe(&rule.path),
-        if folder { "（直下のみ）" } else { "" }
+        if folder { msg::direct_children() } else { "" },
     );
     if let Some(id) = &token {
-        text.push_str(&format!("確認ID  {id}\n"));
+        writeln!(text, "{}", common::confirmation(id)).unwrap();
     } else {
-        text.push_str("設定を更新しました。既存の保留は変わりません。\n");
+        text.push_str(msg::updated());
     }
     Ok(success(
         "replacement",

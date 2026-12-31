@@ -1,6 +1,6 @@
 # Windows での登録と同期の試験手順
 
-初期の試用 ZIP と開発ビルドで使った PowerShell 7 の例です。普段の操作は [Kakikake の使い方](../../guide/README.md)を参照してください。
+初期の試用 ZIP と開発ビルドで使った PowerShell 7 の例です。普段の操作は [Kakikake の使い方](../../guide/README-ja.md)を参照してください。
 
 ## ローカルで試す
 
@@ -12,7 +12,7 @@
 
 以下は開発時の確認例です。プレビューを確認するときは同梱の `README-ja.md` を使ってください。
 
-PowerShell 7 でリポジトリのルートを開きます。[Rust とビルドツール](../build.md#rustの開発環境)を用意し、次の例で実行ファイルを作ります。
+PowerShell 7 でリポジトリのルートを開きます。[Rust とビルドツール](../build-ja.md#rustの開発環境)を用意し、次の例で実行ファイルを作ります。
 
 ```powershell
 cargo build --release --locked
@@ -65,7 +65,7 @@ $body | & $kk --vault $notes add --to $id --stdin --confirm $plan.confirmation_i
 
 ## 別の端末と同期する
 
-[同期の準備](../../guide/sync.md#github-で同期する)を済ませます。外部に送らずに確認する場合は[ローカル Git](#ローカルでgitを試す)の指定を使ってください。試験対象の実行ファイルを `$kk` に設定し、各端末で `KAKIKAKE_HOME` に未使用の専用フォルダを指定します。
+[同期の準備](../../guide/sync-ja.md#github-で同期する)を済ませます。外部に送らずに確認する場合は[ローカル Git](#ローカルでgitを試す)の指定を使ってください。試験対象の実行ファイルを `$kk` に設定し、各端末で `KAKIKAKE_HOME` に未使用の専用フォルダを指定します。
 
 ### 1台目
 

@@ -1,5 +1,6 @@
 //! 1Password CLI の Document だけを扱う。キーの受け渡しはバイナリのパイプに限る。
 use super::{Error, Output, Result, crypto::Key};
+use crate::cli::i18n::setup as msg;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{
@@ -212,10 +213,8 @@ impl Options {
             data["op_document"] = json!(document);
             out.stdout = format!("{data}\n");
         } else {
-            out.stdout.push_str(&format!(
-                "1Password  アカウント {}  保管庫 {}  Document {}\n",
-                scope.account, scope.vault, document
-            ));
+            out.stdout
+                .push_str(&msg::document(scope.account, scope.vault, document));
         }
         Ok(out)
     }

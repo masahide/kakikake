@@ -79,14 +79,21 @@ class PackageTests(unittest.TestCase):
         files = package.assemble(self.info, self.binaries, b"licenses")
         self.assertEqual(len(files), 8)
         self.assertEqual(files.pop("SHA256SUMS"), release.checksums(files))
-        manual = package.guide(self.info)
-        self.assertIn(version.encode(), manual)
-        self.assertIn(self.info["commit"].encode(), manual)
+        manuals = package.guides(self.info)
+        self.assertEqual(set(manuals), {"README.md", "README-ja.md"})
+        for name, source, alternate in (("README.md", "help.txt", "README-ja.md"),
+                                        ("README-ja.md", "help-ja.txt", "README.md")):
+            manual = manuals[name].decode()
+            self.assertIn(version, manual)
+            self.assertIn(f"/blob/{self.info['commit']}/docs/guide/{name}", manual)
+            self.assertIn(f"](./{alternate})", manual)
+            help_text = (build_release.ROOT / "src/live" / source).read_text(encoding="utf-8")
+            self.assertIn(help_text.strip(), manual)
         for _, exe, suffix in release.TARGETS.values():
             name = f"kakikake-{version}-{suffix}"
             archive = files[name]
             windows = suffix.endswith(".zip")
-            contents = {exe: self.binaries[suffix], "README-ja.md": manual, release.NOTICES: b"licenses"}
+            contents = {exe: self.binaries[suffix], **manuals, release.NOTICES: b"licenses"}
             self.assertEqual(release.unpack(archive, contents, windows), contents)
             for op in ("install", "uninstall"):
                 script = files[op + (".ps1" if windows else ".sh")].decode()
@@ -165,17 +172,18 @@ class ReleaseTests(unittest.TestCase):
             release.verify(self.folder, self.expected, "../version")
 
     def test_readme_uses_latest_but_scripts_pin_their_archives(self):
-        readme = (build_release.ROOT / "README.md").read_text(encoding="utf-8")
-        for name in release.scripts_for(True) + release.scripts_for(False):
-            url = "https://github.com/masahide/kakikake/releases/latest/download/" + name
-            with self.subTest(script=name):
-                self.assertNotIn(b"/releases/latest/", self.assets[name])
-                if name == "install.sh":
-                    self.assertIn(f"curl -fsSL {url} | sh", readme.splitlines())
-                elif name.endswith(".sh"):
-                    self.assertRegex(readme, rf"curl [^\n]*-\w*L\w* [^\n]*{re.escape(url)} \| sh")
-                else:
-                    self.assertIn(f"irm -UseBasicParsing {url} | iex", readme)
+        for filename in release.GUIDES:
+            readme = (build_release.ROOT / filename).read_text(encoding="utf-8")
+            for name in release.scripts_for(True) + release.scripts_for(False):
+                url = "https://github.com/masahide/kakikake/releases/latest/download/" + name
+                with self.subTest(readme=filename, script=name):
+                    self.assertNotIn(b"/releases/latest/", self.assets[name])
+                    if name == "install.sh":
+                        self.assertIn(f"curl -fsSL {url} | sh", readme.splitlines())
+                    elif name.endswith(".sh"):
+                        self.assertRegex(readme, rf"curl [^\n]*-\w*L\w* [^\n]*{re.escape(url)} \| sh")
+                    else:
+                        self.assertIn(f"irm -UseBasicParsing {url} | iex", readme)
         self.verify(self.expected)
 
     def test_scripts_must_match_the_archive(self):
@@ -226,7 +234,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_changed_contents_even_with_matching_manifest(self):
         name = next(n for n in self.assets if n.endswith(".zip"))
-        members = ["kakikake.exe", "README-ja.md", release.NOTICES]
+        members = ["kakikake.exe", "README.md", "README-ja.md", release.NOTICES]
         files = release.unpack(self.assets[name], members, True)
         for member in members:
             package = release.pack({**files, member: b"changed"}, True)
@@ -242,9 +250,11 @@ class ReleaseTests(unittest.TestCase):
         binary = sample_binaries()["windows-x64.zip"]
         name = next(n for n in self.assets if n.endswith(".zip"))
         self.assertEqual(release.windows_executable(self.assets[name]), binary)
-        incomplete = {"kakikake.exe": binary, "README-ja.md": b"readme"}
-        with self.assertRaisesRegex(ValueError, "archive layout"):
-            release.windows_executable(release.pack(incomplete, True))
+        files = release.unpack(self.assets[name], ["kakikake.exe", *release.GUIDES, release.NOTICES], True)
+        for missing in (*release.GUIDES, release.NOTICES):
+            incomplete = {key: data for key, data in files.items() if key != missing}
+            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, "archive layout"):
+                release.windows_executable(release.pack(incomplete, True))
 
     def test_archive_links(self):
         buf = BytesIO()

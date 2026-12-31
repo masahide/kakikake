@@ -35,7 +35,7 @@ fn check_view(
     assert_eq!(item["next_line"], json!(next));
     assert!(item.get("is_excerpt").is_none());
 
-    let plain = render(false);
+    let plain = crate::cli::Language::Ja.scope(|| render(false));
     let numbered: Vec<_> = plain
         .lines()
         .filter_map(|s| {

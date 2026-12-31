@@ -32,7 +32,13 @@ In [development builds](./docs/development/build.md), run `kakikake --lang en --
 
 ## Get started
 
-Choose how you want to register your first folder.
+Run the setup wizard in a terminal. Use the arrow keys and Enter to choose a working folder and sync options.
+
+```sh
+kakikake setup
+```
+
+See [Setup and automation](./docs/guide/setup.md) for GitHub, 1Password, resuming setup and commands for AI agents.
 
 - [Record changes on this device](./docs/guide/first-use.md)
 - [Sync across devices with GitHub](./docs/guide/sync.md)

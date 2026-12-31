@@ -2,7 +2,7 @@ Kakikake  ファイルの変更を記録し、以前のバージョンを開く
 使い方  kakikake [--lang ja|en] [--vault <フォルダ>] <コマンド> [--json]
 表示言語  日本語は --lang ja、English は --lang en。環境変数 KAKIKAKE_LANG でも指定できます。
 
-はじめに
+はじめに   kakikake setup で対話式の設定（自動化は setup --help）
   vault init <フォルダ> --device <端末名>  この端末で記録を始める
   vault join                               別の端末から同期に参加する
   vault list で登録一覧、vault current で今の場所で選ばれるフォルダを確認

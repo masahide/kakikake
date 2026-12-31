@@ -1,3 +1,28 @@
+pub(super) const SETUP: &str = r#"Kakikake  セットアップ
+
+  kakikake setup                         対話形式で設定
+  kakikake setup init <フォルダ>          ローカル記録または同期を開始
+  kakikake setup join <フォルダ>          既存の同期に参加
+  kakikake setup status <フォルダ>        登録状況と自動記録を確認
+  kakikake setup resume <フォルダ>        保存済みキーを照合して再開
+  kakikake setup doctor                  Git・gh・1Password CLI を診断
+  kakikake setup reset <フォルダ> --dry-run
+  kakikake setup reset <フォルダ> --vault-id <ID> --yes
+
+自動化には --non-interactive --json を使います。--dry-run で予定を表示、
+--yes で最終確認を省略します。reset は端末の登録と履歴を退避します。
+
+  kakikake setup init notes --github OWNER/REPO --create-private-repo --1password --include-existing --watch
+  kakikake setup join notes --github OWNER/REPO --1password --watch
+
+端末名は --device <名前> で変更できます。--github は gh と非公開リポジトリを使います。
+SSH 接続は --ssh、ローカル Git は --git <ベアリポジトリの絶対パス> を指定します。
+キーは --key-file <パス> または --1password で指定します。自動選択を変更する場合は
+--op-account <ID>、--op-vault-name <名前> または --op-vault <ID>、参加と再開には
+--op-document <ID>、CLI 指定には --op-exe <絶対パス> を使います。
+resume は作成済みの Document を確認します。未作成と確認した場合だけ --op-create を追加します。
+"#;
+
 pub(super) const VAULT: &str = r#"Kakikake  作業フォルダの登録と管理
 
   kakikake vault list     この端末で登録したフォルダの一覧

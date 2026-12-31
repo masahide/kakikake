@@ -3,6 +3,7 @@ mod add;
 mod crypto;
 mod destination;
 mod error;
+mod external;
 mod fs;
 mod help;
 mod ignore;
@@ -34,6 +35,7 @@ use crate::cli::i18n::setup as msg;
 pub(super) use recovery::{Backup, Restore};
 pub(super) use replacement::Replacement;
 use serde_json::json;
+pub(super) use setup::guided::Guided;
 use std::{
     ffi::OsString,
     io::Read,
@@ -65,6 +67,12 @@ pub(super) fn run(
     served: Option<Served<'_>>,
     json: bool,
 ) -> Result<Output> {
+    if let Command::Setup(options) = cmd {
+        if served.is_some() || selected.is_some() {
+            return Err(Error::Invalid);
+        }
+        return Ok(options.run(json));
+    }
     if matches!(cmd, Command::Restore(_) | Command::Backup(_)) {
         if served.is_some() {
             return Err(Error::Invalid);

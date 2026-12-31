@@ -67,6 +67,17 @@ impl Store {
             } else if !self.lose_reply {
                 write!(socket, "{}", json!({"id":id})).unwrap();
             }
+        } else if request == b"list" {
+            self.calls.push("list");
+            let docs: Vec<_> = self
+                .docs
+                .iter()
+                .map(|(id, body)| {
+                    let vault = std::str::from_utf8(&body[4..36]).unwrap();
+                    json!({"id":id, "title":format!("Kakikake Sync {vault}")})
+                })
+                .collect();
+            serde_json::to_writer(socket, &docs).unwrap();
         } else if request.len() == 26 {
             self.calls.push("get");
             if let Some(body) = self.docs.get(std::str::from_utf8(request).unwrap()) {
@@ -522,6 +533,129 @@ fn lost_backup_reply_leaves_a_verifiable_encrypted_backup_and_recovery_step() {
     assert!(!dir.exists());
     op.calls(&["create", "get"]);
     check_files(tmp.path());
+}
+
+#[test]
+fn guided_setup_recovers_lost_reply_and_joins_without_copying_ids() {
+    let f = Fixture::new();
+    let (a, b) = (f.pc("A"), f.pc("B"));
+    let op = Op::new();
+    op.store.lock().unwrap().lose_reply = true;
+    fs::write(a.root.join("test.md"), "hello").unwrap();
+    let options = [
+        "--git",
+        path(&f.remote),
+        "--1password",
+        "--op-exe",
+        path(&op.exe),
+        "--non-interactive",
+    ];
+    let init = [&["setup", "init", path(&a.root)][..], &options].concat();
+    assert_eq!(a.detached(&init, 5)["step"], "include_existing");
+    let init = [init.as_slice(), &["--include-existing"]].concat();
+    let plan = a.detached(&[init.as_slice(), &["--dry-run"]].concat(), 0);
+    assert_eq!(plan["existing_files"], 1);
+    assert!(!a.home.exists());
+    op.calls(&[]);
+    let result = a.detached(&init, 0);
+    assert_eq!(result["status"], "ready");
+    assert_eq!(result["recorded"], 1);
+    document(&result);
+    op.calls(&["create", "list", "get"]);
+    assert_eq!(a.detached(&init, 0)["vault_id"], result["vault_id"]);
+    op.calls(&[]);
+    let joined = b.detached(
+        &[&["setup", "join", path(&b.root)][..], &options].concat(),
+        0,
+    );
+    assert_eq!(joined["vault_id"], result["vault_id"]);
+    assert_eq!(fs::read(b.root.join("test.md")).unwrap(), b"hello");
+    op.calls(&["list", "get", "get"]);
+}
+
+#[test]
+fn setup_resume_only_recreates_after_explicit_request_and_rechecks_absence() {
+    let f = Fixture::new();
+    let a = f.pc("A");
+    let op = Op::new();
+    op.store.lock().unwrap().reject_create = true;
+    let opts = ["--op-exe", path(&op.exe)];
+    let init = [
+        &[
+            "setup",
+            "init",
+            path(&a.root),
+            "--github",
+            "example/repo",
+            "--1password",
+            "--git",
+            path(&f.remote),
+        ][..],
+        &opts,
+    ]
+    .concat();
+    assert_eq!(a.detached(&init, 2)["error"]["code"], "invalid_argument");
+    let init = [
+        &[
+            "setup",
+            "init",
+            path(&a.root),
+            "--1password",
+            "--git",
+            path(&f.remote),
+        ][..],
+        &opts,
+    ]
+    .concat();
+    let err = a.detached(&init, 7);
+    assert_eq!(err["status"], "interrupted");
+    assert_eq!(err["next_action"]["command"], "setup resume");
+    op.calls(&["create", "list"]);
+    let resume = [&["setup", "resume", path(&a.root)][..], &opts].concat();
+    a.detached(&resume, 7);
+    op.calls(&["list"]);
+    op.store.lock().unwrap().reject_create = false;
+    let ready = a.detached(&[resume.as_slice(), &["--op-create"]].concat(), 0);
+    assert_eq!(ready["status"], "ready");
+    op.calls(&["list", "create", "get"]);
+}
+
+#[test]
+fn setup_local_status_watch_and_archival_reset() {
+    let f = Fixture::new();
+    let a = f.pc("A");
+    let root = path(&a.root);
+    assert_eq!(
+        a.detached(&["setup", "--non-interactive"], 5)["command"],
+        "setup"
+    );
+    let created = a.detached(&["setup", "init", root, "--watch"], 0);
+    let status = a.detached(&["setup", "status", root], 0);
+    a.run(&["watch", "stop"]);
+    assert_eq!(created["watching"], true);
+    assert_eq!(status["watching"], true);
+    let plan = a.detached(&["setup", "reset", root, "--dry-run"], 0);
+    assert_eq!(plan["vault_id"], created["vault_id"]);
+    a.detached(&["setup", "reset", root, "--yes"], 5);
+    a.detached(&["setup", "reset", root, "--yes", "--vault-id", "wrong"], 6);
+    let archived = a.detached(
+        &[
+            "setup",
+            "reset",
+            root,
+            "--yes",
+            "--vault-id",
+            plan["vault_id"].as_str().unwrap(),
+        ],
+        0,
+    );
+    assert!(
+        Path::new(archived["archive"].as_str().unwrap())
+            .join("ledger.db")
+            .is_file()
+    );
+    assert!(a.root.is_dir());
+    assert_eq!(a.detached(&["vault", "list"], 0)["items"], json!([]));
 }
 
 fn document(answer: &Value) -> &str {

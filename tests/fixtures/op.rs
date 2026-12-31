@@ -21,7 +21,17 @@ fn main() {
         .collect();
     assert!(env::vars().all(|(_, v)| !v.contains("KKR1")));
     assert!(args.iter().all(|a| !a.contains("KKR1")));
+    if args[0] == "account" {
+        assert_eq!(args, ["account", "list", "--format", "json"]);
+        println!(r#"[{{"account_uuid":"aaaaaaaaaaaaaaaaaaaaaaaaaa"}}]"#);
+        return;
+    }
     assert!(option(&mut args, "--account") == "a".repeat(26));
+    if args[0] == "vault" {
+        assert_eq!(args, ["vault", "list", "--format", "json"]);
+        println!(r#"[{{"name":"家族共有","id":"cccccccccccccccccccccccccc"}},{{"name":"Private","id":"bbbbbbbbbbbbbbbbbbbbbbbbbb"}}]"#);
+        return;
+    }
     assert!(option(&mut args, "--vault") == "b".repeat(26));
     assert!(args.len() >= 3 && args[0] == "document");
 
@@ -31,6 +41,10 @@ fn main() {
     let mut socket = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
     socket.write_all(&info[2..]).unwrap();
     match args[1].as_str() {
+        "list" => {
+            assert_eq!(args, ["document", "list", "--format", "json"]);
+            socket.write_all(b"list").unwrap();
+        }
         "create" => {
             let filename = option(&mut args, "--file-name");
             let title = option(&mut args, "--title");

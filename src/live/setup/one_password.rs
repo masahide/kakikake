@@ -5,11 +5,11 @@ use crate::cli::i18n::setup as msg;
 #[derive(clap::Args)]
 pub(super) struct Retry {
     #[arg(long, conflicts_with = "op_create")]
-    op_document: Option<String>,
+    pub(super) op_document: Option<String>,
     #[arg(long)]
-    op_create: bool,
+    pub(super) op_create: bool,
     #[arg(long)]
-    op_exe: Option<PathBuf>,
+    pub(super) op_exe: Option<PathBuf>,
 }
 
 #[derive(clap::Args)]
@@ -54,6 +54,17 @@ pub(super) fn initialize(mut v: Vault, mut options: op::Options, json: bool) -> 
     if options.op_document.is_none() {
         let doc = match options.save(&v.shared, &v.state.vault, op::Purpose::Sync) {
             Ok(id) => id,
+            Err(Error::OpUncertain) if v.state.setup.is_some() => {
+                // The create response can be lost even though the Document exists.
+                // Never issue a second create during recovery.
+                let id = options
+                    .find_sync_document(&v.state.vault)?
+                    .ok_or(Error::OpUncertain)?;
+                options.op_document = Some(id.clone());
+                options.verify(&v.shared, &v.state.vault)?;
+                id
+            }
+            Err(err) if v.state.setup.is_some() => return Err(err),
             Err(err) => return pending(&v, &options, err, json),
         };
         options.op_document = Some(doc);
@@ -61,6 +72,7 @@ pub(super) fn initialize(mut v: Vault, mut options: op::Options, json: bool) -> 
         v.save()?;
     }
     let document = options.op_document.as_deref().ok_or(Error::Corrupt)?;
+    let guided = v.state.setup.is_some();
     let result = (|| {
         let root = v.root.clone();
         if v.scan()?.incomplete {
@@ -77,7 +89,11 @@ pub(super) fn initialize(mut v: Vault, mut options: op::Options, json: bool) -> 
         }
         registered(&root, json)
     })();
-    let out = result.unwrap_or_else(|e| e.output("vault", json));
+    let out = if guided {
+        result?
+    } else {
+        result.unwrap_or_else(|e| e.output("vault", json))
+    };
     options.annotate(out, document, json)
 }
 

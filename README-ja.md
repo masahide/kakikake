@@ -28,7 +28,13 @@ Mac・Linux ではターミナルを開き直すか、`. "$HOME/.kakikake-previe
 
 ## 初めての方へ
 
-使い方に合わせて、最初の登録方法を選びます。
+ターミナルで次のコマンドを実行し、矢印キーと Enter で作業フォルダと同期方法を選びます。
+
+```sh
+kakikake setup
+```
+
+[セットアップと AI エージェント向けのコマンド](./docs/guide/setup-ja.md)では、GitHub と 1Password の設定、中断からの再開も説明しています。
 
 - [この端末だけで記録する](./docs/guide/first-use-ja.md)
 - [GitHub で複数の端末を同期する](./docs/guide/sync-ja.md)

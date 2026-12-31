@@ -6,6 +6,7 @@ use crate::cli::i18n::text;
 
 pub(super) fn usage(command: &str) -> &'static str {
     match command {
+        "setup" => text(ja::SETUP, en::SETUP),
         "vault" => text(ja::VAULT, en::VAULT),
         "watch" => text(ja::WATCH, en::WATCH),
         "replacement" => text(ja::REPLACEMENT, en::REPLACEMENT),

@@ -16,6 +16,7 @@ fn fixture() -> State {
         vault: "a".repeat(32),
         initializing: None,
         op_registration: None,
+        setup: None,
         root: String::new(),
         root_id: String::new(),
         device: LOCAL.into(),

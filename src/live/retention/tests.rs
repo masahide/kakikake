@@ -28,6 +28,7 @@ fn history(path: &str, shared: bool, deleted: bool) -> State {
         bindings: Default::default(),
         writes: Default::default(),
         candidates: Default::default(),
+        replacements: Default::default(),
         withdrawn: Default::default(),
         missing: Default::default(),
         holds: Default::default(),

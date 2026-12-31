@@ -31,6 +31,7 @@ enum Command {
     Restore(live::Restore),
     Backup(live::Backup),
     Scan,
+    Replacement(live::Replacement),
     Watch(live::Watch),
     Add(live::Add),
     Sync(live::Sync),
@@ -98,7 +99,7 @@ pub fn run(args: Vec<OsString>) -> Output {
     dispatch(args, None)
 }
 
-fn dispatch(args: Vec<OsString>, served: Option<(&std::path::Path, Option<&str>)>) -> Output {
+fn dispatch(args: Vec<OsString>, served: Option<live::Served<'_>>) -> Output {
     // clapがサブコマンド前後のグローバル引数を統合する前に重複を拒否する。
     let options = args.iter().take_while(|arg| *arg != "--");
     let json_count = options.clone().filter(|arg| *arg == "--json").count();
@@ -149,6 +150,7 @@ fn command_name<'a>(mut args: impl Iterator<Item = &'a std::ffi::OsStr>) -> &'st
             Some("add") => return "add",
             Some("sync") => return "sync",
             Some("scan") => return "scan",
+            Some("replacement") => return "replacement",
             _ => break,
         }
     }

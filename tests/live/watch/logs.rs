@@ -88,6 +88,65 @@ fn history_is_local_bounded_and_explains_replaced_files_without_names_or_content
 }
 
 #[test]
+fn successful_sync_still_reports_an_unsent_replacement() {
+    let f = Fixture::new();
+    let pc = f.init();
+    let name = "private-note.md";
+    pc.create(name, "before-replacement");
+    assert_eq!(pc.run(&["sync"])["sent"], 1);
+    let next = pc.root.join("next.tmp");
+    fs::write(&next, "after-replacement").unwrap();
+    fs::rename(next, pc.root.join(name)).unwrap();
+
+    let watch = Watch::start(&pc);
+    eventually(|| {
+        pc.run(&["watch", "logs"])["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| {
+                e["event"] == "sync_finished"
+                    && e["sent"] == 0
+                    && e["unsent"]["identity_unknown"] == 1
+                    && e["next_step"] == "kakikake status"
+            })
+    });
+    drop(watch);
+    let status = pc.run(&["status"]);
+    assert!(status["last_sync_success"].is_string());
+    assert_eq!(status["unsent"]["identity_unknown"], 1);
+    assert_eq!(pc.run(&["sync"])["unsent"], status["unsent"]);
+    let path = pc.cli(&["status", "--path", name], "", 1);
+    let working = &path["working_copy"];
+    assert_eq!(working["reason"], "identity_unknown");
+    assert_eq!(working["unsent"], true);
+    assert!(
+        working["next_step"]
+            .as_str()
+            .unwrap()
+            .contains("--same --remember --preview")
+    );
+    assert!(path["cloud"].is_null());
+
+    let logs = pc.run(&["watch", "logs"]).to_string();
+    let out = pc.command().args(["watch", "logs"]).output().unwrap();
+    assert!(out.status.success());
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(text.lines().any(|line| line.contains("通信成功")
+        && line.contains("保留のため未送信")
+        && line.contains("identity_unknown")
+        && line.contains("kakikake status")));
+    for value in [
+        name,
+        "after-replacement",
+        "同期先.git",
+        working["hold_id"].as_str().unwrap(),
+    ] {
+        assert!(!text.contains(value) && !logs.contains(value));
+    }
+}
+
+#[test]
 fn unavailable_log_key_does_not_stop_capture_or_replace_the_key() {
     let tmp = tempfile::tempdir().unwrap();
     let pc = Pc::local(&tmp);

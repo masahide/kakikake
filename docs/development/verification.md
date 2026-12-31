@@ -85,6 +85,18 @@ Renamed draft.tmp -> memo.md
 
 また、短い間隔で2回保存してから読むと、変更通知は複数返っても読めた原文は最後の内容だけだった。[FileSystemWatcherの注意事項](https://learn.microsoft.com/en-us/dotnet/api/system.io.filesystemwatcher)も踏まえ、通知の件数をバージョン数に使わない。試験の通知列は環境で変わり得る。履歴の連続性は[別に確認する](../design/implementation.md#置き換えを確認する)。
 
+### 承認したメモの置換保存
+
+[Issue #2](https://github.com/masahide/kakikake/issues/2) の[常駐試験](../../tests/live/watch/replacement.rs)は、端末ごとに分けた一時 Vault とローカルの bare Git を使う。Git と Vim を PATH から起動できる環境で、次のコマンドを実行する。通常の `cargo test` では外部の Vim を使う試験だけを省く。
+
+```sh
+cargo test --locked --test live replacement -- --include-ignored
+```
+
+Windows、WSL の Ubuntu、Apple Silicon の Mac（macOS 27.2、標準の Vim 9.1）で、Vim と一時ファイルによる置換をそれぞれ確認した。置換を再現するため、試験用 Vim だけに `backupcopy=no` などを指定する。各環境で2つの Vault を起動し、同じ内容なら新しいバージョンが増えず、追記2回と全文変更が手動の同期なしで相手に届くことを確認した。各バージョンの親は直前の1件だった。承認の解除後には送信が止まった。
+
+Linux の[ファイル番号の再利用試験](../../tests/live/replacement.rs)では置換直後に別名ファイルを作成する。WSL で元の inode 番号が再利用された回は、どちらの変更も送信されず、相手には初稿だけが残った。番号が再利用されない場合は独立した2文書として照合する。
+
 ### 暗号化と送受信
 
 [暗号化](../../probes/model.py)にはライブラリのAES-GCMを使った。誤ったキー、保存場所の相違、破損、同じIDでの原文の差し替えを拒否できた。WindowsのDPAPIでランダムなキーを保護し、このPCの同じユーザーで取り出せた。端末の紛失、別アカウント、キーの更新は未検証だ。

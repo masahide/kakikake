@@ -5,12 +5,27 @@ use std::collections::{BTreeMap, BTreeSet};
 const SCOPE: &str = "kakikake vault scope で同期範囲を確認してください。";
 
 pub(super) fn next(s: &State, file: &str, code: &str) -> String {
+    // 衝突がある間は resolve が受理されない。置き換え候補も残る場合は衝突を先に案内する。
+    if s.holds
+        .get(file)
+        .is_some_and(|why| why == "identity_conflict")
+        || code == "identity_conflict"
+    {
+        return "それぞれのファイルを別名で保存し、kakikake scan で再スキャンしてください。".into();
+    }
     let resolve = format!("kakikake sync resolve {file}");
     match code {
-        "identity_unknown" => format!(
-            "同じファイルの続きなら {resolve} --same --preview\n  別ファイルとして残すなら {resolve} --separate --preview\n  元のファイルも置換候補もなく、候補の保留を取り下げるなら {resolve} --cancel --preview"
-        ),
-        "identity_conflict" => "それぞれのファイルを別名で保存し、kakikake scan で再スキャンしてください。".into(),
+        "identity_unknown" => {
+            let mut steps = vec![format!("今回だけ同じファイルの続きとして扱うなら {resolve} --same --preview")];
+            if let Some(c) = s.candidates.get(file).and_then(|items| items.last())
+                && s.can_remember(file, &c.path)
+            {
+                steps.push(format!("今後の置換保存も続きとして扱うなら {resolve} --same --remember --preview\n  {}", super::super::replacement::WARNING));
+            }
+            steps.push(format!("別ファイルとして残すなら {resolve} --separate --preview"));
+            steps.push(format!("元のファイルも置換候補もなく、候補の保留を取り下げるなら {resolve} --cancel --preview"));
+            steps.join("\n  ")
+        }
         "path_occupied" if s.bindings.contains_key(file) => {
             "このPCでファイル名を変更して kakikake scan を実行するか、未反映のバージョンを別名で保存してください。".into()
         }

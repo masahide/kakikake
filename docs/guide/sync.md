@@ -52,11 +52,34 @@ kakikake status
 
 ### 同名ファイルの置き換えと競合
 
-Vim などで保存したときに `identity_unknown` と出たら、同じ名前のファイルを以前の続きとして扱うか、判断を待っています。
+Vim などで保存したときに `identity_unknown` と出たら、同じ名前のファイルを以前の続きとして扱うか、判断を待っています。編集した端末で `kakikake status --path note.md` を実行すると、保留の理由と次の操作を確認できます。
 
 1. `kakikake status` に表示される候補から、以前の続きなら `--same`、別の文書なら `--separate` の行を選び、`--preview` 付きで実行します。
 2. 対象と件数を確認します。確定するには同じコマンドの `--preview` を `--confirm 確認ID` に置き換え、表示された確認IDを使います。
 
 両端末で別々に編集した場合は、`kakikake show バージョンID` で両方の内容を読んでから、`status` の案内に沿って残すバージョンを選びます。
+
+#### 同じメモの置換保存を一度だけ承認する
+
+[開発ビルド](./notes.md#対応環境とバージョン)では、いつものエディタの設定を変えずに、次回からの置換保存を自動で同じ文書に記録できます。**同じ名前の別文書に差し替えても編集として同期され得ます。** 文書が入れ替わる場所では、毎回確認する初期設定のままにしてください。
+
+最初の置換を保留中なら、`status` で保留IDを調べます。表示された候補すべてを同じ文書に記録し、今後も承認する場合は次の手順を使います。`--remember` を外すと今回限りの判断になります。
+
+```sh
+kakikake sync resolve 保留ID --same --remember --preview
+kakikake sync resolve 保留ID --same --remember --confirm 確認ID
+```
+
+保留のない記録済みのメモは、あらかじめ承認できます。
+
+```sh
+kakikake replacement allow --path note.md --preview
+kakikake replacement allow --path note.md --confirm 確認ID
+kakikake replacement list
+```
+
+- 解除するには `allow` を `revoke` に置き換え、新しい確認IDを使います。別の文書に入れ替える予定なら先に解除します。
+- `--path note.md` を `--folder notes` に変えると、指定したフォルダ直下のテキストが対象です。後から記録した文書も含みます。サブフォルダには及びません。文書とフォルダの承認は重ねられません。
+- 承認はこの端末のこの Vault だけに残ります。既存の保留には適用しません。自動記録の停止中に置き換わったファイルを起動時に見つけた場合や、元のファイルが別名で残っている場合などは、引き続き確認を待ちます。
 
 [自動記録と同期のログ](./README.md#自動記録と同期のログ) ／ [フォルダを選ぶ](./README.md#フォルダを選ぶ) ／ [同期範囲と保存先](./notes.md#同期先)

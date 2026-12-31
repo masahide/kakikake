@@ -81,7 +81,7 @@ pub struct Entry {
 }
 
 // bases は実際に作業ファイルへ反映したバージョンだけ。受信しただけのバージョンを基点にしない。
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Binding {
     pub path: String,
     pub identity: String,
@@ -177,6 +177,9 @@ pub struct State {
     pub bindings: BTreeMap<String, Binding>,
     pub writes: BTreeMap<String, Write>,
     pub candidates: BTreeMap<String, Vec<Candidate>>,
+    // 承認はこの端末・Vault の暗号化台帳だけに保存し、同期や復元では移さない。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub replacements: Vec<super::replacement::Rule>,
     // 保留を取り下げた実体は別名で再発見しても初回の公開を自動で行わない。
     #[serde(default)]
     pub withdrawn: BTreeSet<String>,
@@ -294,6 +297,38 @@ impl State {
             ids.insert(&v.id);
         }
         ids.into_iter().cloned().collect()
+    }
+    // 現在位置の照合には未確定の書き込みと移動した分岐も含める。
+    // 過去にその場所にあっただけのバージョンは含めない。
+    pub fn files_at(&self, path: &str) -> BTreeSet<&str> {
+        let mut files = BTreeSet::new();
+        for (file, b) in &self.bindings {
+            if same_path(path, &b.path) {
+                files.insert(file.as_str());
+            }
+        }
+        for (file, candidates) in &self.candidates {
+            if candidates.iter().any(|c| same_path(path, &c.path)) {
+                files.insert(file.as_str());
+            }
+        }
+        let writes = self.pending_writes().map(|w| &w.h);
+        for h in writes.chain(self.sync.awaiting.values()) {
+            if same_path(path, &h.path) {
+                files.insert(&h.file);
+            }
+        }
+        let parents = self
+            .versions
+            .iter()
+            .flat_map(|e| e.h.parents.keys())
+            .collect::<BTreeSet<_>>();
+        for h in self.versions.iter().map(|e| &e.h) {
+            if !parents.contains(&h.id) && same_path(path, &h.path) {
+                files.insert(&h.file);
+            }
+        }
+        files
     }
     pub fn binding_by_path(&self, path: &str) -> Option<(&str, &Binding)> {
         self.bindings

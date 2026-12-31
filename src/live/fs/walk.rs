@@ -118,7 +118,7 @@ pub(super) fn for_oplock(parent: &File, name: &str) -> io::Result<File> {
 pub(super) struct Entry {
     pub name: String,
     pub directory: bool,
-    file_id: i64,
+    pub file_id: i64,
 }
 
 impl Entry {

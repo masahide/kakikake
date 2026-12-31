@@ -225,3 +225,61 @@ fn failed_state_update_rolls_back_insertions_and_removals_together_with_state() 
         assert!(!v.has_body(&new).unwrap());
     });
 }
+
+#[test]
+fn a_scan_during_a_notification_gap_cannot_promote_a_replacement() {
+    isolated(|root| {
+        let mut v = Vault::open(root).unwrap();
+        let old = v.state.versions[0].h.clone();
+        let rule = super::super::replacement::Rule::document(&v, &old.file, &old.path).unwrap();
+        v.state.remember(rule).unwrap();
+        v.save().unwrap();
+        drop(v);
+        disk::write(root.join("save.tmp"), "通知の欠落中").unwrap();
+        disk::rename(root.join("save.tmp"), root.join(&old.path)).unwrap();
+        let output = crate::cli::dispatch(
+            vec!["scan".into()],
+            Some(super::super::Served {
+                root,
+                input: None,
+                gap: &std::sync::atomic::AtomicBool::new(true),
+            }),
+        );
+        assert_eq!(output.code, 0);
+        let mut v = Vault::open(root).unwrap();
+        assert_eq!(v.scan().unwrap().identity_unknown, 1);
+        assert_eq!(v.state.heads(&old.file), [old.id]);
+    });
+}
+
+#[test]
+fn interrupted_automatic_resolution_leaves_the_candidate_and_its_base_intact() {
+    isolated(|root| {
+        let mut v = Vault::open(root).unwrap();
+        let old = v.state.versions[0].h.clone();
+        let rule = super::super::replacement::Rule::document(&v, &old.file, &old.path).unwrap();
+        v.state.remember(rule).unwrap();
+        v.save().unwrap();
+        disk::write(root.join("save.tmp"), "変更後").unwrap();
+        disk::rename(root.join("save.tmp"), root.join(&old.path)).unwrap();
+        // 候補の永続化には成功し、昇格のトランザクションだけ失敗する。
+        v.db.execute_batch(
+            "
+            CREATE TEMP TABLE attempts(n INTEGER);
+            INSERT INTO attempts VALUES(0);
+            CREATE TEMP TRIGGER fail_commit BEFORE UPDATE ON state BEGIN
+              UPDATE attempts SET n=n+1;
+              SELECT CASE WHEN (SELECT n FROM attempts)=2 THEN RAISE(ABORT,'test') END;
+            END;",
+        )
+        .unwrap();
+        assert!(matches!(v.scan(), Err(Error::Io)));
+        drop(v);
+        let mut v = Vault::open(root).unwrap();
+        assert_eq!(v.scan().unwrap().captured, 0);
+        assert_eq!(v.state.heads(&old.file), [old.id]);
+        let held = &v.state.candidates[&old.file];
+        assert_eq!(held.len(), 1);
+        assert_eq!(v.raw(&held[0].id).unwrap(), "変更後".as_bytes());
+    });
+}

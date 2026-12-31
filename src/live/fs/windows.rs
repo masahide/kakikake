@@ -214,10 +214,10 @@ pub fn list(root: &Path) -> io::Result<Listing> {
     let mut parents = Parents::walk(root, Purpose::Observe)?;
     let base = parents.path.clone();
     let mut stack = vec![walk::names(parents.current()?)?];
-    let mut listing = Listing {
-        paths: vec![],
-        incomplete: false,
-    };
+    let mut listing = Listing::default();
+    let root = parents.current()?;
+    let identity = handle::identity(root, &handle::info(root, true)?)?;
+    let (volume, _) = identity.split_once(':').ok_or_else(invalid)?;
     // 反復で深さ優先にたどり、いま見ている枝だけを固定する。
     while let Some(dir) = stack.last_mut() {
         let Some(entry) = dir.next() else {
@@ -246,9 +246,13 @@ pub fn list(root: &Path) -> io::Result<Listing> {
                 let path = parents.path.join(name);
                 item.inspect(parents.current()?)?;
                 let rel = path.strip_prefix(&base).map_err(|_| denied())?;
-                listing
-                    .paths
-                    .push(relative(rel.to_str().ok_or_else(invalid)?)?);
+                let path = relative(rel.to_str().ok_or_else(invalid)?)?;
+                // ローカル NTFS に限定済み。列挙した番号は inspect でも照合する。
+                listing.numbers.insert(
+                    path.clone(),
+                    format!("{volume}:{:032x}", item.file_id as u64),
+                );
+                listing.paths.push(path);
             }
             Ok(())
         });

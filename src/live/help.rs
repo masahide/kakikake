@@ -49,6 +49,22 @@ Ubuntu・macOS では端末用キーを本人だけが読めるファイルに�
 同期の保留は kakikake status で、ファイルの変更履歴は kakikake log で確認します。
 "#
         }
+        "replacement" => {
+            r#"Kakikake  Vim などで同じ名前のファイルを置き換えて保存するとき
+
+  kakikake replacement allow --path note.md --preview
+  kakikake replacement allow --folder notes --preview
+  kakikake replacement list
+  kakikake replacement revoke --path note.md --preview
+  kakikake replacement revoke --folder notes --preview
+
+指定した文書、または指定フォルダ直下のテキストだけが対象です。承認はこの端末のこの Vault だけに残ります。
+同名の別文書への差し替えも編集として同期され得ます。文書が入れ替わる場所では承認しないでください。
+対象を確認し、--preview を --confirm <確認ID> に置き換えて確定します。既存の保留は変わりません。
+最初の置換を保留中なら kakikake sync resolve <保留ID> --same --remember --preview で今後も承認できます。
+今回だけなら --same、別の文書にする場合は --separate を使います。
+"#
+        }
         "sync" => {
             r#"Kakikake  同期と保留の解決
 
@@ -61,6 +77,7 @@ Ubuntu・macOS では端末用キーを本人だけが読めるファイルに�
   kakikake sync resolve <保留ID> --cancel --preview  ファイルがない未完了の書き込みを取り消す
 
 同名ファイルを以前の続きと確認できたら --same、別の文書として扱うなら --separate を選びます。
+次回から同じ場所の置換保存も続きと扱うには --same --remember を使います。解除は kakikake replacement --help を参照してください。
 Unix のロックは協調式です。他のアプリで保存中は追記・同期しないでください。
 画像と PDF で検査できるのは名前と一部の平文だけです。画像中の文字や圧縮された本文は読めません。
 

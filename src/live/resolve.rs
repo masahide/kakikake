@@ -6,7 +6,7 @@ use super::{
     fs,
     ledger::Vault,
     model::*,
-    scan,
+    replacement, scan,
 };
 use serde_json::json;
 use std::{
@@ -33,6 +33,8 @@ pub struct Options {
     cancel: bool,
     #[arg(long)]
     same: bool,
+    #[arg(long, requires = "same")]
+    remember: bool,
     #[arg(long)]
     separate: bool,
     #[arg(long)]
@@ -75,6 +77,67 @@ fn pin_current(root: &Path, path: &str, current: &fs::Snapshot) -> Result<fs::Gu
         return Err(Error::Stale);
     }
     Ok(guard)
+}
+
+// 手動解決と承認済みの置換は同じ検証・親子関係・再検査を使う。
+pub(super) fn matches_current(item: &Candidate, path: &str, current: &fs::Snapshot) -> bool {
+    current.identity == item.identity && digest(&current.bytes) == item.digest && item.path == path
+}
+
+pub(super) fn prepare_candidate(
+    v: &Vault,
+    file: &str,
+    b: &mut Binding,
+    item: &Candidate,
+    bytes: &[u8],
+    protection: &mut Protection,
+) -> Result<Option<Entry>> {
+    if digest(bytes) != item.digest {
+        return Err(Error::Corrupt);
+    }
+    let changed = if let Some(base) = b.bases.first() {
+        let prev = v.state.entry(base).ok_or(Error::Corrupt)?;
+        prev.h.change == Change::Deleted
+            || prev.h.digest != item.digest
+            || prev.h.path != item.path
+            || v.bytes(&prev.h)? != bytes
+    } else {
+        true
+    };
+    let entry = if changed {
+        let h = Header {
+            id: item.id.clone(),
+            file: file.to_owned(),
+            path: item.path.clone(),
+            at: item.at,
+            author: v.state.device.clone(),
+            size: bytes.len(),
+            digest: item.digest.clone(),
+            change: if b.bases.is_empty() {
+                Change::Created
+            } else {
+                Change::Modified
+            },
+            parents: direct(&b.bases),
+        };
+        if protection.detection.is_none() {
+            protection.detection = scan::detect(&item.path, bytes);
+        }
+        b.bases = vec![item.id.clone()];
+        Some(Entry {
+            h,
+            detection: protection.detection.clone(),
+            private: protection.private || item.private || !v.state.in_scope(&item.path),
+            sent: None,
+            received: None,
+        })
+    } else {
+        None
+    };
+    b.identity.clone_from(&item.identity);
+    b.path.clone_from(&item.path);
+    b.absent = false;
+    Ok(entry)
 }
 
 pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Result<Output> {
@@ -164,8 +227,17 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
     } else {
         return Err(Error::NeedInput);
     };
+    let remember = if args.remember {
+        if !args.same || !v.state.can_remember(&f, &path) {
+            return Err(Error::Conflict);
+        }
+        Some(replacement::Rule::document(&v, &f, &path)?)
+    } else {
+        None
+    };
     let action = digest(&serde_json::to_vec(&(
         &f,
+        &remember,
         kind,
         &heads,
         &before,
@@ -240,9 +312,7 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
             if v.state
                 .binding_by_path(&path)
                 .is_some_and(|(id, _)| id != f)
-                || s.identity != last.identity
-                || digest(&s.bytes) != last.digest
-                || last.path != path
+                || !matches_current(last, &path, s)
                 || !active.is_empty()
             {
                 return Err(Error::Stale);
@@ -362,12 +432,16 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
         } else {
             ""
         };
+        let warning = remember.as_ref().map(|_| replacement::WARNING);
+        let future = warning
+            .map(|msg| format!("この端末で次回以降の置換保存も承認します。{msg}\n"))
+            .unwrap_or_default();
         return Ok(success(
             "sync",
             json,
-            json!({"confirmation_id":token,"resolution":kind,"path":display,"file_id":f,"heads":ids,"candidates":candidates.len(),"writes":active.len(),"private":private}),
+            json!({"confirmation_id":token,"resolution":kind,"path":display,"file_id":f,"heads":ids,"candidates":candidates.len(),"writes":active.len(),"private":private,"remember":args.remember,"warning":warning}),
             format!(
-                "{}  {kind}  現在の候補 {}件　置換候補 {}件　保留した操作 {}件\n{notice}確認ID  {token}\n",
+                "{}  {kind}  現在の候補 {}件　置換候補 {}件　保留した操作 {}件\n{notice}{future}確認ID  {token}\n",
                 display.as_deref().unwrap_or(&f),
                 ids.len(),
                 candidates.len(),
@@ -434,51 +508,22 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
             }
             for item in candidates {
                 let bytes = v.raw(&item.id)?;
-                if digest(&bytes) != item.digest {
-                    return Err(Error::Corrupt);
-                }
-                if b.bases
-                    .first()
-                    .and_then(|i| v.state.entry(i))
-                    .is_none_or(|e| {
-                        e.h.change == Change::Deleted
-                            || e.h.digest != item.digest
-                            || e.h.path != item.path
-                    })
+                let protection = protected.entry(item.digest.clone()).or_default();
+                if let Some(entry) =
+                    prepare_candidate(&v, &result_file, &mut b, &item, &bytes, protection)?
                 {
-                    let h = Header {
-                        id: item.id.clone(),
-                        file: result_file.clone(),
-                        path: item.path.clone(),
-                        at: item.at,
-                        author: v.state.device.clone(),
-                        size: bytes.len(),
-                        digest: item.digest,
-                        change: if b.bases.is_empty() {
-                            Change::Created
-                        } else {
-                            Change::Modified
-                        },
-                        parents: direct(&b.bases),
-                    };
-                    let protection = protected.entry(h.digest.clone()).or_default();
-                    if protection.detection.is_none() {
-                        protection.detection = scan::detect(&item.path, &bytes);
-                    }
-                    v.state.push(Entry {
-                        h,
-                        detection: protection.detection.clone(),
-                        private: protection.private,
-                        sent: None,
-                        received: None,
-                    })?;
-                    b.bases = vec![item.id];
+                    v.state.push(entry)?;
                 }
-                b.identity = item.identity;
-                b.path = item.path;
             }
             let key = b.bases[0].clone();
-            b.absent = false;
+            if let Some(rule) = remember {
+                if !rule.valid_for(&v, &f, &b.path) {
+                    return Err(Error::Stale);
+                }
+                v.state.remember(rule)?;
+            } else if args.separate {
+                v.state.forget_document(&f);
+            }
             v.state.candidates.remove(&f);
             v.state.bindings.insert(result_file.clone(), b);
             v.state.missing.remove(&f);
@@ -487,6 +532,7 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
         }
         "delete" => {
             require_absent(root, &path)?;
+            v.state.forget_document(&f);
             if heads.iter().all(|id| {
                 v.state
                     .entry(id)

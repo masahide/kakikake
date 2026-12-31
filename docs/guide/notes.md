@@ -4,7 +4,7 @@
 
 ## 対応環境とバージョン
 
-[インストール](../../README.md#インストール)で入る本体は [v0.1.0-preview.1](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1) です。コマンド別のヘルプと `watch logs` は[開発ビルド](../development/build.md)で使えます。
+[インストール](../../README.md#インストール)で入る本体は [v0.1.0-preview.1](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1) です。コマンド別のヘルプ、`watch logs`、[置換保存の承認](./sync.md#同名ファイルの置き換えと競合)は[開発ビルド](../development/build.md)で使えます。承認を保存した履歴データベースは、対応したバージョンで開いてください。
 
 | 動作を確認した環境 | 必要なもの |
 | --- | --- |

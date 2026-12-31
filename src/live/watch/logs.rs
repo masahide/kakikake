@@ -139,6 +139,9 @@ impl Event {
                         let _ = write!(msg, "　{reason} {count}件");
                     }
                 }
+                for reason in &stats.replacement_blocked {
+                    let _ = write!(msg, "　置換の継続を保留（{}）", reason.message());
+                }
                 if stats.held
                     + stats.identity_unknown
                     + stats.deletion_pending
@@ -158,11 +161,11 @@ impl Event {
             Self::SyncStarted => "自動同期開始".into(),
             Self::SyncFinished { stats } => {
                 let state = if stats.incomplete {
-                    "一部未確認（partial_result）"
+                    "　照合は一部未確認（partial_result）"
                 } else {
-                    "完了"
+                    ""
                 };
-                format!("自動同期{state}　{}", stats.summary())
+                format!("自動同期　同期先との通信成功{state}　{}", stats.summary())
             }
             Self::SyncFailed { code, retry_secs } => {
                 let mut msg = format!("自動同期失敗（{code}）");
@@ -244,6 +247,11 @@ fn output(entries: &[(u32, Entry)], json: bool) -> Output {
         let at = model::stamp(entry.at);
         if json {
             let mut item = json!(entry.event);
+            if let Event::SyncFinished { stats } = &entry.event
+                && let Some(step) = stats.next_step()
+            {
+                item["next_step"] = json!(step);
+            }
             item["seq"] = json!(seq);
             item["at"] = json!(at);
             items.push(item);
@@ -306,4 +314,15 @@ pub(super) fn show(dir: &Path, opts: Options, json: bool) -> Result<Output> {
             store = Store::open(dir, false)?;
         }
     }
+}
+
+#[test]
+fn old_sync_log_does_not_claim_that_nothing_was_held() {
+    let entry: Entry = serde_json::from_value(json!({
+        "at":0, "event":"sync_finished", "sent":0, "received":0,
+        "applied":0, "conflicts":0, "incomplete":false
+    }))
+    .unwrap();
+    assert!(!entry.event.message().contains("未送信"));
+    assert!(json!(entry.event).get("unsent").is_none());
 }

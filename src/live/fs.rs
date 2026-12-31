@@ -12,8 +12,11 @@ pub fn file_number(identity: &str) -> &str {
         .map_or(identity, |(number, _)| number)
 }
 
+#[derive(Default, PartialEq, Eq)]
 pub struct Listing {
     pub paths: Vec<String>,
+    /// 監視対象外の一時名も含む。番号だけでは同じ文書と判断しない。
+    pub numbers: std::collections::BTreeMap<String, String>,
     /// 列挙できなかった領域がある。見当たらないファイルの消失を確定しない。
     pub incomplete: bool,
 }

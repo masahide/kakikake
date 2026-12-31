@@ -13,7 +13,7 @@ use super::{
 };
 use catalog::Catalog;
 use serde_json::json;
-use std::{path::Path, time::Duration};
+use std::{path::Path, sync::atomic::AtomicBool, time::Duration};
 
 #[derive(clap::Args)]
 pub struct Sync {
@@ -38,17 +38,90 @@ pub(super) struct Stats {
     applied: usize,
     conflicts: usize,
     pub(super) incomplete: bool,
+    // 旧版の sync_finished には内訳がない。未集計を 0 件として表示しない。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    unsent: Option<Unsent>,
 }
-impl Stats {
-    pub(super) fn summary(&self) -> String {
-        format!(
-            "送信 {}件　受信 {}件　反映 {}件　競合 {}件",
-            self.sent, self.received, self.applied, self.conflicts
-        )
+
+// 照合で新たに検出した件数とは別に、送受信後も残る保留を数える。
+// 同じ文書で複数の理由が併存し得るため、合計は出さない。
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(super) struct Unsent {
+    identity_unknown: usize,
+    identity_conflict: usize,
+    content_withheld: usize,
+}
+
+impl Unsent {
+    pub(super) fn from_state(s: &State) -> Self {
+        Self {
+            identity_unknown: s.candidates.keys().filter(|f| !s.suppressed(f)).count(),
+            identity_conflict: s
+                .holds
+                .iter()
+                .filter(|(f, why)| !s.suppressed(f) && *why == "identity_conflict")
+                .count(),
+            content_withheld: s
+                .versions
+                .iter()
+                .filter(|e| e.sent.is_none() && e.detection.is_some() && !s.suppressed(&e.h.file))
+                .count(),
+        }
+    }
+
+    fn reasons(&self) -> impl Iterator<Item = (&'static str, usize)> {
+        [
+            (
+                "同名ファイルの置き換え（identity_unknown）",
+                self.identity_unknown,
+            ),
+            (
+                "名前と実体の不一致（identity_conflict）",
+                self.identity_conflict,
+            ),
+            ("内容の検出（content_withheld）", self.content_withheld),
+        ]
+        .into_iter()
+        .filter(|(_, n)| *n > 0)
+    }
+
+    pub(super) fn summary(&self) -> Option<String> {
+        let reasons = self
+            .reasons()
+            .map(|(reason, n)| format!("{reason} {n}件"))
+            .collect::<Vec<_>>();
+        (!reasons.is_empty()).then(|| format!("保留のため未送信　{}", reasons.join("　")))
     }
 }
 
-pub fn command(root: &Path, args: Sync, input: Option<&str>, json: bool) -> Result<Output> {
+impl Stats {
+    pub(super) fn next_step(&self) -> Option<&'static str> {
+        self.unsent
+            .as_ref()?
+            .reasons()
+            .next()
+            .map(|_| "kakikake status")
+    }
+
+    pub(super) fn summary(&self) -> String {
+        let mut msg = format!(
+            "送信 {}件　受信 {}件　反映 {}件　競合 {}件",
+            self.sent, self.received, self.applied, self.conflicts
+        );
+        if let Some(held) = self.unsent.as_ref().and_then(Unsent::summary) {
+            msg.push_str(&format!("　{held}　kakikake status で確認してください"));
+        }
+        msg
+    }
+}
+
+pub fn command(
+    root: &Path,
+    args: Sync,
+    input: Option<&str>,
+    json: bool,
+    gap: &AtomicBool,
+) -> Result<Output> {
     let dir = ledger::directory(root)?;
     let _lease = ledger::lease(&dir, "sync.lock", Duration::from_secs(10))?;
     if let Some(Action::Resolve(opts)) = args.action {
@@ -78,9 +151,12 @@ pub fn command(root: &Path, args: Sync, input: Option<&str>, json: bool) -> Resu
             ));
         }
     }
-    let stats = sync_locked(root, false, |_| {})?;
+    let stats = sync_locked(root, false, gap, |_| {})?;
     let msg = format!("{}\n", stats.summary());
-    let mut payload = json!({"sent":stats.sent,"received":stats.received,"applied":stats.applied,"conflicts":stats.conflicts,"paused":false});
+    let mut payload = json!({"sent":stats.sent,"received":stats.received,"applied":stats.applied,"conflicts":stats.conflicts,"paused":false,"unsent":stats.unsent});
+    if let Some(step) = stats.next_step() {
+        payload["next_step"] = json!(step);
+    }
     if stats.incomplete {
         let (code, key, note) = Error::Partial.info();
         payload["error"] = json!({"code":key,"message":note});
@@ -93,15 +169,19 @@ pub fn command(root: &Path, args: Sync, input: Option<&str>, json: bool) -> Resu
     }
     Ok(success("sync", json, payload, msg))
 }
-pub(super) fn background(root: &Path, on_scan: impl FnOnce(scan::Stats)) -> Result<Stats> {
+pub(super) fn background(
+    root: &Path,
+    gap: &AtomicBool,
+    on_scan: impl FnOnce(scan::Stats),
+) -> Result<Stats> {
     let dir = ledger::directory(root)?;
     let _lease = ledger::lease(&dir, "sync.lock", Duration::ZERO)?;
-    sync_locked(root, false, on_scan)
+    sync_locked(root, false, gap, on_scan)
 }
 pub fn start(root: &Path) -> Result<()> {
     let dir = ledger::directory(root)?;
     let _lease = ledger::lease(&dir, "sync.lock", Duration::ZERO)?;
-    sync_locked(root, true, |_| {}).map(|_| ())
+    sync_locked(root, true, &AtomicBool::new(true), |_| {}).map(|_| ())
 }
 pub fn verify_join(home: &Path, remote: &Remote, vault: &str, key: &Key) -> Result<()> {
     let cache = home.join("join").join(vault);
@@ -112,7 +192,12 @@ pub fn verify_join(home: &Path, remote: &Remote, vault: &str, key: &Key) -> Resu
     cat.verify(&mut backend, &head, None)
 }
 
-fn sync_locked(root: &Path, initial: bool, on_scan: impl FnOnce(scan::Stats)) -> Result<Stats> {
+fn sync_locked(
+    root: &Path,
+    initial: bool,
+    gap: &AtomicBool,
+    on_scan: impl FnOnce(scan::Stats),
+) -> Result<Stats> {
     let (remote, dir, key, init, vault, device, scan) = {
         let mut v = Vault::open(root)?;
         if v.state.settings.paused {
@@ -128,7 +213,7 @@ fn sync_locked(root: &Path, initial: bool, on_scan: impl FnOnce(scan::Stats)) ->
         }
         let remote = v.state.settings.remote.clone().ok_or(Error::NeedInput)?;
         v.recover()?;
-        let stats = v.scan()?;
+        let stats = v.scan_checked(gap)?;
         (
             remote,
             v.dir,
@@ -250,6 +335,7 @@ impl Cycle<'_> {
         v.recover()?;
         apply::run(&mut v, stats)?;
         super::retention::apply_pending(&mut v)?;
+        stats.unsent = Some(Unsent::from_state(&v.state));
         v.state.initializing = None;
         v.state.sync.last_success = Some(now());
         v.state.sync.failed = None;

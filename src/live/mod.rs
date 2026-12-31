@@ -11,6 +11,7 @@ mod model;
 mod quarantine;
 mod read;
 mod recovery;
+mod replacement;
 mod resolve;
 mod retention;
 mod scan;
@@ -28,12 +29,21 @@ use self::{
 };
 use super::{Command, Output};
 pub(super) use recovery::{Backup, Restore};
+pub(super) use replacement::Replacement;
 use serde_json::json;
 use std::{
     ffi::OsString,
     io::Read,
     path::{Path, PathBuf},
+    sync::atomic::AtomicBool,
 };
+
+#[derive(Clone, Copy)]
+pub(super) struct Served<'a> {
+    root: &'a Path,
+    input: Option<&'a str>,
+    gap: &'a AtomicBool,
+}
 
 pub fn help(command: &str, json: bool) -> Output {
     let usage = help::usage(command);
@@ -49,7 +59,7 @@ pub(super) fn run(
     selected: Option<PathBuf>,
     cmd: Command,
     args: &[OsString],
-    served: Option<(&Path, Option<&str>)>,
+    served: Option<Served<'_>>,
     json: bool,
 ) -> Result<Output> {
     if matches!(cmd, Command::Restore(_) | Command::Backup(_)) {
@@ -64,8 +74,8 @@ pub(super) fn run(
         }
         return setup::run(selected, setup, json);
     }
-    let root = if let Some((root, _)) = served {
-        root.to_owned()
+    let root = if let Some(session) = served {
+        session.root.to_owned()
     } else if matches!(&cmd, Command::Watch(w) if w.control_only()) {
         ledger::select_control(selected.as_deref())?
     } else {
@@ -78,8 +88,8 @@ pub(super) fn run(
         return watch::run(&root, w, json);
     }
     let stdin;
-    let input = if let Some((_, text)) = served {
-        text
+    let input = if let Some(session) = served {
+        session.input
     } else if matches!(cmd, Command::Add(Add { stdin: true, .. }))
         || matches!(&cmd,Command::Sync(s) if s.needs_stdin())
     {
@@ -102,8 +112,13 @@ pub(super) fn run(
     {
         return Ok(out);
     }
+    let direct = AtomicBool::new(false);
+    let gap = served.map_or(&direct, |session| session.gap);
     if let Command::Sync(s) = cmd {
-        return sync::command(&root, s, input, json);
+        return sync::command(&root, s, input, json, gap);
+    }
+    if let Command::Replacement(options) = cmd {
+        return replacement::run(&root, options, json);
     }
     let mut v = Vault::open(&root)?;
     if v.state.initializing.is_some() {
@@ -112,7 +127,7 @@ pub(super) fn run(
     match cmd {
         Command::Scan => {
             v.recover()?;
-            let stats = v.scan()?;
+            let stats = v.scan_checked(gap)?;
             let mut out = success(
                 "scan",
                 json,

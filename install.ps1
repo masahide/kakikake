@@ -1,5 +1,5 @@
-# Windows install script v0.1.0-preview.2 for the unchanged preview.1 package.
-# Kakikake v0.1.0-preview.1 / Windows x64 M4. No startup, profile or PATH changes.
+# Windows install script v0.1.0-preview.3 for the unchanged preview.1 package.
+# Kakikake v0.1.0-preview.1 / Windows x64 M4. Default installs update user PATH.
 & {
     # Shared checks for the two standalone release scripts.
     $ErrorActionPreference = 'Stop'
@@ -83,6 +83,15 @@ namespace KakikakePreview {
     } else {
         $dest = ConvertTo-LocalPath $env:KAKIKAKE_INSTALL_DIR
     }
+    if ($env:LOCALAPPDATA) {
+        $previewRoot = ConvertTo-LocalPath "$env:LOCALAPPDATA\KakikakePreview"
+        $bin = [IO.Path]::Combine($previewRoot, 'bin')
+        if (!$default -and ($dest -ieq "$previewRoot\$version" -or $dest -ieq $previewRoot -or
+            ($dest + '\').StartsWith($bin + '\', [StringComparison]::OrdinalIgnoreCase))) {
+            throw 'Unset KAKIKAKE_INSTALL_DIR for the default installation and PATH.'
+        }
+        if ($default -and ($bin.Contains(';') -or $bin.Contains('%'))) { throw 'Unsupported PATH characters.' }
+    }
     if ($dest.Length -le 3 -or $dest.Length -gt 235) {
         throw 'Use a short, absolute local drive path for KAKIKAKE_INSTALL_DIR.'
     }
@@ -94,6 +103,10 @@ namespace KakikakePreview {
     if (!$storage.Count) { throw 'Cannot determine the local data storage path.' }
     foreach ($homePath in $storage) {
         $prefix = $homePath.TrimEnd('\') + '\'
+        if ($default -and (($bin + '\').StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) -or
+            $prefix.StartsWith($bin + '\', [StringComparison]::OrdinalIgnoreCase))) {
+            throw 'Keep the command directory separate from Kakikake data storage.'
+        }
         if (($dest + '\').StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) -or
             $prefix.StartsWith($dest + '\', [StringComparison]::OrdinalIgnoreCase)) {
             throw 'Keep installation and Kakikake data storage in separate folders. Neither can contain the other.'
@@ -288,6 +301,223 @@ namespace KakikakePreview {
     $pins = [Collections.Generic.List[IDisposable]]::new()
     $storagePins = [Collections.Generic.List[IDisposable]]::new()
     $streams = [ordered]@{}
+
+    # The stable command is separate from the four original M4 files. Its
+    # receipt binds both new NTFS objects, their directory and PATH ownership.
+    $binNames = @('kakikake.exe', '.kakikake-path')
+    $plan = @{ Directory = $null; Streams = [ordered]@{}; Key = $null }
+
+    function Get-TextDigest([string]$Text) {
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try { [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Text))).Replace('-', '') }
+        finally { $sha.Dispose() }
+    }
+
+    function Get-PathReceipt([string]$Ownership) {
+        $identity = $bin.ToUpperInvariant() + '|' + [KakikakePreview.M4Files]::Identity($plan.Directory, $true)
+        foreach ($name in $binNames) {
+            $identity += '|' + [KakikakePreview.M4Files]::Identity($plan.Streams[$name].SafeFileHandle, $false)
+        }
+        $header = 'Kakikake PATH 1 ' + $Ownership
+        $proof = Get-TextDigest ($header + '|' + $identity)
+        return $header + [char]10 + $proof + [char]10
+    }
+
+    function Assert-BinMembers {
+        $names = $binNames
+        $dest = $bin
+        Assert-Members
+    }
+
+    function Open-Bin([bool]$Remove) {
+        $plan.Directory = [KakikakePreview.M4Files]::Open($bin, $true, $Remove)
+        if (!$plan.Directory) { return }
+        Assert-BinMembers
+        foreach ($name in $binNames) {
+            $handle = [KakikakePreview.M4Files]::Open([IO.Path]::Combine($bin, $name), $false, $Remove)
+            try { $plan.Streams[$name] = [IO.FileStream]::new($handle, [IO.FileAccess]::Read) }
+            catch { $handle.Dispose(); throw }
+        }
+        $mark = $plan.Streams['.kakikake-path']
+        if ($mark.Length -gt 256) { throw 'Unexpected command receipt size.' }
+        $bytes = [byte[]]::new($mark.Length)
+        if ($mark.Read($bytes, 0, $bytes.Length) -ne $bytes.Length) { throw 'Incomplete command receipt.' }
+        $text = [Text.Encoding]::ASCII.GetString($bytes)
+        if ($text -cnotmatch '\AKakikake PATH 1 ((Missing|String|ExpandString):[AK]:[AKT]:[A-F0-9]{64})\n[A-F0-9]{64}\n\z') {
+            throw 'Invalid command receipt. Preserve the bin directory.'
+        }
+        $plan.Ownership = $Matches[1]
+        if ($text -cne (Get-PathReceipt $plan.Ownership)) { throw 'Command receipt mismatch.' }
+        $exe = $plan.Streams['kakikake.exe']
+        if ($exe.Length -gt 16MB) { throw 'Unexpected command size.' }
+        Assert-Digest $exe $hashes['kakikake.exe'] 'command'
+        Assert-BinMembers
+    }
+
+    function Close-CommandPath {
+        foreach ($stream in $plan.Streams.Values) { $stream.Dispose() }
+        if ($plan.Directory) { $plan.Directory.Dispose() }
+        if ($plan.Key) { $plan.Key.Dispose() }
+    }
+
+    function Read-UserPath {
+        $value = $plan.Key.GetValue('Path', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        if ($null -eq $value) { return @{ Kind = 'Missing'; Raw = '' } }
+        $kind = [string]$plan.Key.GetValueKind('Path')
+        if ($kind -notin 'String','ExpandString' -or $value -isnot [string]) {
+            throw 'Unsupported user PATH value. Keep the original setting.'
+        }
+        return @{ Kind = $kind; Raw = $value }
+    }
+
+    function Find-CommandEntry([string]$Raw, [bool]$CheckOther) {
+        $found = -1
+        $items = $Raw.Split(';')
+        for ($i = 0; $i -lt $items.Length; $i++) {
+            $item = $items[$i].Trim()
+            if (!$item) { continue }
+            if ($item -match '^"[^"]*"$') { $item = $item.Trim('"') }
+            if ($item.Contains('"')) { throw 'Cannot distinguish quoted PATH entries.' }
+            $item = [Environment]::ExpandEnvironmentVariables($item).Replace('/', '\')
+            if ($item -notmatch '^[a-zA-Z]:\\') { continue }
+            $item = [IO.Path]::GetFullPath($item).TrimEnd('\')
+            if ($item.Equals($bin, [StringComparison]::OrdinalIgnoreCase)) {
+                if ($found -ge 0) { throw 'Multiple Kakikake bin entries in PATH. Keep the current settings.' }
+                $found = $i
+            } elseif ($CheckOther) {
+                foreach ($suffix in '.exe','.cmd','.bat','.ps1','.com') {
+                    if ([IO.File]::Exists([IO.Path]::Combine($item, 'kakikake' + $suffix))) {
+                        throw 'Another kakikake command is already on the user PATH.'
+                    }
+                }
+            }
+        }
+        return $found
+    }
+
+    function Add-CommandEntry([string]$Raw) {
+        if (!$Raw -or $Raw.EndsWith(';')) { return $Raw + $bin }
+        return $Raw + ';' + $bin
+    }
+
+    function Get-CommandPathPlan([bool]$Ready, [bool]$Remove) {
+        if (!$default) { return }
+        if ($Ready) { Open-Bin $Remove }
+        if ($Remove -and !$plan.Directory) { return }
+        if (!$Remove) {
+            foreach ($cmd in Get-Command -Name 'kakikake','kakikake.exe' -All -ErrorAction SilentlyContinue) {
+                if ($cmd.CommandType -ne 'Application' -or !$plan.Directory -or
+                    $cmd.Path -ine [IO.Path]::Combine($bin, 'kakikake.exe')) {
+                    throw 'Another kakikake command already exists. Keep it or use a separate KAKIKAKE_INSTALL_DIR.'
+                }
+            }
+        }
+        $hive = Get-Item -LiteralPath 'Registry::HKEY_CURRENT_USER'
+        try { $plan.Key = $hive.OpenSubKey('Environment', $true) }
+        finally { $hive.Dispose() }
+        if (!$plan.Key) { throw 'Cannot open the user environment. No PATH change was made.' }
+        $plan.Before = Read-UserPath
+        $raw = $plan.Before.Raw
+        $kind = $plan.Before.Kind
+        $process = [string]$env:PATH
+        $userIndex = Find-CommandEntry $raw (!$Remove)
+        $processIndex = Find-CommandEntry $process $false
+        if (!$plan.Directory) {
+            $userMode = if ($userIndex -lt 0) { 'A' } else { 'K' }
+            $processMode = if ($processIndex -ge 0) { 'K' } elseif ($process.EndsWith(';')) { 'T' } else { 'A' }
+            $plan.Ownership = $kind + ':' + $userMode + ':' + $processMode + ':' + (Get-TextDigest $raw)
+        }
+        $originalKind, $userMode, $processMode, $prefixDigest = $plan.Ownership.Split(':')
+        $writtenKind = if ($originalKind -eq 'Missing') { 'ExpandString' } else { $originalKind }
+        $plan.After = @{ Kind = $kind; Raw = $raw }
+        $plan.Process = $process
+        if ($userMode -eq 'A') {
+            if ($userIndex -ge 0) {
+                $tokens = $raw.Split(';')
+                if ($tokens[$userIndex] -cne $bin -or $kind -ne $writtenKind) { throw 'User PATH entry was changed.' }
+                $prefix = if ($userIndex) { $tokens[0..($userIndex - 1)] -join ';' } else { '' }
+                $original = $prefix
+                if ((Get-TextDigest $original) -cne $prefixDigest) { $original += ';' }
+                if ((Get-TextDigest $original) -cne $prefixDigest) { throw 'User PATH before the entry was changed.' }
+                if ($Remove) {
+                    $remaining = $original
+                    if ($userIndex + 1 -lt $tokens.Length) {
+                        if ($remaining -and !$remaining.EndsWith(';')) { $remaining += ';' }
+                        $remaining += $tokens[($userIndex + 1)..($tokens.Length - 1)] -join ';'
+                    }
+                    $plan.After.Raw = $remaining
+                    if (!$remaining -and $originalKind -eq 'Missing') { $plan.After.Kind = 'Missing' }
+                }
+            } elseif ((Get-TextDigest $raw) -cne $prefixDigest -or $kind -ne $originalKind) {
+                throw 'Cannot identify the original user PATH. Keep the current settings.'
+            } elseif (!$Remove) {
+                $plan.After = @{ Kind = $writtenKind; Raw = Add-CommandEntry $raw }
+            }
+        } elseif (!$Remove -and $userIndex -lt 0) {
+            throw 'A pre-existing user PATH entry is missing.'
+        }
+        # If the user entry already existed, a new shell inherited their
+        # entry. Only the shell that added a temporary copy may remove it.
+        $plan.SessionKey = 'KakikakePreview.PATH.' + (Get-TextDigest $bin.ToUpperInvariant())
+        $sessionMode = [AppDomain]::CurrentDomain.GetData($plan.SessionKey)
+        if (!$Remove -and $processIndex -lt 0) {
+            $plan.Process = Add-CommandEntry $process
+            $plan.AddedHere = if ($process.EndsWith(';')) { 'T' } else { 'A' }
+        } elseif ($Remove -and $processIndex -ge 0 -and
+                  ($sessionMode -or ($userMode -eq 'A' -and $processMode -ne 'K'))) {
+            $tokens = $process.Split(';')
+            if ($tokens[$processIndex] -cne $bin) { throw 'Current PATH entry was changed.' }
+            $plan.Process = ($tokens | Where-Object { $_ -cne $bin }) -join ';'
+            if ($sessionMode -eq 'T' -and $processIndex -eq $tokens.Length - 1) { $plan.Process += ';' }
+        }
+        $plan.Removing = $Remove
+        if ($plan.Process.Length -gt 32766 -or $plan.After.Raw.Length -gt 32766) { throw 'PATH is too long.' }
+    }
+
+    function Set-CommandPath {
+        if (!$plan.Key) { return }
+        $now = Read-UserPath
+        if ($now.Kind -ne $plan.Before.Kind -or $now.Raw -cne $plan.Before.Raw) {
+            throw 'User PATH changed during setup. No PATH change was made.'
+        }
+        $changed = $now.Kind -ne $plan.After.Kind -or $now.Raw -cne $plan.After.Raw
+        if ($changed) {
+            if ($plan.After.Kind -eq 'Missing') {
+                $plan.Key.DeleteValue('Path')
+            } else {
+                $plan.Key.SetValue('Path', $plan.After.Raw, [Microsoft.Win32.RegistryValueKind]$plan.After.Kind)
+            }
+            $now = Read-UserPath
+            if ($now.Kind -ne $plan.After.Kind -or $now.Raw -cne $plan.After.Raw) {
+                throw 'Could not verify the user PATH update.'
+            }
+        }
+        if ($env:PATH -cne $plan.Process) { $env:PATH = $plan.Process }
+        if ($plan.Removing) { [AppDomain]::CurrentDomain.SetData($plan.SessionKey, $null) }
+        elseif ($plan.ContainsKey('AddedHere')) { [AppDomain]::CurrentDomain.SetData($plan.SessionKey, $plan.AddedHere) }
+        if ($changed -and $plan.Key -is [Microsoft.Win32.RegistryKey]) {
+            try {
+                if (!('KakikakePreview.M4Environment' -as [type])) {
+                    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+namespace KakikakePreview {
+    public static class M4Environment {
+        [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+        static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr wParam,
+            string lParam, uint flags, uint timeout, out IntPtr result);
+        public static void Notify() {
+            IntPtr result;
+            SendMessageTimeout(new IntPtr(0xffff), 0x1a, IntPtr.Zero, "Environment", 2, 1000, out result);
+        }
+    }
+}
+'@
+                }
+                [KakikakePreview.M4Environment]::Notify()
+            } catch { Write-Warning 'Sign out and back in to refresh PATH in other applications.' }
+        }
+    }
     # End of shared checks.
 
     $archiveHash = 'c3714eab7c2e1705422d321dab496d3dbec0b1580e2d799f906ecb4a9c734ca7'
@@ -430,11 +660,57 @@ namespace KakikakePreview {
 '@
     }
 
+    function Install-Command {
+        if (!$default) { return }
+        if (!$plan.Directory) {
+            $parent = $pins[$parts.Length - 1]
+            $plan.Directory = [KakikakePreview.M4Create]::NewChild($parent, 'bin', $true)
+            $verified = $false
+            try {
+                foreach ($name in $binNames) {
+                    $temporary = '.kk-' + [guid]::NewGuid().ToString('N') + '.tmp'
+                    $handle = [KakikakePreview.M4Create]::NewChild($plan.Directory, $temporary, $false)
+                    try { $plan.Streams[$name] = [IO.FileStream]::new($handle, [IO.FileAccess]::ReadWrite) }
+                    catch {
+                        $null = [KakikakePreview.M4Files]::Disposition($handle, $true)
+                        $handle.Dispose()
+                        throw
+                    }
+                }
+                $copy = $plan.Streams['kakikake.exe']
+                $streams['kakikake.exe'].Position = 0
+                $streams['kakikake.exe'].CopyTo($copy)
+                $copy.Flush($true)
+                Assert-Digest $copy $hashes['kakikake.exe'] 'command'
+                $mark = $plan.Streams['.kakikake-path']
+                $record = [Text.Encoding]::ASCII.GetBytes((Get-PathReceipt $plan.Ownership))
+                $mark.Write($record, 0, $record.Length)
+                $mark.Flush($true)
+                Assert-Digest $mark (Get-TextDigest ([Text.Encoding]::ASCII.GetString($record))) 'command receipt'
+                [KakikakePreview.M4Create]::Publish($mark.SafeFileHandle, '.kakikake-path')
+                [KakikakePreview.M4Create]::Publish($copy.SafeFileHandle, 'kakikake.exe')
+                Assert-BinMembers
+                $verified = $true
+            } finally {
+                if (!$verified) {
+                    foreach ($item in $plan.Streams.Values) {
+                        $null = [KakikakePreview.M4Files]::Disposition($item.SafeFileHandle, $true)
+                        $item.Dispose()
+                    }
+                    $null = [KakikakePreview.M4Files]::Disposition($plan.Directory, $true)
+                }
+            }
+        }
+        Set-CommandPath
+        'Run kakikake --demo show r2 --lines 2-2 here. Restart other terminals to refresh PATH.'
+    }
+
     $created = $null
     $preview = $null
     $published = $false
     try {
         $ready = Open-Parents
+        Get-CommandPathPlan $ready $false
         if ($ready) {
             $existing = [KakikakePreview.M4Files]::Open($dest, $true, $false)
             if ($existing) {
@@ -444,6 +720,7 @@ namespace KakikakePreview {
                 } catch {
                     throw "Cannot verify $dest. Nothing was overwritten. Close Kakikake, check the files or select a new KAKIKAKE_INSTALL_DIR. $($_.Exception.GetBaseException().Message)"
                 }
+                Install-Command
                 "Kakikake $version (M4) already verified in $dest"
                 'Open README-ja.md for the isolated PowerShell 7 trial. No recording, watcher or sync was started.'
                 return
@@ -495,7 +772,9 @@ namespace KakikakePreview {
         }
         Assert-Members
         $published = $true
+        Install-Command
     } finally {
+        Close-CommandPath
         foreach ($stream in $streams.Values) {
             if ($created -and !$published) {
                 $null = [KakikakePreview.M4Files]::Disposition($stream.SafeFileHandle, $true)

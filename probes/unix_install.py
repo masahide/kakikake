@@ -215,16 +215,171 @@ def check(root, scripts, archive):
     print(f"{len(checks)} passed:", ", ".join(checks))
 
 
+def check_path(root, scripts, archive, old_install):
+    home = root / "ホーム test '[]"
+    home.mkdir()
+    parent = home / ".kakikake-preview"
+    dest = parent / "v0.1.0-preview.1"
+    command = parent / "bin" / "kakikake"
+    env_file = parent / "env"
+    marker = parent / ".kakikake-path"
+    bashrc = home / ".bashrc"
+    profile = home / ".profile"
+    bash_profile = home / ".bash_profile"
+    zshrc = home / ".zshrc"
+    install = (scripts / "install.sh").read_bytes()
+    remove = (scripts / "uninstall.sh").read_bytes()
+    immediate = '. "$HOME/.kakikake-preview/env"'
+    env = {
+        "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+        "SHELL": "/bin/bash",
+        "HOME": str(home),
+        "KAKIKAKE_INSTALL_ARCHIVE": str(archive),
+        "KAKIKAKE_HOME": str(root / "unused"),
+    }
+    checks = []
+
+    def invoke(script, label, text="Kakikake:", success=False, **options):
+        run(["/bin/sh"], {**env, **options}, script=script, contains=text, success=success)
+        checks.append(label)
+
+    def refuse_both(label, **options):
+        for script in (install, remove):
+            invoke(script, label, **options)
+
+    def shell(args, label, **options):
+        run(args, {**env, **options}, contains="商品名を短くしてみよう")
+        checks.append(label)
+
+    demo = 'cd / && kakikake --demo show r2 --lines 2-2'
+    unmodified = b"# No trailing newline"
+    bashrc.write_bytes(unmodified)
+    bash_profile.write_bytes(b"# bash login\n")
+    profile.write_bytes(b"# never touch this\n")
+    old_profile = profile.stat().st_ino, profile.read_bytes()
+    if old_install:
+        original = old_install.read_bytes()
+        require(sha256(original).hexdigest() ==
+                "31dbcf78ee6f0dfcb147ecf1bf4e897b2a6aef47f70461111d86acc8b5550a4d",
+                "expected the original preview.1 installer")
+        invoke(original, "old-install", "Installed Kakikake", True)
+        previous = entries(dest)
+        require(not command.exists(), "old installation unexpectedly on PATH")
+
+    invoke(install, "first-path", immediate, True)
+    installed = entries(dest)
+    if old_install:
+        require(installed == previous, "migration replaced the executable or its receipt")
+    require(command.samefile(dest / "kakikake"), "unexpected command")
+    require(profile.read_bytes() == b"# never touch this\n", "changed inactive login file")
+    require(not zshrc.exists(), "edited unrelated shell")
+    files = (bashrc, bash_profile, profile, marker, env_file, command)
+    snapshot = [(f.lstat().st_ino, f.stat().st_mtime_ns) for f in files]
+    invoke(install, "path-again", immediate, True, PATH=f"{command.parent}:{env['PATH']}")
+    require(snapshot == [(f.lstat().st_ino, f.stat().st_mtime_ns) for f in files],
+            "idempotent install changed PATH files")
+    shell(["/bin/bash", "--noprofile", "--norc", "-c",
+           f'{immediate}; first=$PATH; {immediate}; test "$first" = "$PATH" && {demo}'],
+          "immediate")
+    shell(["/bin/bash", "--noprofile", "-ic", demo], "bash-interactive")
+    shell(["/bin/bash", "-c", '. "$HOME/.bash_profile"; ' + demo], "bash-login")
+    for item in (command.parent, env_file, bashrc, marker):
+        refuse_both("reserved-path", KAKIKAKE_HOME=str(item / "records"))
+    for item in (bashrc, marker, env_file):
+        before = item.read_bytes()
+        item.write_bytes(before + b"# extra\n" if item != bashrc else before.replace(b"PATH", b"changed"))
+        changed = item.read_bytes()
+        refuse_both("changed-path")
+        require(item.read_bytes() == changed, "lost modified PATH file")
+        item.write_bytes(before)
+    for item in (bashrc, marker, env_file, command):
+        saved = root / "away"
+        item.rename(saved)
+        item.symlink_to(saved)
+        refuse_both("linked-path")
+        require(item.is_symlink(), "removed a replacement link")
+        item.unlink()
+        saved.rename(item)
+    stop = parent / ".kakikake-path-changing"
+    stop.mkdir()
+    refuse_both("unfinished-path")
+    stop.rmdir()
+    require(installed == entries(dest), "PATH checks modified the package")
+    tail = b"export EXTRA=1"
+    with bash_profile.open("ab") as output:
+        output.write(tail)
+    invoke(remove, "path-remove", "Removed Kakikake", True, KAKIKAKE_INSTALL_DIR=str(dest))
+    require(bashrc.read_bytes() == unmodified, "lost original line ending")
+    require(bash_profile.read_bytes() == b"# bash login\n" + tail, "lost later additions")
+    require((profile.stat().st_ino, profile.read_bytes()) == old_profile, "modified inactive profile")
+    require(not any(parent.iterdir()), "PATH remnants after removal")
+    for item in (bashrc, profile, bash_profile):
+        item.unlink()
+    for item in (command.parent, env_file, bashrc, marker):
+        invoke(install, "planned-path-overlap", KAKIKAKE_HOME=str(item / "records"))
+    conflict = root / "kakikake"
+    conflict.write_bytes(b"#!/bin/sh\nexit 1\n")
+    conflict.chmod(0o700)
+    invoke(install, "other-command", PATH=f"{root}:{env['PATH']}")
+    bashrc.symlink_to(conflict)
+    invoke(install, "profile-link")
+    bashrc.unlink()
+    os.link(conflict, bashrc)
+    invoke(install, "profile-hardlink")
+    bashrc.unlink()
+    require(conflict.read_bytes() == b"#!/bin/sh\nexit 1\n", "changed unrelated file")
+    conflict.unlink()
+    require(not any(parent.iterdir()), "published despite conflict")
+    invoke(install, "unsupported-shell", SHELL="/usr/bin/fish")
+    invoke(install, "custom-zdotdir", SHELL="/bin/zsh", ZDOTDIR=str(root))
+    # Match macOS head even when the host's GNU head accepts zero.
+    bsd_head = b'head() { [ "$1 $2" != "-c 0" ] || return 1; command head "$@"; }\n'
+    invoke(install, "path-zsh", immediate, True, SHELL="/bin/zsh")
+    require(zshrc.is_file() and not bashrc.exists() and not profile.exists(), "zsh startup files")
+    first_line = zshrc.read_bytes()
+    invoke(bsd_head + install, "first-line-repeat", immediate, True, SHELL="/bin/zsh")
+    require(zshrc.read_bytes() == first_line, "changed first line on reinstall")
+    shell(["/bin/sh", "-c", '. "$HOME/.zshrc"; ' + demo], "zsh-hook-in-sh")
+    if Path("/bin/zsh").is_file():
+        shell(["/bin/zsh", "-d", "-ic", demo], "zsh-interactive", SHELL="/bin/zsh")
+    with zshrc.open("ab") as output:
+        output.write(tail)
+    invoke(bsd_head + install, "first-line-repeat-tail", immediate, True, SHELL="/bin/zsh")
+    require(zshrc.read_bytes() == first_line + tail, "changed text after first line")
+    invoke(bsd_head + remove, "path-zsh-remove", "Removed Kakikake", True)
+    require(zshrc.read_bytes() == tail, "lost user's text in new file")
+    zshrc.unlink()
+    bashrc.write_bytes(b"")
+    profile.write_bytes(unmodified)
+    invoke(install, "empty-bash", immediate, True)
+    invoke(bsd_head + install, "empty-bash-repeat", immediate, True)
+    with profile.open("ab") as output:
+        output.write(tail)
+    invoke(bsd_head + remove, "empty-bash-remove", "Removed Kakikake", True)
+    require(bashrc.read_bytes() == b"", "removed an existing empty startup file")
+    require(profile.read_bytes() == unmodified + b"\n" + tail, "joined user lines")
+    bashrc.unlink()
+    profile.unlink()
+    invoke(install, "new-bash", immediate, True)
+    invoke(bsd_head + install, "new-bash-repeat", immediate, True)
+    invoke(bsd_head + remove, "new-bash-remove", "Removed Kakikake", True)
+    parent.rmdir()
+    home.rmdir()
+    print(f"{len(checks)} PATH checks passed:", ", ".join(checks))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--scripts", type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument("--old-install", type=Path, help="original preview.1 install.sh for migration")
     args = parser.parse_args()
     archive = args.archive.resolve(strict=True)
     require(archive.is_file(), "local archive required")
     root = Path(tempfile.mkdtemp(prefix="kakikake-inst-check-")).resolve()
     try:
         check(root, args.scripts.resolve(strict=True), archive)
+        check_path(root, args.scripts.resolve(strict=True), archive, args.old_install)
         root.rmdir()
     except BaseException:
         print("Please inspect the dedicated test area:", root)

@@ -6,7 +6,7 @@
 
 ## 先に確認すること
 
-[本体と3環境のアーカイブ](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1)は `v0.1.0-preview.1` です。[Windows の導入と撤去](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.2)だけ `v0.1.0-preview.2` を使います。Mac・Ubuntu のスクリプトは従来どおりです。ソースコードの ZIP には実行物はありません。Rust、管理者権限、GitHub のログインは不要です。
+[導入・撤去のスクリプト v0.1.0-preview.3](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.3) は、既定の導入先を本人用の PATH から使えるようにします。[3環境の本体](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1)は引き続き `v0.1.0-preview.1` です。**従来の1行で導入済みなら、新しい導入の1行をもう一度実行するだけです。** 先に撤去する必要はありません。Rust、管理者権限、GitHub へのログインは不要です。
 
 | 確認した環境 | 試用版と取得するファイル | 必要なもの |
 | --- | --- | --- |
@@ -20,26 +20,51 @@
 
 ## 導入してデモを読む
 
-**Windows x64** では次の1行を実行します。以前に `OSArchitecture` のエラーで止まった場合も、この行でやり直せます。`irm` と `iex` は PowerShell 標準の `Invoke-RestMethod` と `Invoke-Expression` の短縮形です。5.1 でも使えるよう `-UseBasicParsing` を残しています。実行ポリシーやプロファイルは変更しません。Arm 版 Windows と32ビット版 PowerShell は対象外です。Windows の機種を判定できない場合は処理を中止します。
+**Windows x64** の64ビット版 PowerShell で実行します。`irm` と `iex` は `Invoke-RestMethod` と `Invoke-Expression` の短縮形です。5.1 でも使えるよう `-UseBasicParsing` を残しています。`OSArchitecture` のエラーで止まった場合もこの行で再試行できます。
 
 ```powershell
-irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.2/install.ps1 | iex
+irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.3/install.ps1 | iex
 ```
 
-新しいスクリプトでも表示される本体の版とフォルダは `v0.1.0-preview.1` です。導入済みの M4 は一つのままです。入れ直す必要はありません。
+成功したら現在の PowerShell から使えます。既に開いていた別の端末に反映されない場合は、ターミナルアプリを終了して開き直します。実行ポリシーや PowerShell のプロファイルは変更しません。
 
-**Mac・Ubuntu** では [READMEの導入の1行](../README.md#apple-silicon-mac-と-linux-x86_64)を実行します。
+**Mac・Ubuntu** の bash または zsh で実行します。
 
-どの環境でも、版と導入先の表示を確認します。表示がない場合やエラーが出た場合は次のコマンドに進みません。導入中に、スクリプトに記載された SHA-256 とアーカイブ・展開ファイルを照合します。再実行時に同じ内容ならそのまま使えます。既存の別のフォルダは上書きしません。
+```sh
+(set -o pipefail && curl -qfsSL --proto '=https' --proto-redir '=https' https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.3/install.sh | sh)
+```
 
-| 環境 | 既定の導入先 |
-| --- | --- |
-| Windows | `$env:LOCALAPPDATA\KakikakePreview\v0.1.0-preview.1` |
-| Mac・Ubuntu | `$HOME/.kakikake-preview/v0.1.0-preview.1` |
+成功したら新しいターミナルを開くか、今の端末で次の1行を実行します。`curl | sh` で動く子プロセスからは、元のシェルの PATH を変えられないためです。
 
-入るものは、実行物、`README-ja.md`、第三者の表示 `THIRD-PARTY-NOTICES.txt`、この場所に導入したことを示す小さな印の計4ファイルです。PATH、起動時の設定、普段の認証や同期先は変えません。アーカイブを手動で展開した場合は印がなく、下記の自動撤去の対象外です。
+```sh
+. "$HOME/.kakikake-preview/env"
+```
 
-次に README の `--demo show r2 --lines 2-2` の1行を実行します。表示の `r2` は以前の版の識別子、先頭の `2` はその版の行番号です。「スマホで値段が見えない。商品名を短くしてみよう」が読めれば最初の確認は完了です。この段階でやめてもかまいません。
+**どの環境でも**、導入の成功とコマンドの場所を確認してから、任意のフォルダで次の1行を試します。エラーや同名の別コマンドがある場合は先に下の案内を確認してください。
+
+```sh
+kakikake --demo show r2 --lines 2-2
+```
+
+「スマホで値段が見えない。商品名を短くしてみよう」が読めれば成功です。`r2` は以前の版の識別子、先頭の `2` はその版の行番号です。ここで終えてもかまいません。
+
+### どこに何が入るか
+
+| 環境 | 本体と同梱手順 | PATH に加える場所 |
+| --- | --- | --- |
+| Windows | `$env:LOCALAPPDATA\KakikakePreview\v0.1.0-preview.1` | `$env:LOCALAPPDATA\KakikakePreview\bin` |
+| Mac・Ubuntu | `$HOME/.kakikake-preview/v0.1.0-preview.1` | `$HOME/.kakikake-preview/bin` |
+
+- 版別フォルダには実行物、`README-ja.md`、第三者表示 `THIRD-PARTY-NOTICES.txt`、この場所に導入したことを示す印の計4点が入ります。取得したアーカイブと展開ファイルの SHA-256 を照合します。手動展開したものは印がなく自動撤去できません。
+- PATH に加えるのは版名を含まない本人専用の `bin` です。再実行で同じ場所を重ねて登録せず、版ごとに設定し直す必要はありません。Windows はコマンド用の `kakikake.exe` と印を置き、ユーザーの環境変数と現在の PowerShell に反映します。
+- Mac・Ubuntu では、初回の `$SHELL` に応じて `.kakikake-preview/env` を読む1行を追加します。bash は `.bashrc` と、`.bash_profile`、`.bash_login`、`.profile` の順に最初にある1つ（なければ `.profile`）、zsh は `.zshrc` が対象です。設定の場所を変更した zsh は対象外です。起動設定を読み込まない端末や別のシェルでは、上の `env` の1行を使ってください。
+- 見つからない場合は Windows で `Get-Command kakikake -All`、Mac・Ubuntu で `type -a kakikake` を確認します。同名の別のコマンドが先に表示される場合はそのまま実行せず、上表の本体の場所を確認します。既存の設定や他のコマンドを消す必要はありません。
+
+### 別の場所に導入済みの場合
+
+`KAKIKAKE_INSTALL_DIR` で指定した独立のフォルダには、従来の4点だけを置きます。**別指定先の再導入・撤去で PATH は変わりません。** 導入時と同じ絶対パスをその変数に指定したまま、Windows では `& "$env:KAKIKAKE_INSTALL_DIR\kakikake.exe" --demo show r2 --lines 2-2`、Mac・Ubuntu では `"$KAKIKAKE_INSTALL_DIR/kakikake" --demo show r2 --lines 2-2` で読めます。
+
+自動設定を使うには、**導入先を指定していない新しい端末**で上の導入手順を実行します。既定先に別途導入され、元のフォルダや記録は移動しません。元の導入を取り除きたいときだけ、元の指定で撤去手順を使います。
 
 ## 架空のメモを保存する
 
@@ -71,25 +96,26 @@ cd "$HOME/.kakikake-preview/v0.1.0-preview.1"
 
 **Windows x64 の Windows PowerShell 5.1 または PowerShell 7（64ビット版）**
 
-旧版または修正版のスクリプトで導入した同じ `v0.1.0-preview.1` の M4 を取り除きます。既定以外の導入先を選んだ場合は、導入時と同じ `KAKIKAKE_INSTALL_DIR` を指定してください。ほかの場所を探して消すことはありません。
-
 ```powershell
-irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.2/uninstall.ps1 | iex
+irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.3/uninstall.ps1 | iex
 ```
 
 **Mac・Ubuntu の bash または zsh**
 
 ```sh
-(set -o pipefail && curl -qfsSL --proto '=https' --proto-redir '=https' https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.1/uninstall.sh | sh)
+(set -o pipefail && curl -qfsSL --proto '=https' --proto-redir '=https' https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.3/uninstall.sh | sh)
 ```
 
-- 取り除くのは今回の版に属する4ファイルとその版のフォルダです。未導入や撤去済みの場合は何も取り除きません。共通の親フォルダは残ることがあります。
+- 以前のスクリプトで導入した場合も、この版の撤去手順を使います。元の4点と版別フォルダ、今回の導入が追加したコマンドと PATH の設定が対象です。旧版の撤去手順は新しい設定を認識できません。
+- Windows は今回追加した PATH の項目だけを外し、元の項目と後ろに追記した別の項目を残します。追加位置より前を編集した場合や重複がある場合は、元の項目を識別できず停止することがあります。Mac・Ubuntu は起動設定から今回の読み込み行だけを外し、利用者の追記を残します。追加行や印が変わって確認できない場合は、既存の設定を強制的に書き戻しません。
+- **専用の `bin` には自分のファイルを置かないでください。** 追加したファイルがあると Windows・Mac では撤去を見合わせる場合があります。自分で加えたと確認できるものを別の場所に保管し、再試行してください。Ubuntu の確認では追加ファイルと `bin` が残りました。
+- 親フォルダが残る場合があります。別の端末や Mac・Ubuntu の現在のシェルには古い PATH が残るため、端末を開き直してください。
 - 試験場所に作った原文、履歴、管理キー、同期用の控えなどは残ります。ほかの版・設定・同期先も変えません。試験場所は一時領域にあり、長期の保存先やバックアップにはなりません。
-- 実行中、別の場所への移動、手動展開、内容の変更、追加ファイル、リンク、印の欠落などで照合できない場合は止まります。ほかのファイルを消して強行しないでください。使用中なら正しく停止してから、同じ場所で再試行します。
-- 途中で終了した場合は完了と見なさず、表示された場所と残存ファイルを確認してください。Mac・Ubuntu では `.kakikake-install.*` や `.kakikake-removing-*` が残る場合があります。停止や撤去の途中に別のプロセスを起動したり、導入先を変更したりしないでください。
+- 実行中、別の場所への移動、手動展開、内容の変更、版別フォルダへの追加、リンクへの差し替え、印の欠落などで照合できない場合は止まります。ほかのファイルを消して強行しないでください。使用中なら正しく停止してから、同じ場所で再試行します。
+- 導入・撤去中は PATH や起動設定を同時に編集しないでください。中断したら完了と見なさず、表示された場所と残存ファイルを確認してください。Mac・Ubuntu では `.kakikake-install.*` に起動設定の一時コピーが、`.kakikake-removing-*` や `.kakikake-path-changing` に作業の途中経過が残る場合があります。設定内容を含み得るため共有しないでください。
 
 ## 取得と照合で止まった場合
 
 1. [リリース一覧](https://github.com/masahide/kakikake/releases)の版と対象環境を確認します。通信中のエラーや SHA-256 の不一致があれば、途中のファイルを使わず取得元を確かめます。
 2. 直接ダウンロードする場合は、同じリリースの `SHA256SUMS` にあるファイル名と値を照合します。Windows は `Get-FileHash -Algorithm SHA256 -LiteralPath .\ファイル名`、Ubuntu は `sha256sum ファイル名`、Mac は `shasum -a 256 ファイル名` を使えます。ハッシュは内容の一致を確認するための値で、配布者の署名ではありません。
-3. 既存先との不一致で止まった場合は原文や設定を残します。試験用に場所を指定する場合、`KAKIKAKE_INSTALL_DIR` は既存の専用の親の下に作る **版フォルダそのものの絶対パス** です。導入と撤去の両方で同じ値を使い、例の実行物のパスも読み替えます。Mac・Ubuntu の `KAKIKAKE_INSTALL_ARCHIVE` は取得済みの対応アーカイブの絶対パスを指定するときだけ使えます。照合条件は変わりません。
+3. 既存先と一致しない場合は原文や設定を残します。[別の場所](#別の場所に導入済みの場合)に指定できるのは、自分専用の親の下に作る版フォルダの絶対パスです。Mac・Ubuntu の `KAKIKAKE_INSTALL_ARCHIVE` は取得済みの対応アーカイブの絶対パスを指定するときだけ使えます。照合条件は変わりません。

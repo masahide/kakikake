@@ -1,7 +1,8 @@
 """Prepare release assets for the approved previews.
 
---windows-scripts prepares just the preview.2 Windows script update.
-The installed package, ZIP and installation receipt stay at preview.1.
+--path-scripts prepares the four preview.3 scripts for all three platforms.
+--windows-scripts selects the preview.2 Windows scripts in that checkout.
+Both updates use the preview.1 archives and installation receipts.
 For the original archives, run after third_party_notices.py. --complete
 requires the original preview.1 scripts. Existing files must match exactly.
 To check a separate download without the build tree or any writes, use
@@ -19,8 +20,13 @@ import zlib
 
 VERSION = "v0.1.0-preview.1"
 WINDOWS_UPDATE = "v0.1.0-preview.2"
+PATH_UPDATE = "v0.1.0-preview.3"
 ORIGINAL_MANIFEST = "e9d428776eaad952b5b726f63e25adab7372d55ae0d3a1ea0101ce3473ca96f2"
 WINDOWS_ZIP = "c3714eab7c2e1705422d321dab496d3dbec0b1580e2d799f906ecb4a9c734ca7"
+UNIX_ARCHIVES = {
+    "ubuntu-x86_64.tar.gz": "b493e17b6f7e42219d929445455bbac93f366b0dfe176f083fef8e10afc119e0",
+    "macos-arm64.tar.gz": "9d8aac56dbe48f80f16a74256316d3b848810d32dbcf2aef925e3cb031d1d9c4",
+}
 NOTICES = "THIRD-PARTY-NOTICES.txt"
 NOTICES_DIGEST = "e340d09a864c433bd5b5765e33a951b761543cbb05d87934eab601bdbc8b8f89"
 UNIX_GUIDE = "691b03f4a98f7a70a6c4755293f29d255993bfe81e1b024c9bba0b0e032d770c"
@@ -97,20 +103,40 @@ def check_script(script, source, suffix, package_digest, executable, guide):
     require(all(value.encode() in source for value in strings), "check " + script)
 
 
-def check_windows_update(assets):
+def check_windows_update(assets, update=WINDOWS_UPDATE):
     _, suffix, _, exe, guide = next(source for source in SOURCES if source[1].endswith(".zip"))
     url = f"https://github.com/masahide/kakikake/releases/download/{VERSION}/kakikake-{VERSION}-{suffix}"
     require(url.encode() in assets["install.ps1"], "unexpected Windows ZIP URL")
     for script in scripts_for(True):
         data = assets[script]
         check_script(script, data, suffix, WINDOWS_ZIP, exe, guide)
-        require(WINDOWS_UPDATE.encode() in data and f"$version = '{VERSION}'".encode() in data,
+        require(update.encode() in data.split(b"\n", 1)[0] and f"$version = '{VERSION}'".encode() in data,
                 "expected updated script for the original package")
 
 
-def windows_update(root):
-    assets = {name: (root / name).read_bytes() for name in scripts_for(True)}
-    check_windows_update(assets)
+def check_path_update(assets):
+    check_windows_update(assets, PATH_UPDATE)
+    url = b"https://github.com/masahide/kakikake/releases/download/$version/$asset"
+    require(url in assets["install.sh"], "unexpected Unix archive URL")
+    for name in scripts_for(False):
+        data = assets[name]
+        require(PATH_UPDATE.encode() in b"\n".join(data.split(b"\n", 2)[:2])
+                and f"\nversion={VERSION}\n".encode() in data, "wrong Unix script or package version")
+        for _, suffix, _, executable, guide in SOURCES:
+            if not suffix.endswith(".zip"):
+                check_script(name, data, suffix, UNIX_ARCHIVES[suffix], executable, guide)
+
+
+def script_update(root, *, path_scripts=False):
+    names = scripts_for(True) + (scripts_for(False) if path_scripts else ())
+    assets = {}
+    for name in names:
+        check_path(root / name)
+        assets[name] = (root / name).read_bytes()
+    if path_scripts:
+        check_path_update(assets)
+    else:
+        check_windows_update(assets)
     assets["SHA256SUMS"] = checksums(assets)
     return assets
 
@@ -160,7 +186,7 @@ def assemble(root, complete):
     if complete:
         assets["SHA256SUMS"] = checksums(assets)
         require(digest(assets["SHA256SUMS"]) == ORIGINAL_MANIFEST,
-                "use the original preview.1 checkout for --complete, or --windows-scripts for preview.2")
+                "use the preview.1 checkout for --complete, or --path-scripts for preview.3")
     return assets
 
 
@@ -174,15 +200,18 @@ def check_path(path, *, directory=False):
                 "expected a regular file without links: " + path.name)
 
 
-def verify(folder, manifest_sha256, *, windows_scripts=False):
+def verify(folder, manifest_sha256, *, windows_scripts=False, path_scripts=False):
+    require(not (windows_scripts and path_scripts), "select only one script release")
     check_path(folder, directory=True)
     names = set(scripts_for(True))
     if not windows_scripts:
         names.update(scripts_for(False))
+    if not windows_scripts and not path_scripts:
         names.update(f"kakikake-{VERSION}-{suffix}" for _, suffix, *_ in SOURCES)
     expected = names | {"SHA256SUMS"}
     require({p.name for p in folder.iterdir()} == expected,
             "expected exactly the three Windows update files" if windows_scripts
+            else "expected exactly the five PATH update files" if path_scripts
             else "expected exactly the eight release files")
     for name in sorted(expected):
         check_path(folder / name)
@@ -194,6 +223,9 @@ def verify(folder, manifest_sha256, *, windows_scripts=False):
     require(checksums(assets) == manifest, "invalid SHA256SUMS or changed release files")
     if windows_scripts:
         check_windows_update(assets)
+        return
+    if path_scripts:
+        check_path_update(assets)
         return
     for _, suffix, _, executable, guide in SOURCES:
         package = assets[f"kakikake-{VERSION}-{suffix}"]
@@ -209,6 +241,7 @@ def main():
     kind = parser.add_mutually_exclusive_group()
     kind.add_argument("--complete", action="store_true")
     kind.add_argument("--windows-scripts", action="store_true")
+    kind.add_argument("--path-scripts", action="store_true")
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--verify-dir", type=Path)
     parser.add_argument("--manifest-sha256")
@@ -219,26 +252,33 @@ def main():
         if args.complete or args.output_dir is not None:
             parser.error("verification cannot be combined with --complete or --output-dir")
         try:
-            verify(args.verify_dir, args.manifest_sha256, windows_scripts=args.windows_scripts)
+            verify(args.verify_dir, args.manifest_sha256, windows_scripts=args.windows_scripts,
+                   path_scripts=args.path_scripts)
         except ValueError as exc:
             parser.exit(1, f"verification failed: {exc}\n")
         except (OSError, EOFError, tarfile.TarError, zipfile.BadZipFile, zlib.error):
             parser.exit(1, "verification failed: unreadable release files or archive\n")
-        print("Verified Windows script update." if args.windows_scripts
+        print("Verified PATH script update." if args.path_scripts
+              else "Verified Windows script update." if args.windows_scripts
               else "Verified all eight release files and archive contents.")
         return
     root = Path(__file__).resolve().parents[1]
-    assets = windows_update(root) if args.windows_scripts else assemble(root, args.complete)
-    folder = args.output_dir or Path("target") / (WINDOWS_UPDATE if args.windows_scripts else VERSION)
+    if args.path_scripts or args.windows_scripts:
+        assets = script_update(root, path_scripts=args.path_scripts)
+        version = PATH_UPDATE if args.path_scripts else WINDOWS_UPDATE
+    else:
+        assets, version = assemble(root, args.complete), VERSION
+    folder = args.output_dir or Path("target") / version
     folder.mkdir(parents=True, exist_ok=True)
-    require(not folder.is_symlink(), "use a fresh output directory")
+    check_path(folder, directory=True)
     require(set(p.name for p in folder.iterdir()) <= set(assets), "unrelated files in output")
     for name, data in sorted(assets.items()):
         path = folder / name
         if not path.exists():
             with path.open("xb") as stream:
                 stream.write(data)
-        require(not path.is_symlink() and path.read_bytes() == data, "refusing to replace " + name)
+        check_path(path)
+        require(path.read_bytes() == data, "refusing to replace " + name)
         print(digest(data), name, len(data))
 
 

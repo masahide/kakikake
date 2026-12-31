@@ -1,5 +1,5 @@
 #!/bin/sh
-# Kakikake preview, v0.1.0-preview.1. Run in a fresh sh, never source this file.
+# Kakikake v0.1.0-preview.3 scripts for M3. Run in a fresh sh, never source this file.
 # The installer and uninstaller use the same destination and receipt checks.
 set -eu
 umask 077
@@ -132,6 +132,16 @@ locate() {
         [ -n "${HOME:-}" ] || fail 'HOME is missing.'
         dest=$HOME/.kakikake-preview/$version
     fi
+    if [ -n "${HOME:-}" ]; then
+        standard=$HOME/.kakikake-preview/$version
+        if [ "$dest" = "$standard" ]; then
+            custom=0
+        elif [ "$dest" -ef "$standard" ] ||
+            { [ "$system" = Darwin ] && [ "${dest%/*}" -ef "${standard%/*}" ] &&
+              [ "$(printf '%s' "${dest##*/}" | tr '[:upper:]' '[:lower:]')" = "$version" ]; }; then
+            fail 'Use the standard preview path, not an alias.'
+        fi
+    fi
     case "$dest" in /*) ;; *) fail 'Use an absolute installation path.' ;; esac
     case "$dest" in
         */|*/.|*/..|*/./*|*/../*|*//*|*[[:cntrl:]]*) fail 'Invalid installation path.' ;;
@@ -202,6 +212,209 @@ matches() {
     file_matches "$1/$receipt" 600 "$expected_sha"
 }
 
+# Only the standard preview gets a command. Do not execute shell startup
+# files or infer ownership from the text of a user's PATH.
+path_env() {
+    cat <<'ENV'
+case ":${PATH-}:" in
+    *:"$HOME/.kakikake-preview/bin":*) ;;
+    *) export PATH="${PATH:+$PATH:}$HOME/.kakikake-preview/bin" ;;
+esac
+ENV
+}
+
+# Separate from the version's four files so the original receipt remains valid.
+path_receipt() {
+    printf '%s\n%s\n' "$login" "$kinds"
+    printf '%s\n' "$path_id" "$login" "$kinds" | digest
+    metadata "$1/bin"
+    metadata "$1/bin/kakikake"
+    metadata "$1/env"
+    metadata "$1/.kakikake-path"
+}
+
+verify_path() {
+    [ -d "$parent/bin" ] && [ ! -L "$parent/bin" ] &&
+        [ -L "$parent/bin/kakikake" ] &&
+        [ "$(readlink "$parent/bin/kakikake")" = "../$version/kakikake" ] &&
+        file_matches "$parent/env" 600 "$(path_env | digest)" &&
+        file_matches "$record" 600 "$(path_receipt "$parent" | digest)" ||
+        fail 'Unknown or changed command, env or PATH receipt. Check the preview directory.'
+}
+
+# Check planned PATH files too, including a data folder that does not yet
+# exist. Use a private empty comparison file for case-insensitive filesystems.
+check_path_location() (
+    dest=$1
+    target=$dest/
+    parent=${dest%/*}
+    leaf=${dest##*/}
+    : > "$work/check/$leaf"
+    check_data_locations "$work/check"
+)
+
+profile_info() {
+    [ -f "$1" ] && [ ! -L "$1" ] && [ -w "$1" ] || return 1
+    profile_meta=$(metadata "$1") || return 1
+    case "$profile_meta" in "$user_id":[67][0145][0145]:1:*) ;; *) return 1 ;; esac
+    printf '%s\n' "$profile_meta"
+}
+
+# Never read an edited profile as shell code. Record byte offsets, not a
+# rewritten version of the user's lines. An absent final LF matters too.
+prepare_profile() {
+    profile=$HOME/$name
+    check_path_location "$profile"
+    if ! exists "$profile"; then
+        [ "$managed" = 0 ] || fail "Missing startup file: $name"
+        kind=C
+        printf '%s\n' "$hook" > "$work/$name"
+        return
+    fi
+    profile_info "$profile" > "$work/$name.stat" || fail "Unsafe or unwritable startup file: $name"
+    cp -p "$profile" "$work/$name"
+    tr -d '\000' < "$work/$name" > "$work/$name.orig"
+    cmp -s "$work/$name.orig" "$profile" || fail "Binary or changing startup file: $name"
+    offset=$(HOOK="$hook" awk '
+        index($0, "# Kakikake PATH") {
+            if ($0 != ENVIRON["HOOK"] || found++) exit 1
+            printf "%.0f\n", pos + 0
+        }
+        { pos += length($0) + 1 }
+    ' "$work/$name.orig") || fail "Changed or duplicate PATH line in $name"
+    if [ "$managed" = 0 ]; then
+        [ -z "$offset" ] || fail "Unowned PATH line in $name"
+        kind=E
+        if [ -n "$(tail -c 1 "$work/$name.orig")" ]; then
+            kind=J
+            printf '\n' >> "$work/$name"
+        fi
+        printf '%s\n' "$hook" >> "$work/$name"
+        return
+    fi
+    [ -n "$offset" ] || fail "Missing PATH line in $name"
+    end=$((offset + ${#hook} + 1))
+    size=$(wc -c < "$work/$name.orig")
+    [ "$end" -le "$size" ] || fail "Incomplete PATH line in $name"
+    # If text was appended afterwards, keep the needed line separator.
+    if [ "$kind" = J ] && [ "$offset" -gt 0 ] && [ "$end" -eq "$size" ]; then
+        offset=$((offset - 1))
+    fi
+    {
+        # BSD head rejects -c 0 when our line starts the file.
+        if [ "$offset" -gt 0 ]; then head -c "$offset" "$work/$name.orig"; fi
+        if [ "$end" -lt "$size" ]; then tail -c "+$((end + 1))" "$work/$name.orig"; fi
+    } > "$work/$name"
+}
+
+profile_unchanged() {
+    if [ -f "$work/$name.stat" ]; then
+        info=$(profile_info "$HOME/$name") &&
+            [ "$info" = "$(cat "$work/$name.stat")" ] &&
+            cmp -s "$HOME/$name" "$work/$name.orig" && return
+    elif ! exists "$HOME/$name"; then
+        return
+    fi
+    fail "Startup file changed during setup: $name"
+}
+
+apply_profiles() {
+    remaining=$kinds
+    for name in $profiles; do
+        profile_unchanged
+        if [ ! -f "$work/$name.stat" ]; then
+            mv -n "$work/$name" "$HOME/"
+            if exists "$work/$name"; then fail "Startup file appeared: $name"; fi
+        elif [ "${remaining%"${remaining#?}"}" = C ] && [ ! -s "$work/$name" ]; then
+            rm "$HOME/$name"
+        else
+            mv -f "$work/$name" "$HOME/$name"
+        fi
+        remaining=${remaining#?}
+    done
+}
+
+cleanup_path() {
+    [ -n "${work:-}" ] && [ -d "$work" ] && [ ! -L "$work" ] || return 0
+    for name in ${profiles:-}; do
+        rm -f "$work/$name" "$work/$name.orig" "$work/$name.stat"
+    done
+    if [ -d "$work/check" ] && [ ! -L "$work/check" ]; then
+        for name in bin env .kakikake-path .kakikake-path-changing ${profiles:-}; do
+            rm -f "$work/check/$name"
+        done
+        rmdir "$work/check"
+    fi
+    rmdir "$work" || printf 'Inspect PATH staging directory: %s\n' "$work" >&2
+}
+
+prepare_path() {
+    managed=0
+    work=
+    profiles=
+    [ "$custom" = 0 ] || return 0
+    case "$HOME" in *:*) fail 'HOME cannot contain the PATH separator.' ;; esac
+    record=$parent/.kakikake-path
+    changing=$parent/.kakikake-path-changing
+    if exists "$changing"; then fail "Incomplete PATH change. Inspect $changing"; fi
+    hook='[ ! -f "$HOME/.kakikake-preview/env" ] || . "$HOME/.kakikake-preview/env" # Kakikake PATH'
+    if exists "$record"; then
+        [ -f "$record" ] && [ ! -L "$record" ] && [ -d "$dest" ] ||
+            fail 'Incomplete PATH installation. Check the preview directory.'
+        { read -r login && read -r kinds; } < "$record" || fail 'Invalid PATH receipt.'
+        case "$login:$kinds" in
+            .zshrc:[CEJ]|.profile:[CEJ][CEJ]|.bash_profile:[CEJ][CEJ]|.bash_login:[CEJ][CEJ]) ;;
+            *) fail 'Invalid PATH receipt.' ;;
+        esac
+        verify_path
+        managed=1
+    else
+        if exists "$parent/bin" || exists "$parent/env"; then
+            fail 'Unmanaged bin or env in preview directory. Nothing overwritten.'
+        fi
+        [ "$operation" = install ] || return 0
+        case "${SHELL:-}:$system" in
+            zsh:*|*/zsh:*|:Darwin) login=.zshrc ;;
+            bash:*|*/bash:*|:Linux)
+                login=.profile
+                if exists "$HOME/.bash_profile"; then login=.bash_profile
+                elif exists "$HOME/.bash_login"; then login=.bash_login
+                fi ;;
+            *) fail 'Use bash or zsh for automatic PATH setup.' ;;
+        esac
+        kinds=
+    fi
+    if [ "$operation" = install ]; then
+        if [ "$login" = .zshrc ] && [ "${ZDOTDIR-$HOME}" != "$HOME" ]; then
+            fail 'Custom ZDOTDIR is unsupported. No shell settings changed.'
+        fi
+        other=$(command -v kakikake || :)
+        case "$other" in
+            ''|"$parent/bin/kakikake"|"$dest/kakikake") ;;
+            *) fail 'Another kakikake command is on PATH. Nothing overwritten.' ;;
+        esac
+    fi
+    profiles=$login
+    if [ "$login" != .zshrc ]; then profiles=".bashrc $login"; fi
+    work=$(mktemp -d "$parent/.kakikake-install.XXXXXXXX")
+    mkdir "$work/check"
+    for component in bin env .kakikake-path .kakikake-path-changing; do
+        check_path_location "$parent/$component"
+    done
+    remaining=$kinds
+    for name in $profiles; do
+        kind=${remaining%"${remaining#?}"}
+        prepare_profile
+        remaining=${remaining#?}
+        if [ "$managed" = 0 ]; then kinds=$kinds$kind; fi
+    done
+}
+
+begin_path_change() {
+    for name in $profiles; do profile_unchanged; done
+    mkdir "$changing" || fail 'PATH change in progress or interrupted.'
+}
+
 check_runtime() {
     if [ "$system" = Linux ]; then
         runtime=$(getconf GNU_LIBC_VERSION 2>/dev/null) || fail 'glibc 2.39 or newer required.'
@@ -226,6 +439,26 @@ cleanup() {
     fi
 }
 
+publish_path() {
+    [ "$custom" = 0 ] || return 0
+    if [ "$managed" = 0 ]; then
+        mkdir "$work/bin"
+        ln -s "../$version/kakikake" "$work/bin/kakikake"
+        path_env > "$work/env"
+        path_receipt "$work" > "$work/.kakikake-path"
+        begin_path_change
+        for component in bin env .kakikake-path; do
+            mv -n "$work/$component" "$parent/"
+            if exists "$work/$component"; then fail "PATH destination appeared: $component"; fi
+        done
+        verify_path
+        apply_profiles
+        rmdir "$changing"
+    fi
+    printf 'PATH for new terminals: %s\n' "$profiles"
+    printf 'Use this terminal now:\n. "$HOME/.kakikake-preview/env"\n'
+}
+
 install_preview() {
     operation=install
     platform
@@ -233,13 +466,18 @@ install_preview() {
     locate
     if exists "$dest"; then
         matches "$dest" || fail "Existing, changed or unknown installation. Nothing overwritten at $dest"
+        trap cleanup_path EXIT
+        trap 'exit 1' HUP INT TERM
+        prepare_path
+        publish_path
         printf 'Kakikake %s (M3) already installed at %s\n' "$version" "$dest"
         return
     fi
     stage=$(mktemp -d "$parent/.kakikake-install.XXXXXXXX") || fail 'Cannot create staging area.'
     payload=$stage/$leaf
-    trap cleanup EXIT
+    trap 'cleanup; cleanup_path' EXIT
     trap 'exit 1' HUP INT TERM
+    prepare_path
     [ "$leaf" != "$asset" ] || fail 'Choose a directory name, not the archive name.'
     if [ "${KAKIKAKE_INSTALL_ARCHIVE+x}" = x ]; then
         case "$KAKIKAKE_INSTALL_ARCHIVE" in /*) ;; *) fail 'Use an absolute archive path.' ;; esac
@@ -266,6 +504,7 @@ install_preview() {
     mv -n "$payload" "$parent/" || fail 'Cannot publish the installation.'
     if exists "$payload"; then fail 'Destination already exists. Nothing overwritten.'; fi
     matches "$dest" || fail "Cannot verify the installed files. Do not run them. Inspect $dest"
+    publish_path
     printf 'Installed Kakikake %s (M3) at %s\n' "$version" "$dest"
     printf 'No watcher or sync started. See %s/README-ja.md\n' "$dest"
 }

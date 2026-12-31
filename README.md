@@ -6,52 +6,67 @@
 
 ## 初めての方へ
 
-**試用版は架空のメモ専用です。** 導入の1行は GitHub Releases からスクリプトを取得して実行します。先に[中身の確認・対象環境・取り除き方](./docs/first-use.md)を読めます。[試用版の本体](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1)は3環境とも `v0.1.0-preview.1` です。
+**架空メモ専用の試用版です。** [導入スクリプト](./docs/first-use.md#先に確認すること)は GitHub Releases から本体を取得し、本人用の PATH にコマンドの場所を加えます。旧版を既定の場所に導入済みなら、下の新しい1行を実行してください。本体はそのまま、どのフォルダでも `kakikake` と打てるようになります。`KAKIKAKE_INSTALL_DIR` で[別の場所を指定した場合](./docs/first-use.md#別の場所に導入済みの場合)は PATH を変更しません。
 
 ### Windows x64
 
-ローカル NTFS の PC で **64ビット版の Windows PowerShell 5.1 または PowerShell 7** を開き、次の1行で M4 を導入します。`OSArchitecture` のエラーで止まった場合もこの行で再試行できます。実行ポリシーの変更は不要です。
+ローカル NTFS の PC で **64ビット版の Windows PowerShell 5.1 または PowerShell 7** を開きます。以前 `OSArchitecture` のエラーで止まった場合も、この1行で再試行できます。
 
 ```powershell
-irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.2/install.ps1 | iex
+irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.3/install.ps1 | iex
 ```
 
-成功したら、次の1行で架空の記録を読み返せます。
+成功したら、今のウィンドウでそのまま実行できます。
 
 ```powershell
-& "$env:LOCALAPPDATA\KakikakePreview\v0.1.0-preview.1\kakikake.exe" --demo show r2 --lines 2-2
+kakikake --demo show r2 --lines 2-2
 ```
-
-[Windows の修正版 `v0.1.0-preview.2`](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.2) は導入・撤去スクリプトだけの更新です。導入済みの M4 はそのまま使えます。
 
 <details>
 <summary>Windows の試用版を取り除く</summary>
 
-[停止と撤去の注意点](./docs/first-use.md#取り除く)を確認し、導入先の外で次の1行を実行します。以前のスクリプトで導入した同じ M4 も対象です。試験用のメモ、記録や鍵は残ります。
+[常駐の停止と注意点](./docs/first-use.md#取り除く)を確認し、導入先の外で実行します。
 
 ```powershell
-irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.2/uninstall.ps1 | iex
+irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.3/uninstall.ps1 | iex
 ```
 
 </details>
 
 ### Apple Silicon Mac と Linux x86_64
 
-確認済みは macOS 27.2 と WSL Ubuntu 24.04 です。Mac はネイティブのターミナル、Ubuntu は Linux 側のローカル領域で、bash または zsh から M3 を導入します。
+確認済みは macOS 27.2 と WSL Ubuntu 24.04 です。Mac はネイティブのターミナル、Ubuntu は Linux 側のローカル領域で、bash または zsh から実行します。
 
 ```sh
-(set -o pipefail && curl -qfsSL --proto '=https' --proto-redir '=https' https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.1/install.sh | sh)
+(set -o pipefail && curl -qfsSL --proto '=https' --proto-redir '=https' https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.3/install.sh | sh)
 ```
 
-成功したら、次の1行で同じ記録を読み返せます。
+成功したら、新しいターミナルを開きます。**今のターミナルですぐ使う**には、表示された次の1行を実行してください。
 
 ```sh
-"$HOME/.kakikake-preview/v0.1.0-preview.1/kakikake" --demo show r2 --lines 2-2
+. "$HOME/.kakikake-preview/env"
 ```
+
+```sh
+kakikake --demo show r2 --lines 2-2
+```
+
+<details>
+<summary>Mac・Ubuntu の試用版を取り除く</summary>
+
+[常駐の停止と注意点](./docs/first-use.md#取り除く)を確認し、導入先の外で実行します。
+
+```sh
+(set -o pipefail && curl -qfsSL --proto '=https' --proto-redir '=https' https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.3/uninstall.sh | sh)
+```
+
+</details>
 
 **「スマホで値段が見えない。商品名を短くしてみよう」** と表示されれば、上書き前の一行を開けました。ここまででメモの記録・常駐・同期は始まりません。Rust や GitHub へのログインも不要です。
 
-次は[自分で架空のメモを保存し、前の版と続きを読み分ける](./docs/first-use.md#架空のメモを保存する)か、[1行で取り除く](./docs/first-use.md#取り除く)ことができます。仕事のフォルダや過去の試用先には使わないでください。
+[架空のメモを保存する](./docs/first-use.md#架空のメモを保存する) ／ [設定の変更点と取り除き方](./docs/first-use.md#取り除く) ／ [スクリプト v0.1.0-preview.3](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.3) ／ [本体 v0.1.0-preview.1](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1)
+
+仕事のフォルダや過去の試用先には使わないでください。
 
 ## どんなときに使うか
 

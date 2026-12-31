@@ -89,7 +89,7 @@ class ReleaseTests(unittest.TestCase):
                 data += release_url.encode()
             (folder / name).write_bytes(data)
         with patch.object(release, "WINDOWS_ZIP", digest):
-            files = release.windows_update(folder)
+            files = release.script_update(folder)
             self.assertEqual(set(files), {"install.ps1", "uninstall.ps1", "SHA256SUMS"})
             expected = release.digest(files["SHA256SUMS"])
             (folder / "SHA256SUMS").write_bytes(files["SHA256SUMS"])
@@ -109,6 +109,42 @@ class ReleaseTests(unittest.TestCase):
             (folder / "install.ps1").write_bytes(files["install.ps1"] + b"x")
             with self.assertRaisesRegex(ValueError, "changed release"):
                 release.verify(folder, expected, windows_scripts=True)
+
+    def test_path_update_keeps_original_packages(self):
+        folder = self.folder.parent / "path-update"
+        folder.mkdir()
+        version = release.VERSION
+        packages = {suffix: release.digest(self.assets[f"kakikake-{version}-{suffix}"])
+                    for _, suffix, *_ in release.SOURCES}
+        windows = packages.pop("windows-x64.zip")
+        base = "https://github.com/masahide/kakikake/releases/download/"
+        urls = {"ps1": f"{base}{version}/kakikake-{version}-windows-x64.zip",
+                "sh": base + "$version/$asset"}
+        for ext, url in urls.items():
+            package = f"$version = '{version}'" if ext == "ps1" else f"version={version}"
+            for action in ("install", "uninstall"):
+                name = f"{action}.{ext}"
+                data = f"# {release.PATH_UPDATE}\n{package}\n".encode() + self.assets[name]
+                (folder / name).write_bytes(data + (url.encode() if action == "install" else b""))
+        with patch.multiple(release, WINDOWS_ZIP=windows, UNIX_ARCHIVES=packages):
+            files = release.script_update(folder, path_scripts=True)
+            self.assertEqual(set(files), {"install.ps1", "uninstall.ps1", "install.sh",
+                                          "uninstall.sh", "SHA256SUMS"})
+            expected = release.digest(files["SHA256SUMS"])
+            (folder / "SHA256SUMS").write_bytes(files["SHA256SUMS"])
+            release.verify(folder, expected, path_scripts=True)
+            with self.assertRaisesRegex(ValueError, "five"):
+                release.verify(self.folder, self.expected, path_scripts=True)
+            with self.assertRaisesRegex(ValueError, "three"):
+                release.verify(folder, expected, windows_scripts=True)
+            for name in sorted(files.keys() - {"SHA256SUMS"}):
+                stale = files[name].replace(release.PATH_UPDATE.encode(), release.WINDOWS_UPDATE.encode())
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    release.check_path_update({**files, name: stale})
+            for value in [urls["sh"], *packages.values()]:
+                wrong = files["install.sh"].replace(value.encode(), b"wrong")
+                with self.subTest(value=value), self.assertRaises(ValueError):
+                    release.check_path_update({**files, "install.sh": wrong})
 
     def test_hard_link(self):
         try:

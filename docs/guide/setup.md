@@ -10,6 +10,8 @@ Run `kakikake setup` in a terminal. Use the arrow keys and Enter to select an op
 4. Enable [1Password CLI integration](./1password.md) and choose a vault only you can read. For file-based keys, keep the key outside your working folder.
 5. Choose whether to start watching, review the settings and confirm. Approve the 1Password prompt if requested.
 
+To check status, resume setup or archive local history, select the corresponding action on the first screen and choose a registered folder from the list. Stop the watcher before archiving.
+
 ## AI agents and scripts
 
 Create the sync on Windows and join on another device. Replace `OWNER/REPO` with your repository. Omit `--create-private-repo` for an existing repository. Add `--ssh` to use Git over SSH.

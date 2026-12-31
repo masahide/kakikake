@@ -44,6 +44,10 @@ pub enum Purpose {
     Backup,
 }
 
+fn valid_account(s: &str) -> bool {
+    s.len() == 26 && s.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
 fn valid_id(s: &str) -> bool {
     s.len() == 26
         && s.bytes()
@@ -61,8 +65,7 @@ impl Options {
     pub fn registration(&self) -> Result<Registration> {
         let account = self.op_account.as_deref().ok_or(Error::NeedInput)?;
         let vault = self.op_vault.as_deref().ok_or(Error::NeedInput)?;
-        if account.len() != 26
-            || !account.bytes().all(|b| b.is_ascii_alphanumeric())
+        if !valid_account(account)
             || !valid_id(vault)
             || self.op_document.as_deref().is_some_and(|s| !valid_id(s))
             || self.op_exe.as_ref().is_some_and(|p| !p.is_absolute())

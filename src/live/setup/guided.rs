@@ -138,6 +138,7 @@ struct Session {
     yes: bool,
     step: &'static str,
     resume: bool,
+    command: &'static str,
 }
 
 impl Guided {
@@ -151,6 +152,7 @@ impl Guided {
             yes: self.yes,
             step: "options",
             resume: false,
+            command: "setup",
         };
         match session.execute(self.action) {
             Ok(data) => {
@@ -178,12 +180,16 @@ impl Session {
             data["step"] = json!(self.step);
             data["error"]["retryable"] = json!(retryable);
             data["next_action"] = json!({
-                "command": if self.resume { "setup resume" } else { "setup doctor" },
+                "command": if self.resume { "setup resume" } else { self.command },
                 "requires_user": !retryable || matches!(error, Error::Auth | Error::OpUnavailable | Error::OpUncertain),
                 "hint": tui::hint(self.step)
             });
         });
         if !json {
+            if self.interactive && error == Error::Confirm {
+                out.stderr = text("中止しました。\n", "Cancelled.\n").to_owned();
+                return out;
+            }
             out.stderr.push_str(tui::hint(self.step));
             out.stderr.push('\n');
             if self.resume {
@@ -201,6 +207,14 @@ impl Session {
             Some(a) => a,
             None if self.interactive => tui::wizard()?,
             None => return Err(Error::NeedInput),
+        };
+        self.command = match &action {
+            Action::Doctor { .. } => "setup doctor",
+            Action::Status { .. } => "setup status",
+            Action::Init(_) => "setup init",
+            Action::Join(_) => "setup join",
+            Action::Resume { .. } => "setup resume",
+            Action::Reset { .. } => "setup reset",
         };
         match action {
             Action::Doctor { op_exe } => {
@@ -231,7 +245,7 @@ impl Session {
             } => {
                 self.step = "registration";
                 let root = ledger::select(Some(&folder))?;
-                let _guard = setup_lock()?;
+                let _guard = (!self.dry).then(setup_lock).transpose()?;
                 self.resume(&root, watch, op_path(op_exe), op_document, op_create)
             }
             Action::Reset { folder, vault_id } => self.reset(&folder, vault_id),
@@ -295,7 +309,7 @@ impl Session {
         self.step = "registration";
         let dir = ledger::directory(&root)?;
         if dir.is_dir() {
-            let _guard = setup_lock()?;
+            let _guard = (!self.dry).then(setup_lock).transpose()?;
             let state = ledger::registered_state(&dir)?;
             if !state.setup.is_some_and(|intent| intent.request == request) {
                 return Err(Error::Exists);
@@ -330,6 +344,12 @@ impl Session {
             plan.include_existing = true;
         }
         if use_op {
+            if self.interactive {
+                eprintln!(
+                    "{}",
+                    text("1Password の保管庫を確認中…", "Checking 1Password vaults…")
+                );
+            }
             plan.op.op_exe = op_path(plan.op.op_exe);
             self.resolve_op(&mut plan.op, plan.op_vault_name.as_deref())?;
         }
@@ -344,11 +364,20 @@ impl Session {
         if self.interactive && !self.yes && !tui::confirm(&summary)? {
             return Err(Error::Confirm);
         }
+        if self.interactive {
+            eprintln!(
+                "{}",
+                text(
+                    "設定中です。本人確認が表示されたら承認してください。",
+                    "Setting up. Approve any authentication prompts."
+                )
+            );
+        }
         let _guard = setup_lock()?;
         ledger::validate_layout(&root, &locations)?;
         if let Some(name) = &github {
             self.step = "github";
-            github::prepare(name, join, plan.create_private_repo, false)?;
+            github::prepare(name, join, plan.create_private_repo)?;
         }
         if join && use_op && plan.op.op_document.is_none() {
             self.step = "find_document";
@@ -413,7 +442,7 @@ impl Session {
     fn choose(&self, rows: &[(String, String)], title: &str) -> Result<String> {
         match rows {
             [] => Err(Error::NeedInput),
-            [(id, _)] => Ok(id.clone()),
+            [(id, _)] if !self.interactive || self.step == "op_account" => Ok(id.clone()),
             _ if self.interactive => {
                 let names: Vec<_> = rows
                     .iter()

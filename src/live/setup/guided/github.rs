@@ -39,6 +39,17 @@ impl Repository {
     fn private(&self) -> bool {
         self.is_private && self.visibility == "PRIVATE"
     }
+
+    fn check(&self, name: &str, join: Option<bool>) -> Result<()> {
+        if !self.name_with_owner.eq_ignore_ascii_case(name) || !self.private() {
+            return Err(Error::Scope);
+        }
+        match join {
+            Some(true) if self.is_empty => Err(Error::NotFound),
+            Some(false) if !self.is_empty => Err(Error::Exists),
+            _ => Ok(()),
+        }
+    }
 }
 
 pub(super) fn repositories(join: bool) -> Result<Vec<String>> {
@@ -79,28 +90,51 @@ fn view(name: &str) -> Result<Repository> {
     serde_json::from_slice(&response).map_err(|_| Error::Offline)
 }
 
-pub(super) fn prepare(name: &str, join: bool, create: bool, dry: bool) -> Result<()> {
+pub(super) fn recheck(url: &str) -> Result<()> {
+    let name = slug(url)?;
+    // A previous attempt may already have completed the first push.
+    view(&name)?.check(&name, None)
+}
+
+pub(super) fn prepare(name: &str, join: bool, create: bool) -> Result<()> {
     let repo = match view(name) {
         Ok(repo) => repo,
         Err(_) if create && !join => {
             login()?;
-            if dry {
-                return Ok(());
-            }
             // A concurrent create or a lost response is resolved by reading back the exact repo.
             let _ = gh(&["repo", "create", name, "--private"]);
             view(name)?
         }
         Err(err) => return Err(err),
     };
-    if !repo.name_with_owner.eq_ignore_ascii_case(name) || !repo.private() {
-        return Err(Error::Scope);
+    repo.check(name, Some(join))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn require_same_private_repository_even_on_resume() {
+        let name = slug("git@github.com:owner/notes.git").unwrap();
+        assert_eq!(name, "owner/notes");
+        assert!(slug("https://example.org/owner/notes").is_err());
+        let mut repo = Repository {
+            name_with_owner: "Owner/notes".into(),
+            is_private: true,
+            is_empty: true,
+            visibility: "PRIVATE".into(),
+        };
+        assert_eq!(repo.check(&name, Some(false)), Ok(()));
+        assert_eq!(repo.check(&name, Some(true)), Err(Error::NotFound));
+        repo.is_empty = false;
+        assert_eq!(repo.check(&name, Some(false)), Err(Error::Exists));
+        assert_eq!(repo.check(&name, None), Ok(()));
+        assert_eq!(repo.check("other/notes", None), Err(Error::Scope));
+        repo.visibility = "INTERNAL".into();
+        assert_eq!(repo.check(&name, None), Err(Error::Scope));
+        repo.is_private = false;
+        repo.visibility = "PUBLIC".into();
+        assert_eq!(repo.check(&name, Some(true)), Err(Error::Scope));
     }
-    if join && repo.is_empty {
-        return Err(Error::NotFound);
-    }
-    if !join && !repo.is_empty {
-        return Err(Error::Exists);
-    }
-    Ok(())
 }

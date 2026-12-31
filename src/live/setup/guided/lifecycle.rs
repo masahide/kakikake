@@ -59,6 +59,12 @@ pub(super) fn status(root: &Path) -> Result<Value> {
         "backend":state.settings.remote.as_ref().map_or("local",Remote::kind),
         "recorded":state.versions.len(), "last_sync_success": state.sync.last_success
     });
+    if let Some(intent) = state.setup {
+        data["operation"] = json!(if intent.join { "join" } else { "init" });
+    }
+    if step == "verify_1password" {
+        data["op_title"] = json!(format!("Kakikake Sync {}", state.vault));
+    }
     if step != "complete" {
         data["next_action"] = json!({"command":"setup resume","requires_user":false});
     }
@@ -83,6 +89,14 @@ impl Session {
             return status(root);
         }
         self.resume = true;
+        if state.initializing.is_some()
+            && state.setup.is_some()
+            && let Some(Remote::Git(url)) = &state.settings.remote
+            && !Path::new(url).is_absolute()
+        {
+            self.step = "github";
+            github::recheck(url)?;
+        }
         let watch = watch || state.setup.as_ref().is_some_and(|intent| intent.watch);
         let mut retry = one_password::Retry {
             op_exe: None,
@@ -101,7 +115,7 @@ impl Session {
                 retry.op_document = Some(doc);
             } else if let Some(doc) = options.find_sync_document(&state.vault)? {
                 retry.op_document = Some(doc);
-            } else if create || (self.interactive && tui::recreate()?) {
+            } else if create || (self.interactive && tui::recreate(&state.vault)?) {
                 retry.op_create = true;
             } else {
                 return Err(Error::OpUncertain);

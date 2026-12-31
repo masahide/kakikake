@@ -58,12 +58,10 @@ impl Options {
         accounts
             .into_iter()
             .map(|a| {
-                if a.account_uuid.len() != 26
-                    || !a.account_uuid.bytes().all(|b| b.is_ascii_alphanumeric())
-                {
+                if !valid_account(&a.account_uuid) {
                     return Err(Error::OpUnavailable);
                 }
-                let label = format!("{}  {}  {}", a.url, a.email, a.account_uuid);
+                let label = format!("{}  {}", a.url, a.email);
                 Ok((a.account_uuid, label))
             })
             .collect()
@@ -71,6 +69,9 @@ impl Options {
 
     pub fn vaults(&self) -> Result<Vec<(String, String)>> {
         let account = self.op_account.as_deref().ok_or(Error::NeedInput)?;
+        if !valid_account(account) {
+            return Err(Error::Invalid);
+        }
         self.list::<Vault>("vault", &["--account", account])?
             .into_iter()
             .map(|v| {

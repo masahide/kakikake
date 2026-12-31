@@ -551,7 +551,9 @@ fn guided_setup_recovers_lost_reply_and_joins_without_copying_ids() {
         "--non-interactive",
     ];
     let init = [&["setup", "init", path(&a.root)][..], &options].concat();
-    assert_eq!(a.detached(&init, 5)["step"], "include_existing");
+    let pending = a.detached(&init, 5);
+    assert_eq!(pending["step"], "include_existing");
+    assert_eq!(pending["next_action"]["command"], "setup init");
     let init = [init.as_slice(), &["--include-existing"]].concat();
     let plan = a.detached(&[init.as_slice(), &["--dry-run"]].concat(), 0);
     assert_eq!(plan["existing_files"], 1);
@@ -564,10 +566,17 @@ fn guided_setup_recovers_lost_reply_and_joins_without_copying_ids() {
     op.calls(&["create", "list", "get"]);
     assert_eq!(a.detached(&init, 0)["vault_id"], result["vault_id"]);
     op.calls(&[]);
-    let joined = b.detached(
-        &[&["setup", "join", path(&b.root)][..], &options].concat(),
-        0,
-    );
+    let join = [&["setup", "join", path(&b.root)][..], &options].concat();
+    let duplicate = "e".repeat(26);
+    {
+        let mut store = op.store.lock().unwrap();
+        let bytes = store.docs[document(&result)].clone();
+        store.docs.insert(duplicate.clone(), bytes);
+    }
+    assert_eq!(b.detached(&join, 5)["step"], "find_document");
+    op.calls(&["list", "get", "get"]);
+    op.store.lock().unwrap().docs.remove(&duplicate);
+    let joined = b.detached(&join, 0);
     assert_eq!(joined["vault_id"], result["vault_id"]);
     assert_eq!(fs::read(b.root.join("test.md")).unwrap(), b"hello");
     op.calls(&["list", "get", "get"]);
@@ -611,6 +620,14 @@ fn setup_resume_only_recreates_after_explicit_request_and_rechecks_absence() {
     assert_eq!(err["status"], "interrupted");
     assert_eq!(err["next_action"]["command"], "setup resume");
     op.calls(&["create", "list"]);
+    let pending = a.detached(&["setup", "status", path(&a.root)], 0);
+    assert_eq!(pending["step"], "verify_1password");
+    assert!(
+        pending["op_title"]
+            .as_str()
+            .unwrap()
+            .starts_with("Kakikake Sync ")
+    );
     let resume = [&["setup", "resume", path(&a.root)][..], &opts].concat();
     a.detached(&resume, 7);
     op.calls(&["list"]);

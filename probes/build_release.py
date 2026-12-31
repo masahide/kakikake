@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 
 from release_assets import digest, require
 import windows_trial
@@ -61,6 +62,8 @@ def build_environment(target):
     env["CFLAGS"] = " ".join("-ffile-prefix-map=" + m for m in maps)
     if target == "aarch64-apple-darwin":
         env["MACOSX_DEPLOYMENT_TARGET"] = "11.0"
+        # macOS exposes /var through a symlink. Vault paths reject symlinks.
+        env["TMPDIR"] = str(Path(tempfile.gettempdir()).resolve(strict=True))
     return env
 
 
@@ -68,7 +71,7 @@ def build(target):
     info = source_info()
     require(f"host: {target}" in output("rustc", "-vV").splitlines(), "native builds only")
     stage = ROOT / "target/release-input"
-    stage.mkdir(parents=True, exist_ok=False)
+    stage.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(["cargo", "fetch", "--locked", "--target", target], cwd=ROOT, check=True)
     env = build_environment(target)
     for command in ("build", "test"):
@@ -84,6 +87,7 @@ def build(target):
     else:
         require(b"/Users/" not in data and b"/home/" not in data, "local build path")
     info.update(target=target, sha256=digest(data), dependencies=dependencies(target))
+    stage.mkdir(exist_ok=False)
     (stage / exe).write_bytes(data)
     (stage / "build.json").write_text(json.dumps(info, sort_keys=True), encoding="ascii")
     print(info["sha256"], exe)

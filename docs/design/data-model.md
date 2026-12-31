@@ -17,7 +17,7 @@
 
 ## 履歴と読み取りのクラス図
 
-Rust版で使う構造体と列挙型を示す。`VersionId` はCLIの `ref`、`FileId` はDBの `fid` に対応する。`History` は親子関係を扱い、本文を表示できるかは `Reader` が各バージョンの状態と現在の方針から判断する。
+Rust の実装で使う構造体と列挙型を示す。`VersionId` はCLIの `ref`、`FileId` はDBの `fid` に対応する。`History` は親子関係を扱い、本文を表示できるかは `Reader` が各バージョンの状態と現在の方針から判断する。
 
 ```mermaid
 classDiagram
@@ -75,7 +75,7 @@ classDiagram
 
 ## 同期のクラス図
 
-Rust版では `SyncEngine<B>` に保存先の実装を渡す。`Backend` はRustのトレイトで、点線の三角矢印は実装関係を示す。GCSの世代とGitのコミットIDは異なる型で扱う。
+Rust の実装では `SyncEngine<B>` に保存先の実装を渡す。`Backend` はRustのトレイトで、点線の三角矢印は実装関係を示す。GCSの世代とGitのコミットIDは異なる型で扱う。
 
 ```mermaid
 classDiagram

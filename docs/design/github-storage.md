@@ -45,9 +45,9 @@ git@github.com:OWNER/REPO.git
 ssh://git@github.com/OWNER/REPO.git
 ```
 
-GitHubへの認証には[HTTPSとSSHの既存の仕組み](https://docs.github.com/en/get-started/git-basics/about-remote-repositories)を使う。WindowsのHTTPSでは [Git Credential Manager](https://docs.github.com/en/get-started/git-basics/caching-your-github-credentials-in-git)、SSHでは登録済みのホストと利用可能なキーを使う。常駐処理は認証入力を待たない。認証切れや権限不足では送信待ちを保ち、本人にGitの接続確認を案内する。
+GitHubへの認証には[HTTPSとSSHの既存の仕組み](https://docs.github.com/en/get-started/git-basics/about-remote-repositories)を使う。WindowsのHTTPSでは [Git Credential Manager](https://docs.github.com/en/get-started/git-basics/caching-your-github-credentials-in-git)、SSHでは登録済みのホストと利用可能なキーを使う。バックグラウンド処理は認証入力を待たない。認証切れや権限不足では送信待ちを保ち、本人にGitの接続確認を案内する。
 
-2台目は `vault join` で同じURL、Vault ID、控えておいた暗号化キーを使う。Vault IDは復元情報に含める。キーは専用入力で受け取る。認証に成功しても一覧を復号できなければ参加を止める。読み取り失敗を空のリポジトリとみなさない。[2台目の参加手順](./user-spec.md#2台のpcで使い始める)はGCSと共通だ。
+2台目は `vault join` で同じURL、Vault ID、保管していた同期キーを使う。Vault IDは復元情報に含める。キーは専用入力で受け取る。認証に成功しても一覧を復号できなければ参加を止める。読み取り失敗を空のリポジトリとみなさない。[2台目の参加手順](./user-spec.md#2台のpcで使い始める)はGCSと共通だ。
 
 ## 保存するもの
 

@@ -71,6 +71,43 @@ pub(super) enum Missing {
     EmptyListing,
 }
 
+#[cfg(windows)]
+fn absent_alternates(command: &Command, diagnostic: &[u8]) -> bool {
+    // Git for Windows 2.56 は core.longpaths の適用前にこのパスを確認する。
+    // check_bare で禁止したファイルが実際にないと再確認できる場合に限る。
+    const WARNING: &[u8] =
+        b"warning: unable to access './objects/info/alternates': Filename too long";
+    let line = diagnostic
+        .strip_suffix(b"\r\n")
+        .or_else(|| diagnostic.strip_suffix(b"\n"));
+    line == Some(WARNING)
+        && command.get_args().any(|a| a == "--git-dir=.")
+        && command.get_current_dir().is_some_and(|dir| {
+            dir.join("objects/info/alternates")
+                .symlink_metadata()
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        })
+}
+
+#[cfg(windows)]
+#[test]
+fn long_path_warning_requires_a_checked_cache_and_absent_alternates() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut command = Command::new("git");
+    command.current_dir(tmp.path());
+    let warning = b"warning: unable to access './objects/info/alternates': Filename too long\n";
+    assert!(!absent_alternates(&command, warning));
+    command.arg("--git-dir=.");
+    assert!(absent_alternates(&command, warning));
+    let mut other = warning.to_vec();
+    other.extend_from_slice(b"warning: broken ref\n");
+    assert!(!absent_alternates(&command, &other));
+    let path = tmp.path().join("objects/info/alternates");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, b"unexpected").unwrap();
+    assert!(!absent_alternates(&command, warning));
+}
+
 pub(super) fn run(
     command: &mut Command,
     input: &[u8],
@@ -150,7 +187,13 @@ pub(super) fn run(
         Some(Missing::EmptyListing) => status.success(),
         None => false,
     };
-    if missing && data.is_empty() && diagnostic.is_empty() {
+    let empty = missing && data.is_empty();
+    if empty && diagnostic.is_empty() {
+        return Ok(None);
+    }
+    #[cfg(windows)]
+    if empty && matches!(absent, Some(Missing::Exit(_))) && absent_alternates(command, &diagnostic)
+    {
         return Ok(None);
     }
     if !status.success() {

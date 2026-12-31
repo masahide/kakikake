@@ -142,7 +142,7 @@ fn folder_hold_covers_future_files_but_not_nested_folders() {
     // 別の文書の inode 再利用と混同しないよう、置換用の実体を先に揃える。
     let paths = [path, nested, later].map(|name| pc.root.join(name));
     for name in &paths {
-        fs::write(name.with_extension("tmp"), "追記した版").unwrap();
+        fs::write(name.with_extension("tmp"), "追記した内容").unwrap();
     }
     for name in paths {
         fs::rename(name.with_extension("tmp"), name).unwrap();

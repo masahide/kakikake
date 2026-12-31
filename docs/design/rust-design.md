@@ -8,9 +8,9 @@
 
 ## モジュールと処理の分担
 
-WindowsのローカルNTFSを対象に、[Rust 2024 Edition](https://doc.rust-lang.org/edition-guide/rust-2024/index.html) と[安定版ツールチェーン](../../rust-toolchain.toml)を使う。[一つのCargoパッケージ](../../Cargo.toml)の [`lib.rs`](../../src/lib.rs) が履歴・閲覧方針・読み取りを公開する。[`main.rs`](../../src/main.rs) が [`cli`](../../src/cli/mod.rs) から [ファイルの記録・同期・閲覧](../guide/README.md) を呼び出す。CLI の結合試験では一時フォルダのファイルを登録し、保存・上書きした内容と履歴を照合する。
+WindowsのローカルNTFSを対象に、[Rust 2024 Edition](https://doc.rust-lang.org/edition-guide/rust-2024/index.html) と[stable ツールチェーン](../../rust-toolchain.toml)を使う。[一つのCargoパッケージ](../../Cargo.toml)の [`lib.rs`](../../src/lib.rs) が履歴・閲覧方針・読み取りを公開する。[`main.rs`](../../src/main.rs) が [`cli`](../../src/cli/mod.rs) から [ファイルの記録・同期・閲覧](../guide/README.md) を呼び出す。CLI の結合試験では一時フォルダのファイルを登録し、保存・上書きした内容と履歴を照合する。
 
-今の試作では [`live/watch.rs`](../../src/live/watch.rs) が監視と定期照合、[`live/ipc.rs`](../../src/live/ipc.rs) が本人用の名前付きパイプを担当する。常駐停止中は呼び出したプロセス内で同じ [台帳](../../src/live/ledger.rs) と [書き込み処理](../../src/live/writer.rs) を使う。ファイル操作を含む更新はVaultごとの排他ファイルで直列化する。[同期処理](../../src/live/sync.rs) は別の排他を持ち、受信、配布、[原本への反映](../../src/live/sync/apply.rs) を分ける。保存先固有の処理は [Git](../../src/live/storage/git.rs) と [GCS](../../src/live/storage/gcs.rs) に置く。
+今の試作では [`live/watch.rs`](../../src/live/watch.rs) が監視と定期照合、[`live/ipc.rs`](../../src/live/ipc.rs) が本人用の名前付きパイプを担当する。自動記録の停止中は呼び出したプロセス内で同じ [履歴データベース](../../src/live/ledger.rs) と [書き込み処理](../../src/live/writer.rs) を使う。ファイル操作を含む更新はVaultごとの排他ファイルで直列化する。[同期処理](../../src/live/sync.rs) は別の排他を持ち、受信、配布、[原本への反映](../../src/live/sync/apply.rs) を分ける。保存先固有の処理は [Git](../../src/live/storage/git.rs) と [GCS](../../src/live/storage/gcs.rs) に置く。
 
 以下の表と起動の流れは今後の分割案も含む。[`probes/`](../../probes/) には配布と検証用のツールがある。
 
@@ -28,7 +28,7 @@ WindowsのローカルNTFSを対象に、[Rust 2024 Edition](https://doc.rust-la
 
 ### 起動と依頼の流れ
 
-1. 常駐プロセスは本人専用の管理領域でVault別のロックファイルを共有なしで開き、終了まで保持する。二重起動時にロックファイルを消して奪わない。DBの形式を確認し、既知の完全削除と未完了の操作を先に処理する。保留したファイルへの自動反映と再送を止めてから、監視と同期を再開する。
+1. バックグラウンドプロセスは本人専用のデータフォルダでVault別のロックファイルを共有なしで開き、終了まで保持する。二重起動時にロックファイルを消して奪わない。DBの形式を確認し、既知の完全削除と未完了の操作を先に処理する。保留したファイルへの自動反映と再送を止めてから、監視と同期を再開する。
 2. CLIは選んだVaultの[ローカル名前付きパイプ](https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-createnamedpipew)に接続する。リモート接続を拒否し、[アクセス制御](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-security-and-access-rights)を本人に限定する。接続相手の所有者、対象Vault、通信形式を確認してから本文を渡す。接続不能時に読み取りコマンドが独自に復旧や同期を始めることはない。
 3. 読み取りは `Reader` に渡す。監視からの記録、追記、復元、スキャン結果、同期の進捗は、上限を設けた[チャネル](https://doc.rust-lang.org/std/sync/mpsc/fn.sync_channel.html)を通じて専用スレッドの `Writer` に集める。キューが満杯なら監視は再スキャンの必要を記録する。CLIは受理を確認できなければ成功を返さない。
 4. スキャンと通信は別の処理で行う。`Writer` はその完了を待ってファイルやDBをロックし続けない。結果が戻ったら、対象ID、親の集合、スキャンした内容、方針と同期範囲の世代を照合する。古い結果で新しい判断を上書きしない。
@@ -83,7 +83,7 @@ assert!(PathStatus::Unverifiable.current().is_none());
 ## 読み取りと表示の境界
 
 1. `Reader` は短い読み取りトランザクションで履歴と表示方針の世代を読む。`History` は[親子関係](./data-model.md#ファイルとバージョンの関係)を親から子の順に構築する。検索用のマップと処理順を分け、`versions.seq` を端末間の時系列には使わない。非表示の子も含めて現在と競合を決めた後、本文を使える範囲を絞る。
-2. 許可された本文だけを検索し、直接比較できる親子だけから変更箇所を作る。`log` の日付は質問したPCの現地暦で区切る。初回の対象ID、順序、組の境界、方針の世代を常駐プロセスに保持し、次ページはランダムなカーソルで参照する。ページ間でDBのトランザクションを開いたままにしない。
+2. 許可された本文だけを検索し、直接比較できる親子だけから変更箇所を作る。`log` の日付は質問したPCの現地暦で区切る。初回の対象ID、順序、組の境界、方針の世代をバックグラウンドプロセスに保持し、次ページはランダムなカーソルで参照する。ページ間でDBのトランザクションを開いたままにしない。
 3. 応答を渡す直前に、現在のロック、表示方針、隔離、削除を新しい読み取りで確認する。失効時は古い本文を破棄し、再計算するか `invalid_cursor` を返す。初回の読み取り時点で許可されたことを恒久的な権限にしない。
 4. 通常表示とJSONは同じ確認済みの結果を使う。`coverage.exclusions` は検索語と無関係な除外理由、`coverage.issues` は失敗や未確認の情報を表す。ローカルで調べられた範囲と[終了コード](./cli-spec.md#終了コード)を一緒に決める。例えば `search` では、方針による除外だけなら終了0、対象の一部を読めなければ終了8になる。
 
@@ -208,9 +208,9 @@ publish(&GcsBackend, git_head);
 rustdoc --edition=2024 --test docs/design/rust-design.md
 ```
 
-設計例に加え、Cargoでは[履歴の組み合わせ](../../tests/history_contract.rs)と[CLIの起動試験](../../tests/cli_read.rs)、[ファイルの原文までたどる試験](../../tests/live/read.rs)、[実ファイルの常駐・追記・同期試験](../../tests/live.rs)も実行する。[試作の検証記録](../development/current-iteration.md#進行記録)も参照。以下は[実装の順序](./implementation.md#実装の分割)に沿った確認項目だ。
+設計例に加え、Cargoでは[履歴の組み合わせ](../../tests/history_contract.rs)と[CLIの起動試験](../../tests/cli_read.rs)、[ファイルの原文までたどる試験](../../tests/live/read.rs)、[実ファイルの自動記録・追記・同期試験](../../tests/live.rs)も実行する。[試作の検証記録](../development/current-iteration.md#進行記録)も参照。以下は[実装の順序](./implementation.md#実装の分割)に沿った確認項目だ。
 
-| 段階 | Rust版で確認すること | 参照する検証 |
+| 段階 | Rust の実装で確認すること | 参照する検証 |
 | --- | --- | --- |
 | 1　履歴と読み取り | 1,026件を20件ずつたどり、遅着を混ぜず52ページ目の `r2` を通常表示とJSONの両方から開く。非表示への変更で古いカーソルが失効する | [履歴と検索](../../tests/live/read.rs)・[表示例](./cli-spec.md#jsonと終了コード) |
 | 2　ローカル保存 | 別プロセスの保存と置換、[6か所での強制終了](../development/verification.md#保存と停止)、同じ依頼の再送、容量不足、接続ごとの外部キー、二重起動を試す | [ローカル試験](../../tests/live/local.rs)・[監視](../../probes/windows_checks.ps1) |

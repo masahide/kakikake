@@ -3,6 +3,24 @@ use std::{fs, os::unix::fs::symlink};
 use tempfile::tempdir;
 
 #[test]
+fn truncation_with_restored_mtime_is_rechecked_without_holding_the_lock() {
+    let tmp = tempdir().unwrap();
+    let dir = tmp.path().canonicalize().unwrap();
+    let path = dir.join("saving.md");
+    fs::write(&path, b"old").unwrap();
+    let mut writer = File::create(&path).unwrap();
+    writer.set_modified(UNIX_EPOCH).unwrap();
+    let observed = observe_with_wait(&dir, "saving.md", |wait| {
+        assert_eq!(wait, super::super::SAVE_QUIET_TIME);
+        writer.try_lock().unwrap();
+        writer.write_all(b"finished").unwrap();
+        writer.unlock().unwrap();
+    });
+    assert_eq!(observed.err().unwrap().kind(), io::ErrorKind::InvalidData);
+    assert_eq!(observe(&dir, "saving.md").unwrap().bytes, b"finished");
+}
+
+#[test]
 fn links_and_special_entries_do_not_cross_the_working_directory() {
     let tmp = tempdir().unwrap();
     let base = tmp.path().canonicalize().unwrap();

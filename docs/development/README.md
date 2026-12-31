@@ -1,6 +1,6 @@
 # 開発記録
 
-まず[各版の検証結果と未確認点](./current-iteration.md)で、対象の版と OS を確認してください。各記録の試験条件やコマンドは当時のものです。現在の操作手順は[ユーザーガイド](../guide/README.md)にあります。
+[バージョンごとの検証結果と未確認点](./current-iteration.md)から、対象の OS を確認できます。各記録の試験条件やコマンドは当時のものです。現在の操作手順は[ユーザーガイド](../guide/README.md)にあります。
 
 [ソースからビルドする](./build.md) ／ [配布ファイルを作る](./build.md#github-actions-で配布ファイルを作る) ／ [開発者向けの再現手順](#開発者向けの再現手順)
 
@@ -8,11 +8,11 @@
 
 | 記録 | 確認した内容 |
 | --- | --- |
-| [初期版の検証](./live-validation.md) | Windows 上での保存、履歴の照合、別環境への同期 |
-| [M3 の検証](./live-maintenance-validation.md) | Windows・WSL Ubuntu・Mac 間の同期、復元、隔離、履歴整理。Windows の常駐中に発生した保存の競合 |
-| [Windows M4 の常駐と保存](./live-windows-watch-validation.md) | M3 で競合した保存と置換の再試験、常駐の継続と再起動 |
-| [試用版の配布確認](./release-validation.md) | 公開したアーカイブ、取得から撤去までの確認 |
-| [Windows PowerShell 5.1 への対応](./windows-powershell-compat.md) | 旧版の導入失敗の原因と修正後の確認 |
+| [初期ビルドの検証](./live-validation.md) | Windows 上での保存、履歴の照合、別環境への同期 |
+| [M3 の検証](./live-maintenance-validation.md) | Windows・WSL Ubuntu・Mac 間の同期、復元、隔離、履歴整理。Windows の自動記録中に発生した保存の競合 |
+| [Windows M4 の自動記録と保存](./live-windows-watch-validation.md) | M3 で競合した保存と置換の再試験、自動記録の継続と再起動 |
+| [プレビューの配布確認](./release-validation.md) | 公開したアーカイブ、取得からアンインストールまでの確認 |
+| [Windows PowerShell 5.1 への対応](./windows-powershell-compat.md) | 以前のバージョンのインストール失敗の原因と修正後の確認 |
 | [同期パックの比較](./sync-packs.md) | 1,000 件の転送量、GCS リクエスト数、1 件の読み取り、障害時の再試行 |
 
 ## 開発者向けの再現手順
@@ -20,8 +20,8 @@
 以下は動作を再現するためのスクリプトです。通常の利用には[ユーザーガイド](../guide/README.md)を使ってください。
 
 - [上書き前の一行を取り出す](./trials/history.md)では、既存ファイルの取り込みと履歴検索を各 OS で確認します。
-- [Windows の登録・追記と Git 同期](./trials/windows-vault.md)には、2 台目で鍵を受け取るフォルダの作成例もあります。
-- 試験用アーカイブには、[Windows の常駐](./trials/windows-watch.md)、[Windows の復元と履歴整理](./trials/windows-maintenance.md)、[Ubuntu と macOS の記録と同期](./trials/unix.md)のうち対象の手順を同梱します。
+- [Windows の登録・追記と Git 同期](./trials/windows-vault.md)には、2 台目で同期キーを受け取るフォルダの作成例もあります。
+- 試験用アーカイブには、[Windows の自動記録](./trials/windows-watch.md)、[Windows の復元と履歴整理](./trials/windows-maintenance.md)、[Ubuntu と macOS の記録と同期](./trials/unix.md)のうち対象の手順を同梱します。
 
 ## 試作と調査
 

@@ -221,6 +221,12 @@ fn conflicts(v: &Vault, report: &mut Report) -> Result<Vec<Value>> {
 
 pub(super) fn summary(v: &Vault) -> Result<Report> {
     let mut report = snapshot(&v.state)?;
+    let root = safe(&v.state.root);
+    report.data["vault_root"] = json!(root);
+    report.data["vault_id"] = json!(v.state.vault);
+    report
+        .text
+        .insert_str(0, &format!("対象フォルダ  {root}\n"));
     let storage = super::super::retention::storage(v)?;
     writeln!(
         report.text,
@@ -258,7 +264,7 @@ pub(super) fn snapshot(s: &State) -> Result<Report> {
     let (scope, label) = if s.settings.remote.is_none() {
         ("local_only", "このPCのみ")
     } else if s.settings.excluded.is_empty() {
-        ("all", "全体")
+        ("all", "記録対象の全体")
     } else {
         ("selected", "選択した範囲")
     };

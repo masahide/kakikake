@@ -103,9 +103,14 @@ pub fn observe_for_scan(
     observe(root, rel)
 }
 pub use platform::{
-    Guard, IncompleteNotice, PendingOutput, PinnedDir, available_bytes, create, list, open,
-    pin_read, publish_directory, read, root, root_identity,
+    Guard, IncompleteNotice, PendingOutput, PinnedDir, available_bytes, create, list_filtered,
+    open, pin_read, publish_directory, read, root, root_identity,
 };
+
+/// 置換・隔離解除の安全確認では、対象外の場所に元の実体がある場合も検出する。
+pub fn list(root: &std::path::Path) -> io::Result<Listing> {
+    list_filtered(root, |_, _| false)
+}
 
 #[cfg(test)]
 #[path = "fs/tests.rs"]

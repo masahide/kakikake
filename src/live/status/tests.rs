@@ -24,6 +24,7 @@ fn fixture() -> State {
             (PEER.into(), "作業室".into()),
         ]
         .into(),
+        ignore: Default::default(),
         settings: Settings {
             remote: Some(Remote::Git("unused".into())),
             default_path: None,

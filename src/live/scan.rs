@@ -138,11 +138,12 @@ impl Vault {
 
     pub fn scan_checked(&mut self, gap: &AtomicBool) -> Result<Stats> {
         self.check_root()?;
-        let mut listing = fs::list(&self.root)?;
+        let mut listing = self.state.ignore.list(&self.root)?;
         // 保存中の一時的な欠落・連続置換をまとめる。通知以外からの同期でも同じ条件。
         if !gap.load(Ordering::Acquire)
             && self.state.bindings.iter().any(|(f, b)| {
                 !b.absent
+                    && !self.state.ignore.ignored(&b.path)
                     && !self.state.missing.contains(f)
                     && !self.state.candidates.contains_key(f)
                     && !self.state.suppressed(f)
@@ -153,7 +154,7 @@ impl Vault {
         {
             for _ in 0..3 {
                 std::thread::sleep(fs::SAVE_QUIET_TIME);
-                let next = fs::list(&self.root)?;
+                let next = self.state.ignore.list(&self.root)?;
                 if next == listing {
                     break;
                 }
@@ -165,7 +166,8 @@ impl Vault {
 
     // 通知で絞り込めるのは既知の原本の更新だけ。新規、移動、削除、
     // 置換の保留中や前回の読み取り失敗があるときは全体を再確認する。
-    pub fn modified(&mut self, paths: Vec<String>, gap: &AtomicBool) -> Result<Stats> {
+    pub fn modified(&mut self, mut paths: Vec<String>, gap: &AtomicBool) -> Result<Stats> {
+        paths.retain(|p| !self.state.ignore.ignored(p));
         if self.state.incomplete
             || !self.state.candidates.is_empty()
             || paths
@@ -437,9 +439,15 @@ impl Vault {
         self.check_root()?;
         if full && !stats.incomplete {
             let old_len = self.state.holds.len();
-            self.state
-                .holds
-                .retain(|file, why| why != "identity_conflict" || collisions.contains(file));
+            self.state.holds.retain(|file, why| {
+                why != "identity_conflict"
+                    || collisions.contains(file)
+                    || self
+                        .state
+                        .bindings
+                        .get(file)
+                        .is_some_and(|b| self.state.ignore.ignored(&b.path))
+            });
             changed |= old_len != self.state.holds.len();
         }
         for file in &collisions {
@@ -461,6 +469,7 @@ impl Vault {
             for (file, b) in &self.state.bindings {
                 if !seen.contains(file)
                     && !b.absent
+                    && !self.state.ignore.ignored(&b.path)
                     && !collisions.contains(file)
                     && !self.state.sync.stopping.contains(file)
                     && !self.state.pending(file)

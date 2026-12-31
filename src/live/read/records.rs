@@ -58,7 +58,8 @@ impl View {
                 ordered(pending).map_err(|e| if snapshot.pages > 0 { Error::Cursor } else { e })?
             {
                 policy.update(header.id.as_bytes());
-                policy.update([4]);
+                // .kakikakeignore can change between pages without changing the database epoch.
+                policy.update([if blocked.contains(&header.id) { 5 } else { 4 }]);
                 // A header whose bytes have not reached this PC is a real head,
                 // even when it prevents a previously readable parent appearing.
                 // Excluded headers still supersede their parents. They do not make

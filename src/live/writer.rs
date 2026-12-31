@@ -75,6 +75,7 @@ impl Vault {
     }
     pub fn prepare(&mut self, plan: Write, data: Option<&[u8]>) -> Result<()> {
         plan.h.validate()?;
+        self.state.ignore.require_tracked(&plan.h.path)?;
         self.check_root()?;
         if self.state.writes.contains_key(&plan.request) {
             return Err(Error::Reused);
@@ -149,6 +150,7 @@ impl Vault {
         }
         self.check_root()?;
         let h = &w.h;
+        self.state.ignore.require_tracked(&h.path)?;
         if self.state.sync.retired.contains(&h.file) {
             return self.cancel(req, Error::Withheld);
         }
@@ -254,6 +256,10 @@ impl Vault {
             .collect::<Vec<_>>();
         for w in jobs {
             let h = &w.h;
+            // 設定が戻るまで、処理中の原本もそのまま残す。
+            if self.state.ignore.ignored(&h.path) {
+                continue;
+            }
             if self.state.sync.retired.contains(&h.file) {
                 self.set_step(&w.request, Step::Blocked)?;
                 continue;

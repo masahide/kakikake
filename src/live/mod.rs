@@ -5,6 +5,7 @@ mod destination;
 mod error;
 mod fs;
 mod help;
+mod ignore;
 mod ipc;
 mod ledger;
 mod model;
@@ -121,7 +122,12 @@ pub(super) fn run(
     if let Command::Replacement(options) = cmd {
         return replacement::run(&root, options, json, gap);
     }
-    let mut v = Vault::open(&root)?;
+    let mut v = match cmd {
+        Command::Log { .. } | Command::Search { .. } | Command::Show { .. } => {
+            Vault::open_history(&root)?
+        }
+        _ => Vault::open(&root)?,
+    };
     if v.state.initializing.is_some() {
         return Err(Error::NotReady);
     }

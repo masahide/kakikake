@@ -194,6 +194,7 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
     } else {
         v.visible_header(&heads[0])?.path.clone()
     };
+    v.state.ignore.require_tracked(&path)?;
     let current = match fs::read(root, &path) {
         Ok(s) => Some(s),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,

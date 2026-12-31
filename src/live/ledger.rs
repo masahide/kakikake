@@ -199,17 +199,10 @@ fn load_state(dir: &Path) -> Result<(Key, State, Connection)> {
     Ok((local, state, db))
 }
 
-pub fn select(path: Option<&Path>) -> Result<PathBuf> {
-    if let Some(p) = path {
-        let root = fs::root(p).map_err(|_| Error::InvalidRoot)?;
-        if !directory(&root)?.is_dir() {
-            return Err(Error::NoVault);
-        }
-        return Ok(root);
-    }
+pub(super) fn registered_dirs() -> Result<Vec<PathBuf>> {
     let base = home()?;
     if !base.try_exists()? {
-        return Err(Error::NoVault);
+        return Ok(Vec::new());
     }
     crypto::check_private_dir(&base)?;
     let mut dirs = Vec::new();
@@ -223,14 +216,36 @@ pub fn select(path: Option<&Path>) -> Result<PathBuf> {
             dirs.push(e.path());
         }
     }
-    match dirs.as_slice() {
-        [] => Err(Error::NoVault),
-        [dir] => {
-            let _lock = lease(dir, "writer.lock", Duration::from_secs(8))?;
-            Ok(PathBuf::from(load_state(dir)?.1.root))
+    Ok(dirs)
+}
+
+pub(super) fn registered_state(dir: &Path) -> Result<State> {
+    let _lock = lease(dir, "writer.lock", Duration::from_secs(8))?;
+    Ok(load_state(dir)?.1)
+}
+
+pub fn select(path: Option<&Path>) -> Result<PathBuf> {
+    if let Some(p) = path {
+        let root = fs::root(p).map_err(|_| Error::InvalidRoot)?;
+        if !directory(&root)?.is_dir() {
+            return Err(Error::NoVault);
         }
-        _ => Err(Error::NeedInput),
+        return Ok(root);
     }
+    let dirs = registered_dirs()?;
+    let dir = match dirs.as_slice() {
+        [] => return Err(Error::NoVault),
+        [only] => only,
+        _ => {
+            // 登録先のハッシュだけを照合する。他の Vault の鍵や作業フォルダは開かない。
+            let cwd = std::env::current_dir()?;
+            cwd.ancestors()
+                .filter_map(|p| locator(p).ok())
+                .find_map(|id| dirs.iter().find(|dir| dir.file_name() == Some(id.as_ref())))
+                .ok_or(Error::AmbiguousVault)?
+        }
+    };
+    Ok(PathBuf::from(registered_state(dir)?.root))
 }
 
 /// watch status / stop / logs 専用。作業フォルダを移動した後でも登録名から本人のデータフォルダを
@@ -344,6 +359,20 @@ impl Vault {
         Ok(this)
     }
     pub fn open(root: &Path) -> Result<Self> {
+        let mut v = Self::open_registered(root)?;
+        v.state.ignore = super::ignore::Rules::load(&v.root)?;
+        Ok(v)
+    }
+    /// 履歴の閲覧では受信対象外の判定だけにルールを使う。ファイルを読めない場合も
+    /// 手元の履歴は表示し、対象外と確認できない未受信分は従来どおり未確認とする。
+    pub(super) fn open_history(root: &Path) -> Result<Self> {
+        let mut v = Self::open_registered(root)?;
+        if !v.state.sync.awaiting.is_empty() {
+            v.state.ignore = super::ignore::Rules::load(&v.root).unwrap_or_default();
+        }
+        Ok(v)
+    }
+    fn open_registered(root: &Path) -> Result<Self> {
         let dir = directory(root)?;
         let lock = lease(&dir, "writer.lock", Duration::from_secs(8))?;
         let (local, state, db) = load_state(&dir)?;

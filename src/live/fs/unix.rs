@@ -163,7 +163,7 @@ fn check_entry(parent: &File, name: &str) -> io::Result<Option<String>> {
     }
 }
 
-pub fn list(root: &Path) -> io::Result<Listing> {
+pub fn list_filtered(root: &Path, skip: impl Fn(&str, bool) -> bool) -> io::Result<Listing> {
     let dir = directory(root)?;
     let id = identity(&dir.metadata()?)?;
     let mut listing = Listing::default();
@@ -181,7 +181,11 @@ pub fn list(root: &Path) -> io::Result<Listing> {
             }
             component(name)?;
             let path = format!("{prefix}{name}");
-            let Some(number) = check_entry(parent, name)? else {
+            let number = check_entry(parent, name)?;
+            if skip(&path, number.is_none()) {
+                return Ok(None);
+            }
+            let Some(number) = number else {
                 let dir = child(parent, name, false)?;
                 return Ok(Some((format!("{path}/"), Dir::read_from(&dir)?, dir)));
             };

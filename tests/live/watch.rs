@@ -56,6 +56,43 @@ fn recording_ready(pc: &Pc) -> bool {
 }
 
 #[test]
+fn changing_ignore_rules_while_watching_skips_known_paths_then_resumes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let pc = Pc::local(&tmp);
+    pc.local_init(&[], 0);
+    let first = pc.create("draft.md", "初稿");
+    let watch = Watch::start(&pc);
+    let rules = pc.root.join(".kakikakeignore");
+    fs::write(&rules, "draft.md\nskip/\n").unwrap();
+    fs::create_dir(pc.root.join("skip")).unwrap();
+    fs::write(pc.root.join("skip/new.md"), "新しい原稿").unwrap();
+    fs::write(pc.root.join("draft.md"), "この編集は記録しない").unwrap();
+    fs::write(pc.root.join("other.md"), "記録する").unwrap();
+    eventually(|| {
+        !pc.run(&["search", "記録する"])["items"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    });
+    // 既知のパスだけの変更通知でも、対象外の原本を取り込まない。
+    fs::write(pc.root.join("draft.md"), "この編集も記録しない").unwrap();
+    thread::sleep(Duration::from_millis(500));
+    assert_eq!(pc.ids().len(), 2);
+    assert_eq!(pc.run(&["show", &first])["items"][0]["text"], "初稿");
+    fs::write(&rules, "skip/\n").unwrap();
+    eventually(|| pc.ids().len() == 3);
+    drop(watch);
+    assert_eq!(pc.ids().len(), 3);
+    assert_eq!(
+        pc.run(&["search", "この編集も"])["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
 fn watch_recovers_a_temporary_read_failure_without_a_new_save_or_manual_scan() {
     let tmp = tempfile::tempdir().unwrap();
     let pc = Pc::local(&tmp);

@@ -47,7 +47,7 @@ pub fn root(_: &Path) -> io::Result<PathBuf> {
 pub fn root_identity(_: &Path) -> io::Result<String> {
     unsupported()
 }
-pub fn list(_: &Path) -> io::Result<Listing> {
+pub fn list_filtered(_: &Path, _: impl Fn(&str, bool) -> bool) -> io::Result<Listing> {
     unsupported()
 }
 pub fn read(_: &Path, _: &str) -> io::Result<Snapshot> {

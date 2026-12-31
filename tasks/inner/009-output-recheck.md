@@ -48,8 +48,8 @@
 [専用試験](../../probes/windows_recovery/output_interruption.py) は既定で修正版の入力と停止位置だけを照合する。`--source` と `--sha256` は組で指定し、片方だけの指定や一覧の不一致はビルド前に拒否する。修正版は26箇所・55件。内008の初版は9箇所・24件の停止版一覧が当時と一致することを今回再照合した。初版の実測は[内008](008-output-interruption.md)を参照。
 
 ```powershell
-rtk proxy .\.venv\Scripts\python.exe -I -B -X utf8 probes/windows_recovery/output_interruption.py --source target/p1-output-fix1 --sha256 e6d42c7f3c421060a971f43ffa2209666ea73b628295dcba9f2acbbd7aa46700 --run
-rtk proxy .\.venv\Scripts\python.exe -I -B -X utf8 probes/windows_recovery/output_interruption.py --source target/p1-output-source --sha256 581d8de32e6e0997bb70aa25fc538f7707b7f927cc8dd28e8c309a0da0fd9394 --check
+.\.venv\Scripts\python.exe -I -B -X utf8 probes/windows_recovery/output_interruption.py --source target/p1-output-fix1 --sha256 e6d42c7f3c421060a971f43ffa2209666ea73b628295dcba9f2acbbd7aa46700 --run
+.\.venv\Scripts\python.exe -I -B -X utf8 probes/windows_recovery/output_interruption.py --source target/p1-output-source --sha256 581d8de32e6e0997bb70aa25fc538f7707b7f927cc8dd28e8c309a0da0fd9394 --check
 ```
 
 `target/inner-output` の `r009` で段階実行、`run-a5j70r48` で通し実行した。各領域で対照版と停止版をオフラインビルドし、Windows の実ファイルを使用。停止版だけに `std::process::exit` を差し込み、終了値81～106と応答なしを照合した。半分での終了は半量を書いて直後に終了する。Gitの補助プロセスが必要な試験は承認された通常のユーザー権限で実施。試験後、固定入力100ファイルと両領域の複製を再照合し、各一時領域から架空Vault、控え、ローカル bare Git が片付いたことを確認した。

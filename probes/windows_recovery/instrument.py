@@ -232,8 +232,7 @@ def compile_copy(tree, patched, out, temp, home):
     env = {key: os.environ[key] for key in keep if key in os.environ}
     env.update(TMP=str(temp), TEMP=str(temp), CARGO_NET_OFFLINE="true", KAKIKAKE_HOME=str(home))
     cargo = shutil.which("cargo.exe") or Path(env.get("CARGO_HOME", Path.home() / ".cargo")) / "bin/cargo.exe"
-    wrapper = ["rtk", "proxy"] if shutil.which("rtk") else []
-    cmd = [*wrapper, str(cargo), "build", "--offline", "--locked",
+    cmd = [str(cargo), "build", "--offline", "--locked",
            "--release", "--bin", "kakikake", "--target-dir", str(out)]
     built = subprocess.run(cmd, cwd=tree, env=env, stdin=subprocess.DEVNULL, timeout=1800)
     require(built.returncode == 0, "offline build failed")

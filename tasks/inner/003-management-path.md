@@ -48,9 +48,9 @@
 内001の分離入力100ファイルのうち下記の Rust 3ファイルのみ更新。共有ツリーの `setup.rs` はこのほかに並行作業の `Export`・`Prune` 定義と呼び出しを保持。再検査時は短い一時先で次を実行する。
 
 ```powershell
-rtk proxy "$HOME\.cargo\bin\cargo.exe" test --manifest-path target/inner-git/input/Cargo.toml --target-dir target/inner-git/isolated --locked --offline --test live git:: -- --test-threads=3
-rtk proxy "$HOME\.cargo\bin\cargo.exe" test --manifest-path target/inner-git/input/Cargo.toml --target-dir target/inner-git/isolated --locked --offline --test live local::
-rtk proxy "$HOME\.cargo\bin\cargo.exe" test --manifest-path target/inner-git/input/Cargo.toml --target-dir target/inner-git/isolated --locked --offline --bin kakikake cli::live::storage::git::
+& "$HOME\.cargo\bin\cargo.exe" test --manifest-path target/inner-git/input/Cargo.toml --target-dir target/inner-git/isolated --locked --offline --test live git:: -- --test-threads=3
+& "$HOME\.cargo\bin\cargo.exe" test --manifest-path target/inner-git/input/Cargo.toml --target-dir target/inner-git/isolated --locked --offline --test live local::
+& "$HOME\.cargo\bin\cargo.exe" test --manifest-path target/inner-git/input/Cargo.toml --target-dir target/inner-git/isolated --locked --offline --bin kakikake cli::live::storage::git::
 ```
 
 検証入力と利用手順の SHA-256

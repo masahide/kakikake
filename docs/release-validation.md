@@ -6,7 +6,7 @@
 
 ## 対象と判定の単位
 
-Windows は [M4](./live-windows-watch-validation.md) の同期先なしの架空メモの例、Ubuntu と Mac は [M3](./live-maintenance-validation.md) の新しい試験領域に限る。Windows M3 の実行物は配布対象から外した。Windows の初回例と GitHub の別端末間試験は異なる条件である。実データ・既存の台帳への適用や移行、業務利用、本人への効果は判定していない。
+Windows は [M4](./live-windows-watch-validation.md) で同期先を設定せずにメモを保存し、Ubuntu と Mac は [M3](./live-maintenance-validation.md) で新しく作った作業領域を使用した。Windows M3 の実行物は配布対象から外した。Windows の初回例と GitHub の別端末間試験は異なる条件である。実データ・既存の台帳への適用や移行、業務利用、本人への効果は判定していない。
 
 このリリースでは実行物を再ビルドしていない。次の3つを別々に確認する。
 

@@ -50,7 +50,7 @@ Windows の固定入力 target/p1-output-fix2/（files.sha256 の SHA-256 8961e6
 [専用試験](../../probes/windows_recovery/output_interruption.py) は入力100ファイルを照合し、`--run` で新しい領域に対照版と停止版をオフラインビルドする。専用の停止版だけに28箇所の `std::process::exit` を入れ、終了値81～100、102～109と応答なしを照合した。半分の停止点では半量を書いた直後に終了する。準備、再開、再検証には対照版を使用した。既定は内012の照合のみ。別の版は `--source` と `--sha256` の両方が必要で、片方だけの指定や不一致をビルド前に拒否する。今回の実行はfix2のみ。以前の入力の識別と期待値は[内008の24件](008-output-interruption.md)と[内009の55件](009-output-recheck.md)に対応して残した。
 
 ```powershell
-rtk proxy .\.venv\Scripts\python.exe -I -B -X utf8 probes/windows_recovery/output_interruption.py --source target/p1-output-fix2 --sha256 8961e6829d5e6a430f058e788be57c8d28d1c12119572cb60b19ff051fbe37f5 --run
+.\.venv\Scripts\python.exe -I -B -X utf8 probes/windows_recovery/output_interruption.py --source target/p1-output-fix2 --sha256 8961e6829d5e6a430f058e788be57c8d28d1c12119572cb60b19ff051fbe37f5 --run
 ```
 
 `target/inner-output/r012` で段階確認し、`target/inner-output/run-2v0bn9hx` で上記のコマンドを通した。サンドボックス内で Git を使う Vault の準備が終了7となり、承認された通常のユーザー権限で再試行した。段階確認では通常権限でも1回、停止処理に入る前の Vault 準備で終了7になった。原因未特定。この試行は集計に含めず、新しい架空入力で再実行した。別複製での通し実行は100件を完走した。前後の固定入力と各複製のハッシュは一致し、各ケースの作業先、控え、ローカル bare Git が片付いたことを確認した。

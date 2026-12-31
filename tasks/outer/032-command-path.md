@@ -25,7 +25,7 @@
 
 ## 公開前に固定した候補
 
-[初回手順](../../docs/first-use.md#導入してデモを読む)・[README](../../README.md#初めての方へ)・掲載文の導入、デモ、即時反映、撤去の各行を照合した。公開用の本体は従来の [preview.1](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1) のまま。`v0.1.0-preview.3` の追加は次の5点。`python -I -B probes/release_assets.py --path-scripts` で組み立て、同じオプションに `--verify-dir` と `--manifest-sha256` を加えて別の取得先も照合できる。
+[初回手順](../../docs/first-use.md#導入と起動確認)・[README](../../README.md#初めての方へ)・掲載文の導入、デモ、即時反映、撤去の各行を照合した。公開用の本体は従来の [preview.1](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1) のまま。`v0.1.0-preview.3` の追加は次の5点。`python -I -B probes/release_assets.py --path-scripts` で組み立て、同じオプションに `--verify-dir` と `--manifest-sha256` を加えて別の取得先も照合できる。
 
 | 添付 | バイト数 | SHA-256 |
 | --- | ---: | --- |

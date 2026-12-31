@@ -11,10 +11,10 @@ Windows の導入・撤去スクリプトを [v0.1.0-preview.2](https://github.c
 | Windows 用の `install.ps1` と `uninstall.ps1` | `irm -UseBasicParsing` と `iex` の1行で使用。機種の判定を更新 |
 | Windows の本体と同梱物 | [従来版](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1)の M4 ZIP を取得する。実行物、案内、第三者表示と SHA-256 に変更なし |
 | すでにスクリプトで導入済みの M4 | 既定のフォルダと印は `v0.1.0-preview.1` のまま。再実行時は同じ導入を確認し、修正版でそれを取り除ける。追加ファイル、変更・移動や使用中のファイルがあれば停止する |
-| ほかの版・手動展開・利用者のファイル | 自動撤去の対象外。架空メモの原本、記録、鍵、設定は残す |
+| ほかの版・手動展開・利用者のファイル | 自動撤去の対象外。メモの原本、記録、鍵、設定は残す |
 | Mac・Ubuntu | 従来版の M3 と導入・撤去スクリプトを維持。変更・再導入なし |
 
-[Windows 用の保存例](./live-watch-windows.md)は引き続き PowerShell 7、ローカル NTFS の新規の隔離先、同期先を使わない同じ架空メモに限る。導入・内蔵デモ・撤去は64ビット版 Windows PowerShell 5.1 でも確認した。試用範囲の拡大や実行物の再ビルドは行っていない。
+[Windows 用の保存例](./live-watch-windows.md)は PowerShell 7 とローカル NTFS の新しいフォルダを使い、同期先を指定せずに実施した。導入・内蔵デモ・撤去は64ビット版 Windows PowerShell 5.1 でも確認した。試用範囲の拡大や実行物の再ビルドは行っていない。
 
 ## どこで止まったか
 

@@ -38,9 +38,9 @@
 基準版では実プロセス試験ファイルだけを重ね、修正版では下記のRust差分3ファイルを重ねて、別々にビルドする。短い一時先を使える Windows 上で実行する。
 
 ```powershell
-rtk proxy "$HOME\.cargo\bin\cargo.exe" test --locked --offline --target-dir target/inner-git --test live git::long_git_cache_allows_join_and_round_trip -- --exact
-rtk proxy "$HOME\.cargo\bin\cargo.exe" test --locked --offline --target-dir target/inner-git --bin kakikake cli::live::storage::git::
-rtk proxy "$HOME\.cargo\bin\cargo.exe" test --locked --offline --target-dir target/inner-git --test live git:: -- --test-threads=3
+& "$HOME\.cargo\bin\cargo.exe" test --locked --offline --target-dir target/inner-git --test live git::long_git_cache_allows_join_and_round_trip -- --exact
+& "$HOME\.cargo\bin\cargo.exe" test --locked --offline --target-dir target/inner-git --bin kakikake cli::live::storage::git::
+& "$HOME\.cargo\bin\cargo.exe" test --locked --offline --target-dir target/inner-git --test live git:: -- --test-threads=3
 ```
 
 ### 提出ファイルの SHA-256

@@ -40,8 +40,8 @@ P1a の独立QAから、vault export と backup create はプレビュー後の�
 分離版での対象試験。試験プロセスの一時先は各分離領域の `tmp` を使った。
 
 ```powershell
-rtk proxy "$HOME\.cargo\bin\cargo.exe" test --locked --offline --manifest-path target/inner-working/input/Cargo.toml --target-dir target/inner-working/isolated --test live -- recovery:: quarantine:: local:: --test-threads=3
-rtk proxy "$HOME\.cargo\bin\cargo.exe" test --locked --offline --manifest-path target/inner-working/cross/input/Cargo.toml --target-dir target/inner-working/cross/isolated --test live -- recovery:: output_boundaries:: --test-threads=3
+& "$HOME\.cargo\bin\cargo.exe" test --locked --offline --manifest-path target/inner-working/input/Cargo.toml --target-dir target/inner-working/isolated --test live -- recovery:: quarantine:: local:: --test-threads=3
+& "$HOME\.cargo\bin\cargo.exe" test --locked --offline --manifest-path target/inner-working/cross/input/Cargo.toml --target-dir target/inner-working/cross/isolated --test live -- recovery:: output_boundaries:: --test-threads=3
 ```
 
 `target/inner-working` の入力一覧と提出ファイルの SHA-256。分離版では下記の Rust 4ファイルのみ変更し、`plan.rs` やバックアップ形式には変更なし。

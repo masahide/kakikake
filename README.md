@@ -6,7 +6,11 @@
 
 ## 初めての方へ
 
-**まずは[テスト用のファイルを作って、上書き前の一行を開く](./docs/first-use.md#実ファイルで履歴を確かめる)ところまで試せます。** 同期先や GitHub へのログインは不要です。新しい専用フォルダを使い、普段のメモと分けてください。
+**上書き前の一行を読み返す**ところから始められます。手元だけで記録する場合、同期先や GitHub へのログインは不要です。
+
+- [新しいファイルで履歴を確かめる](./docs/first-use.md#実ファイルで履歴を確かめる)
+- [手元のファイルのコピーを登録する](./docs/first-use.md#手元のファイルのコピーを登録する)
+- [非公開の GitHub リポジトリで複数端末を同期する](./docs/live-vault.md#githubで同期する)
 
 以下の[導入スクリプト](./docs/first-use.md#先に確認すること)は公開済みの本体 `v0.1.0-preview.1` を取得し、本人用の PATH にコマンドの場所を加えます。`KAKIKAKE_INSTALL_DIR` で[別の場所を指定した場合](./docs/first-use.md#別の場所に導入済みの場合)は PATH を変更しません。短いヘルプや `watch logs -f` は[ソースからビルドした開発版](#開発用にソースからビルドする場合)で使えます。
 
@@ -68,7 +72,7 @@ kakikake --help
 
 [実ファイルで履歴を確かめる](./docs/first-use.md#実ファイルで履歴を確かめる) ／ [設定の変更点と取り除き方](./docs/first-use.md#取り除く) ／ [スクリプト v0.1.0-preview.3](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.3) ／ [本体 v0.1.0-preview.1](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1)
 
-仕事のフォルダや過去の試用先には使わないでください。
+試用中は原本とバックアップを別に残すことをおすすめします。作業ファイルは平文です。同期先を指定すると初回の取り込みから送受信し、Git には暗号化された履歴が残ります。
 
 ## どんなときに使うか
 
@@ -94,12 +98,12 @@ Kakikake は普段の作業で残ったファイルから、中断した仕事�
 
 ## これまでの試用版と検証資料
 
-**試用は新しい専用フォルダに作った架空メモに限ります。** [現在の試用範囲](./docs/current-iteration.md#いま決めていること)を確認し、旧版 rc3p2 の試用先はそのまま残してください。履歴整理や隔離の解除・破棄などで、旧版から開けなくなります。共有整理は停止中の端末にも次の接続時に影響します。
+以下は[各版で確認した条件と未確認点](./docs/current-iteration.md#いま決めていること)です。旧版の台帳を開発版で変更すると戻せない場合があります。特に共有履歴の整理は停止中の端末にも次の接続時に影響します。
 
 | 用途 | 手順 |
 | --- | --- |
 | Windows x64 で以前の版を取り出す | [M3 の復元と履歴整理](./docs/live-maintenance.md)。保存が競合したため、Windows M3 の常駐は使いません |
-| Windows x64 の常駐と保存の確認 | [M4 の検証条件と結果](./docs/live-windows-watch-validation.md) ／ [M4 の同梱手順](./docs/live-watch-windows.md)。同期先なしで同じ架空メモを保存・追記する例に限ります |
+| Windows x64 の常駐と保存の確認 | [M4 の検証条件と結果](./docs/live-windows-watch-validation.md) ／ [M4 の同梱手順](./docs/live-watch-windows.md)。同期先を設定せずに保存・追記した検証例です |
 | WSL Ubuntu 24.04 x86_64、macOS 27.2 arm64 | [M3 の常駐・追記とローカル同期](./docs/live-unix.md) |
 | M3 の対象環境、実機試験と制約 | [3環境の検証記録](./docs/live-maintenance-validation.md) |
 
@@ -108,7 +112,7 @@ Kakikake は普段の作業で残ったファイルから、中断した仕事�
 以下は開発用のコマンド例です。Windows でソースからビルドし、常駐や同期を使わず、このPCで記録と追記を確認します。複数の登録がある場合は `--vault` で選べます。
 
 ```powershell
-rtk proxy cargo build --release --locked
+cargo build --release --locked
 $kk = (Resolve-Path .\target\release\kakikake.exe).Path
 $trial = Join-Path ([IO.Path]::GetTempPath()) ("kk-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $trial -ErrorAction Stop | Out-Null
@@ -141,20 +145,20 @@ $first = $records.items[0].ref
 
 上書きで消えた言葉は `search <語> --history` で探せます。[Windows・Mac・WSL の例](./docs/first-use.md#実ファイルで履歴を確かめる)ではエディタでの保存と同じようにファイルを書き換え、版IDを使って以前の内容を開きます。
 
-[Pythonによる技術検証](./docs/verification.md)と[Windowsでの初期検証](./docs/live-validation.md)に続き、[M3の実機試験](./docs/live-maintenance-validation.md)では Windows と Mac の2台で架空メモを往復させました。Windows と同居する WSL での追記も、別の Mac で開けました。仕事を再開しやすくなるかは未確認です。
+[Pythonによる技術検証](./docs/verification.md)と[Windowsでの初期検証](./docs/live-validation.md)に続き、[M3の実機試験](./docs/live-maintenance-validation.md)では Windows と Mac の2台でメモを往復させました。Windows と同居する WSL での追記も、別の Mac で開けました。仕事を再開しやすくなるかは未確認です。
 
 ## Rustの開発環境
 
 Windows x64では[Visual StudioのC++ビルドツールとWindows SDK](https://rust-lang.github.io/rustup/installation/windows.html)、[rustup](https://rust-lang.org/tools/install/) を使います。リポジトリ直下で [`rust-toolchain.toml`](./rust-toolchain.toml) が安定版Rustと必要なコンポーネントを選びます。VS Codeで開く場合は [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer) を使えます。
 
 ```powershell
-rtk proxy cargo build --locked
-rtk proxy cargo fmt --all -- --check
-rtk proxy cargo clippy --all-targets --all-features --locked -- -D warnings
-rtk proxy cargo test --locked
+cargo build --locked
+cargo fmt --all -- --check
+cargo clippy --all-targets --all-features --locked -- -D warnings
+cargo test --locked
 ```
 
-`rtk proxy` はこの環境のラッパーです。RTKを使わない場合は省けます。Windowsでrustupを導入した直後に `cargo` が見つからないときは、PowerShellを開き直すか、上の `cargo` を `"$HOME\.cargo\bin\cargo.exe"` に置き換えて実行してください。
+Windowsでrustupを導入した直後に `cargo` が見つからないときは、PowerShellを開き直すか、上の `cargo` を `& "$HOME\.cargo\bin\cargo.exe"` に置き換えて実行してください。
 
 [ライブラリ](./src/lib.rs)と[CLI](./src/main.rs)のテストでは、実際のメモやクラウドの認証情報を使いません。Windows での全件実行には Git for Windows、ローカル NTFS の一時領域、名前付きパイプとループバック通信が必要です。[Pythonの検証手順](./docs/verification.md#再実行する)は別にあります。
 
@@ -164,7 +168,7 @@ rtk proxy cargo test --locked
 
 | 確かめたいこと | 読む箇所 |
 | --- | --- |
-| 試用範囲と検証結果を確認する | [現在の試用範囲と未確認点](./docs/current-iteration.md)・[過去の記録](./tasks/README.md) |
+| 確認した動作と制約を調べる | [各版の検証結果と未確認点](./docs/current-iteration.md)・[過去の記録](./tasks/README.md) |
 | Rustでどう実装するか | [モジュールと処理の分担](./docs/rust-design.md#モジュールと処理の分担)・[型で守る条件](./docs/rust-design.md#現在の内容と送信結果を結び付ける)・[設計例のテスト](./docs/rust-design.md#設計例のテスト) |
 | どの処理が何を担当するか | [全体構成](./docs/design.md#1台のpcの構成)・[履歴の型](./docs/data-model.md#履歴と読み取りのクラス図)・[同期先の実装](./docs/data-model.md#同期のクラス図) |
 | 何をどこに保存するか | [SQLiteのER図](./docs/data-model.md#ローカルの保存先)・[同期先のデータ構成](./docs/data-model.md#同期先のデータ構成) |

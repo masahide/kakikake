@@ -2,13 +2,13 @@
 
 ここには Windows で行った初期検証と当時の判定を残しています。続く [M3 の検証記録](./live-maintenance-validation.md) に、長い管理パスの再試験、復元と中断時の保護、Windows・Mac の実機往復と WSL からの追記をまとめました。
 
-**エディタで保存した一行を記録し、別の作業環境で同じ版を開いて追記し、最初の環境へ返せた。** Windows PC 1台のローカル NTFS 上で、架空のメモと試験用の鍵を使った。各環境で作業フォルダ、`KAKIKAKE_HOME`、端末ID、端末内の暗号化キーを分けた。利用者の作業フォルダには接続していない。
+**エディタで保存した一行を記録し、別の作業環境で同じ版を開いて追記し、最初の環境へ返せた。** Windows PC 1台のローカル NTFS 上で、テストファイルと試験用の鍵を使った。各環境で作業フォルダ、`KAKIKAKE_HOME`、端末ID、端末内の暗号化キーを分けた。利用者の作業フォルダには接続していない。
 
 [実際に試す手順](./live-vault.md) ／ [回帰試験の実行](#回帰試験の実行) ／ [実機で残る確認](#実機で残る確認)
 
 ## 試用ZIPの検証
 
-**Windows x64 での本人の隔離試用に限り、条件付き合格。** 新しいフォルダと架空のメモを使う。 `kakikake-rc3p2-windows-x64.zip` には、次の実行ファイルと単独で読める日本語手順だけが入っている。
+**Windows x64 の新しいフォルダとテストファイルで条件付き合格。** `kakikake-rc3p2-windows-x64.zip` には、次の実行ファイルと単独で読める日本語手順だけが入っている。
 
 | 照合対象 | SHA-256 |
 | --- | --- |
@@ -69,7 +69,7 @@
 
 ### 1,026ファイルでの観測
 
-短い架空の Markdown ファイルを1,026個用意した。ローカルの bare Git で、初回の記録と同期に8.11秒、別の環境の新規参加に32.58秒かかった。全件の版IDと原本の全バイトが一致した。変更なしでの再走査は0.51〜0.85秒だった。
+試験用の短い Markdown ファイルを1,026個用意した。ローカルの bare Git で、初回の記録と同期に8.11秒、別の環境の新規参加に32.58秒かかった。全件の版IDと原本の全バイトが一致した。変更なしでの再走査は0.51〜0.85秒だった。
 
 別の常駐試験で、既存ファイルの保存から検索で確認できるまでの時間を7回測った。中央値は通知処理を変更した rc2 で0.273秒、試用 ZIP から展開した rc3p2 で0.192秒（0.188〜0.194秒）だった。どちらも7回の保存それぞれが1版ずつ増えた。通知を手がかりに既知のファイルだけを読み直し、新規作成や移動、定期照合では全体を確認する。いずれも1台のPCでの観測値で、回線やファイルの大きさ、端末の負荷によって変わる。
 
@@ -90,18 +90,18 @@ Rust は通常ビルド・リリースビルドで各280件、うち[Windows の
 PowerShell 7 でリポジトリのルートを開き、[ビルド環境](../README.md#rustの開発環境)を用意する。テスト用の端末や保存先は一時フォルダに作る。Git for Windows が必要になる。動作中の本人の Vault を試験に指定しない。
 
 ```powershell
-rtk proxy cargo fmt --all -- --check
-rtk proxy cargo clippy --all-targets --all-features --locked -- -D warnings
-rtk proxy cargo test --locked
-rtk proxy cargo test --release --locked
-rtk proxy cargo build --release --locked
+cargo fmt --all -- --check
+cargo clippy --all-targets --all-features --locked -- -D warnings
+cargo test --locked
+cargo test --release --locked
+cargo build --release --locked
 ```
 
 GCS の再現には[試験用の Python 環境と fake-gcs-server](./verification.md#再実行する)を用意する。停止試験には [Windows での停止・復旧試験](../probes/windows_recovery/README.md)の手順を使う。下の `--check` は停止位置と試験条件の検査だけを行う。
 
 ```powershell
-rtk proxy .\.venv\Scripts\python.exe -B -S probes/live_gcs.py .\target\release\kakikake.exe
-rtk proxy python -I -B -X utf8 .\probes\windows_recovery\recovery.py --source . --check
+.\.venv\Scripts\python.exe -B -S probes/live_gcs.py .\target\release\kakikake.exe
+python -I -B -X utf8 .\probes\windows_recovery\recovery.py --source . --check
 ```
 
 GitHub 実通信は通常のテストには含めていない。再実施には、書き込みが許可された専用の非公開リポジトリと[参加手順](./live-vault.md#githubで同期する)を使う。

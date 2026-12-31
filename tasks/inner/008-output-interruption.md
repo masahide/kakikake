@@ -46,8 +46,8 @@ Windows の実ファイルとプロセスで24件を確認した。9箇所の停
 [専用試験](../../probes/windows_recovery/output_interruption.py)は既定で一覧と停止位置のみ照合。`--run` は `target/inner-output` の新しい領域で2本をビルドする。今回は同じ処理を段階実行し、出力14件をサンドボックス内、Git 補助プロセスが必要な隔離10件を承認された通常のユーザー権限で実行した。試験用 Vault、鍵、ローカル bare は各ケース終了時に片付けた。中断版で変更したのは複製の `crypto.rs`、`destination.rs`、`fs/windows.rs`、`ledger.rs`、`recovery/archive.rs` の停止処理だけ。入力100ファイルと両複製を実施後も照合した。
 
 ```powershell
-rtk proxy .\.venv\Scripts\python.exe -I -B -X utf8 probes/windows_recovery/output_interruption.py
-rtk proxy .\.venv\Scripts\python.exe -I -B -X utf8 probes/windows_recovery/output_interruption.py --run
+.\.venv\Scripts\python.exe -I -B -X utf8 probes/windows_recovery/output_interruption.py
+.\.venv\Scripts\python.exe -I -B -X utf8 probes/windows_recovery/output_interruption.py --run
 ```
 
 SHA-256

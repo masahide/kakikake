@@ -12,7 +12,7 @@
 - 配布は [v0.1.0-preview.2 のコミット](https://github.com/masahide/kakikake/commit/7423af12f5d478742e8b5a164557ed5a3c44391c)。対象は[内035の固定候補](035-powershell-candidate-qa.md)のまま。照合値の基準は `target/inner-psfix/candidate-w3/fixed.sha256` の SHA-256 `afb7ddf4de4db941ac078fdeda07a036ee25f474a11e5c07626a9a949307641a`。掲載文と配布3点、短縮した2行と実URLを独立に照合し、不一致の際は実行前に停止する。旧M4のZIPを取得して照合する処理はスクリプト本来の動作。公開した本体のこの版と指定した旧版、GitHub が行う HTTPS 転送先だけを対象に匿名の読み取りを許可する。
 - 実際の Windows x64 の新規の64ビット Windows PowerShell 5.1・PowerShell 7 で、公開済みの次の2行そのものを使う。応答やコマンド名を置き換えない。通常条件と旧版のプロパティ欠落を模した条件を区別し、導入・再実行・デモの日本語・撤去と再撤去・データ保全を確認する。判定は個別に残し、異常、権限上の停止、保留は直ちに直接知らせる。
 - 新しい専用先 `target/inner-psfix/qa-public/` の内側で試験専用のプロセス変数を指定。本人が普段使う導入先・管理先・設定・プロファイルやメモを参照、変更しない。専用先以外への影響があれば停止する。個人情報・端末固有の情報、生ログは公開記録に含めない。
-- シェルは `rtk`。実URLへの接続は通常ユーザー権限の試験を対象と理由を明示して申請できる。実行ポリシーの変更、権限の追加、認証、ログイン、公開の変更、投稿、Git変更や担当追加は行わない。停止の判断を迂回しない。
+- 実URLへの接続は通常ユーザー権限の試験を対象と理由を明示して申請できる。実行ポリシーの変更、権限の追加、認証、ログイン、公開の変更、投稿、Git変更や担当追加は行わない。停止の判断を迂回しない。
 
 ```powershell
 irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.2/install.ps1 | iex

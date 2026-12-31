@@ -1,14 +1,14 @@
 # 実ファイル版の使い方
 
-ここでは Windows のコマンドと動作を説明します。試用する場合は[現在の範囲](./current-iteration.md#いま決めていること)と、版ごとの同梱手順を先に確認してください。**Windows M3 は常駐を起動しない[取り出し・復元](./live-maintenance.md)の例に限ります。** [M4 の Windows 常駐](./live-watch-windows.md)と [M3 の Ubuntu・macOS](./live-unix.md) は別の試験です。
+**作業フォルダを登録すると、エディタで保存したメモを後から読み返せます。** Kakikake は作業フォルダと履歴をまとめて Vault と呼びます。ここでは Windows のローカル NTFS を使います。[新規ファイルの例](./first-use.md#実ファイルで履歴を確かめる)と[ファイルのコピーを取り込む例](./first-use.md#手元のファイルのコピーを登録する)は Mac と WSL Ubuntu でも試せます。
 
-**作業フォルダを一つ登録すると、エディタで保存したメモを後から読み返せます。** Kakikake は作業フォルダと履歴をまとめて Vault と呼びます。ここでは Windows のローカル NTFS に新しい専用領域を作り、架空メモだけを使います。既存の試用先や日常の台帳は開かないでください。開発版の[取り出し、復元・隔離と整理](./live-maintenance.md)には旧版に戻れなくなる操作があります。
+作業ファイルは平文で残ります。バックアップは別の場所に保管してください。旧版の台帳では[復元・隔離と整理](./live-maintenance.md)の一部の操作で旧版に戻れなくなります。Windows M3 では常駐中の保存が競合したため、Windows の常駐は [M4](./live-watch-windows.md) 以降で確認してください。[版別の検証結果](./current-iteration.md#いま決めていること)も参照できます。
 
 [ローカルで試す](#ローカルで試す) ／ [GitHub](#githubで同期する) ／ [GCS](#gcsで同期する) ／ [追記](#追記を確認してから保存する) ／ [競合と保留](#競合と保留を解決する) ／ [検証結果](./live-validation.md)
 
 ## ローカルで試す
 
-**初期試用版の記録**　`kakikake-rc3p2-windows-x64.zip` の `README-ja.md` には、架空の一行を上書きし、履歴から以前の原文を見つけ、最新版に追記して停止する手順があります。Windows x64、ローカル NTFS、PowerShell 7 の環境で確認しました。当時の試用先や管理領域は新しい版で再利用しないでください。
+**初期試用版の記録**　`kakikake-rc3p2-windows-x64.zip` の `README-ja.md` には、メモの一行を上書きし、履歴から以前の原文を見つけ、最新版に追記して停止する手順があります。Windows x64、ローカル NTFS、PowerShell 7 の環境で確認しました。当時の試用先や管理領域は新しい版で再利用しないでください。
 
 同梱手順では、試用ごとに原本と管理領域を通常の登録先から分けます。最初に表示される試用フォルダの絶対パスを控えてください。別の PowerShell で再開するときは、同じ `KAKIKAKE_HOME` と同じ作業フォルダを指定します。試用 ZIP の照合には[実行ファイルと ZIP の SHA-256](./live-validation.md#試用zipの検証)を使えます。
 
@@ -16,10 +16,10 @@
 
 以下は開発時の確認例です。試用版を確認するときは同梱の `README-ja.md` を使ってください。
 
-PowerShell 7 でリポジトリのルートを開きます。[Rust とビルドツール](../README.md#rustの開発環境)を用意し、次の例で実行ファイルを作ります。`rtk proxy` はこの開発環境で使うラッパーです。
+PowerShell 7 でリポジトリのルートを開きます。[Rust とビルドツール](../README.md#rustの開発環境)を用意し、次の例で実行ファイルを作ります。
 
 ```powershell
-rtk proxy cargo build --release --locked
+cargo build --release --locked
 $kk = (Resolve-Path .\target\release\kakikake.exe).Path
 $trial = Join-Path ([IO.Path]::GetTempPath()) ("kk-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $trial -ErrorAction Stop | Out-Null

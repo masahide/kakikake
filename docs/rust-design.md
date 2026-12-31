@@ -205,10 +205,10 @@ publish(&GcsBackend, git_head);
 [開発環境](../README.md#rustの開発環境)でリポジトリ直下から `cargo test --locked` を実行すると、[`src/lib.rs`](../src/lib.rs) がテスト時にこの文書を取り込む。照合と復旧の2例を実行し、使用済みの値や別の保存先の期待値を渡す2例はコンパイルに失敗することを確認する。この文書だけを [`rustdoc`](https://doc.rust-lang.org/rustdoc/command-line-arguments.html#--test-run-code-examples-as-tests) で検証する場合は次のコマンドを使う。
 
 ```powershell
-rtk proxy rustdoc --edition=2024 --test docs/rust-design.md
+rustdoc --edition=2024 --test docs/rust-design.md
 ```
 
-`rtk proxy` はこの環境のラッパーなので、RTKを使わない場合は省ける。設計例に加え、Cargoでは[履歴の組み合わせ](../tests/history_contract.rs)と[CLIを毎回起動して原文までたどる試験](../tests/cli_read.rs)、[実ファイルの常駐・追記・同期試験](../tests/live.rs)も実行する。[試作の検証記録](./current-iteration.md#進行記録)も参照。以下は[実装の順序](./implementation.md#実装の分割)に沿った確認項目だ。
+設計例に加え、Cargoでは[履歴の組み合わせ](../tests/history_contract.rs)と[CLIの起動試験](../tests/cli_read.rs)、[ファイルの原文までたどる試験](../tests/live/read.rs)、[実ファイルの常駐・追記・同期試験](../tests/live.rs)も実行する。[試作の検証記録](./current-iteration.md#進行記録)も参照。以下は[実装の順序](./implementation.md#実装の分割)に沿った確認項目だ。
 
 | 段階 | Rust版で確認すること | 参照する検証 |
 | --- | --- | --- |

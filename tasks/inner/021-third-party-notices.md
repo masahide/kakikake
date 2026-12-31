@@ -44,8 +44,8 @@ GitHub Releases のバイナリ3種を出す前に、同じ固定アーカイブ
 [生成コード](../../probes/third_party_notices.py)をリポジトリ直下から実行する。Python 3.11以降、同じWindows版 Rust・Cargo 1.101.0 と rust-src、当時の crates.io 索引と配布ファイルのキャッシュ、`target/inner-review-m3`・`target/inner-review-m4` の固定入力とアーカイブを使う。通常はオフライン。上記Unix向け5件を補う初回だけ生成時に `--fetch-unix` を指定できる。
 
 ```powershell
-rtk proxy python -I -B probes/third_party_notices.py
-rtk proxy python -I -B probes/third_party_notices.py --check
+python -I -B probes/third_party_notices.py
+python -I -B probes/third_party_notices.py --check
 ```
 
 ### 責任者へ返す条件

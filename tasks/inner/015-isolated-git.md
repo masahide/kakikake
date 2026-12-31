@@ -40,11 +40,11 @@
 対象の単体26件、既存の実プロセス16件が全件成功。同一内容の作成・更新と先頭消失の競合試験は、修正後さらに5回続けて成功した。ビルド、変更した4ファイルの `rustfmt --check`、Clippy、対象の `git diff --check` も成功した。以下は実行した対象コマンド。専用の `target/inner-git015/tmp` を一時先に指定し、Git 補助プロセスが必要な試験は承認された通常の Windows ユーザー権限で実行した。
 
 ```powershell
-rtk proxy "$HOME\.cargo\bin\cargo.exe" build --locked --offline --target-dir target/inner-git015 --bin kakikake
-rtk proxy "$HOME\.cargo\bin\rustfmt.exe" --check --edition 2024 --config skip_children=true src/live/storage/git.rs src/live/storage/git/repo.rs src/live/storage/git/tree.rs src/live/storage/git/tests.rs
-rtk proxy "$HOME\.cargo\bin\cargo.exe" clippy --locked --offline --target-dir target/inner-git015 --bin kakikake --tests --all-features -- -D warnings
-rtk proxy "$HOME\.cargo\bin\cargo.exe" test --offline --locked --target-dir target/inner-git015 --bin kakikake cli::live::storage::git:: -- --test-threads=2
-rtk proxy "$HOME\.cargo\bin\cargo.exe" test --offline --locked --target-dir target/inner-git015 --test live git:: -- --test-threads=2
+& "$HOME\.cargo\bin\cargo.exe" build --locked --offline --target-dir target/inner-git015 --bin kakikake
+& "$HOME\.cargo\bin\rustfmt.exe" --check --edition 2024 --config skip_children=true src/live/storage/git.rs src/live/storage/git/repo.rs src/live/storage/git/tree.rs src/live/storage/git/tests.rs
+& "$HOME\.cargo\bin\cargo.exe" clippy --locked --offline --target-dir target/inner-git015 --bin kakikake --tests --all-features -- -D warnings
+& "$HOME\.cargo\bin\cargo.exe" test --offline --locked --target-dir target/inner-git015 --bin kakikake cli::live::storage::git:: -- --test-threads=2
+& "$HOME\.cargo\bin\cargo.exe" test --offline --locked --target-dir target/inner-git015 --test live git:: -- --test-threads=2
 ```
 
 実接続なし。試験専用の `#[cfg(test)]` で、GitHub 形式の入力から選択した参照を新規のローカル bare に向けて検査した。実際の GitHub での通信・認証・権限、OS間の相互運用、全体の合流確認は責任者の担当。既存のリポジトリに対する書き込み、実アカウントの利用、設定変更は行っていない。

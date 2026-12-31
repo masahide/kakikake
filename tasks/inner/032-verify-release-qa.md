@@ -10,7 +10,7 @@
 手元の8点と別途入手した正しい一覧の照合値があれば、公開後の取得物を再現性のある方法で判定できるか確認する。独立の視点で期待値・判定条件・反例を決め、実装者の自己試験と区別する。本票と今回だけの試験用複製を除き編集しない。内031を含む他の原報告は維持する。
 
 - 対象は[照合処理](../../probes/release_assets.py) SHA-256 `5c21a35c0bb7b1cfa612ae0f13f2e60efcf5b25cc53629803df7efc624447745` の `--verify-dir` と `--manifest-sha256`。照合用の固定候補は `target/inner-release/review-u3-w2/` の8点。別途確認した一覧の SHA-256 は `e9d428776eaad952b5b726f63e25adab7372d55ae0d3a1ea0101ce3473ca96f2`。
-- スクリプトの照合機能をローカルでのみ実行する。異常条件は自分で作成した専用先 `target/inner-release/qa-verify/` 内の新規複製だけで試す。固定物や既存のファイルを変更せず、終了後は自分で作成した試験用ファイルのみを片付ける。製品や導入・撤去のスクリプトの実行、公開、認証、通信、他の担当の起動、Gitの変更、権限の追加は禁止。シェルは `rtk` を使う。
+- スクリプトの照合機能をローカルでのみ実行する。異常条件は自分で作成した専用先 `target/inner-release/qa-verify/` 内の新規複製だけで試す。固定物や既存のファイルを変更せず、終了後は自分で作成した試験用ファイルのみを片付ける。製品や導入・撤去のスクリプトの実行、公開、認証、通信、他の担当の起動、Gitの変更、権限の追加は禁止。
 - 配布8点と案内自体の合否は内031に残す。取得用の検査に問題があれば直ちに内ループ責任者へ直接知らせる。公開・取得と総合判定は責任者が行う。
 
 ## 完了条件
@@ -32,7 +32,7 @@
 Windows、Python 3.14.2で、固定8点を次のコマンドで確認した。
 
 ```powershell
-rtk proxy python -I -B probes/release_assets.py --verify-dir target/inner-release/review-u3-w2 --manifest-sha256 e9d428776eaad952b5b726f63e25adab7372d55ae0d3a1ea0101ce3473ca96f2
+python -I -B probes/release_assets.py --verify-dir target/inner-release/review-u3-w2 --manifest-sha256 e9d428776eaad952b5b726f63e25adab7372d55ae0d3a1ea0101ce3473ca96f2
 ```
 
 残る96試行は、照合用Pythonファイルと8点を新規の専用先に複製し、配布担当の回帰試験を使わず独立に実施した。8点のフォルダ名には日本語と空白を含めた。成功時のみ終了0と成功表示、差異は終了1と理由、引数の誤りは終了2を確認した。

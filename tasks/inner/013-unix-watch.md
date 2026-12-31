@@ -37,7 +37,7 @@ WSL の Ubuntu と macOS 用に、ローカルの常駐プロセスとの通信�
 Windows の新規隔離コピーでオフラインのテスト用ビルドが成功。対象5ファイルは作業場所とコピーで SHA-256 が一致し、5ファイルの rustfmt 検査も通った。変更前との比較は同じコピーを基に、既存3ファイルを `fd750031aa4043f09cb4ce80cf74dda6c132587e` の内容にした別の試験用ソースを再コンパイルした。両方に同じ試験フィルターを使用。
 
 ```text
-rtk proxy cargo test --locked --offline --bin kakikake -- cli::live::ipc:: cli::live::watch::
+cargo test --locked --offline --bin kakikake -- cli::live::ipc:: cli::live::watch::
 ```
 
 両方とも14件中同じ4件が成功。内訳は通知集約の2件、名前・要求長の検査、パイプのアクセス許可の検査。残り10件は名前付きパイプへの接続時のアクセス拒否（OS 5）などで失敗。Windows の動作確認は保留のまま、接続可能な環境での再確認を責任者に依頼した。

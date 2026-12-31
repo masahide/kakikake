@@ -38,8 +38,8 @@ install.ps1・uninstall.ps1 と probes/windows_install.ps1、必要な PATH 用�
 リポジトリ直下で既存の `target/inner-release/from-github/` にある旧版2本・ZIPを使用。起動した子プロセスの PATH、作業先、管理先、ローカル設定先は試験専用。スクリプトの永続設定への入口を試験内の代替キーに単一置換し、実レジストリへの参照が残らないことを確認してから実行。別シェルの撤去も置換後の試験用複製で実施した。実設定への書き込み、設定変更の通知、プロファイル操作、外部通信は行わない。
 
 ```powershell
-rtk proxy pwsh.exe -NoProfile -NonInteractive -File .\probes\windows_install.ps1
-rtk proxy powershell.exe -NoProfile -NonInteractive -File .\probes\windows_install.ps1
+pwsh.exe -NoProfile -NonInteractive -File .\probes\windows_install.ps1
+powershell.exe -NoProfile -NonInteractive -File .\probes\windows_install.ps1
 ```
 
 Windows x64・NTFS・通常ユーザー権限で PowerShell 7.7.0 は233件、Windows PowerShell 5.1 は231件が成功し、両方とも終了0。フォルダの名前付きストリームを使う2件は7のみ。試験用フォルダの残りは0件。

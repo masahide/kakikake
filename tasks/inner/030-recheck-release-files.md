@@ -11,7 +11,7 @@
 
 - `--verify-dir <取得した専用フォルダ> --manifest-sha256 <別途確認した一覧のSHA-256>` を使う読み取り専用の照合を実装。第三者表示、固定した3実行物と手順、3アーカイブ、導入・撤去4スクリプトと一覧自体を検査する。既定の生成時の確認を再利用してよい。上書きや展開、スクリプトの実行はしない。入力の欠落、別名、重複、余分な項目、リンク・不正な一覧、ハッシュの差は異常と示す。必要以上の機能を加えない。
 - 確認用は `target/inner-release/review-u3-w2/` の8点。`SHA256SUMS` の SHA-256 は `e9d428776eaad952b5b726f63e25adab7372d55ae0d3a1ea0101ce3473ca96f2`。これらと `target/v0.1.0-preview.1/` 以下、製品、手順、スクリプトは変更しない。異常例は新規専用の `target/inner-release/implementation-check/` 以下かメモリ内の複製で確認する。
-- ローカルのみ。ネットワーク、認証、実データ、実行物の起動、既存ファイルの削除、公開、コミット、プッシュ、別の担当の起動は行わない。シェルは `rtk` を使う。
+- ローカルのみ。ネットワーク、認証、実データ、実行物の起動、既存ファイルの削除、公開、コミット、プッシュ、別の担当の起動は行わない。
 
 ## 完了条件
 
@@ -29,10 +29,10 @@
 Windows上のPython 3.14.2で次の各コマンドを確認した。1行目の照合に必要なのはPython標準ライブラリ、照合用のファイル、取得した8点と別途確かめた一覧のSHA-256。取得後は `--verify-dir` の値だけを取得専用フォルダに替える。照合用のファイルはその外に置く。
 
 ```powershell
-rtk proxy python -I -B probes/release_assets.py --verify-dir target/inner-release/review-u3-w2 --manifest-sha256 e9d428776eaad952b5b726f63e25adab7372d55ae0d3a1ea0101ce3473ca96f2
-rtk proxy python -I -B probes/test_release_assets.py -v
-rtk proxy python -I -B probes/release_assets.py --output-dir target/inner-release/implementation-check/archives
-rtk proxy python -I -B probes/release_assets.py --complete --output-dir target/inner-release/implementation-check/complete
+python -I -B probes/release_assets.py --verify-dir target/inner-release/review-u3-w2 --manifest-sha256 e9d428776eaad952b5b726f63e25adab7372d55ae0d3a1ea0101ce3473ca96f2
+python -I -B probes/test_release_assets.py -v
+python -I -B probes/release_assets.py --output-dir target/inner-release/implementation-check/archives
+python -I -B probes/release_assets.py --complete --output-dir target/inner-release/implementation-check/complete
 ```
 
 - **固定候補の照合**　成功。名前を8点に限定し、一覧のSHA-256と、7点の実データから再構成した一覧の全バイトを照合した。一覧に書かれたパスは開かない。アーカイブ内のファイル名、順序、属性、実行物・案内・第三者表示のハッシュを確認し、4スクリプトにも梱包時と同じ版・ハッシュ等の確認を適用する。展開先への書き込みや配布物の実行はない。

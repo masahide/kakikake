@@ -36,8 +36,8 @@
 操作案は[導入](020-windows-install.md#導入方法と確認した範囲)と[撤去](022-windows-uninstall.md#撤去方法と保護条件)。通常のWindowsユーザー権限で、リポジトリ直下から次の2本を実行した。
 
 ```powershell
-rtk proxy pwsh.exe -NoProfile -NonInteractive -File .\probes\windows_install.ps1
-rtk proxy powershell.exe -NoProfile -NonInteractive -File .\probes\windows_install.ps1
+pwsh.exe -NoProfile -NonInteractive -File .\probes\windows_install.ps1
+powershell.exe -NoProfile -NonInteractive -File .\probes\windows_install.ps1
 ```
 
 | 環境 | 回帰結果 |

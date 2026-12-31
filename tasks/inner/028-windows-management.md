@@ -40,8 +40,8 @@
 Windows x64、ローカルNTFS、通常ユーザー権限。プロジェクト直下からそれぞれ新規の専用一時先を使った。
 
 ```powershell
-rtk proxy pwsh.exe -NoProfile -NonInteractive -File .\probes\windows_install.ps1
-rtk proxy powershell.exe -NoProfile -NonInteractive -File .\probes\windows_install.ps1
+pwsh.exe -NoProfile -NonInteractive -File .\probes\windows_install.ps1
+powershell.exe -NoProfile -NonInteractive -File .\probes\windows_install.ps1
 ```
 
 | 条件 | 結果 |

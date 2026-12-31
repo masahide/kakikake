@@ -4,14 +4,14 @@ Windows のローカル NTFS、Python 3.12 以降、オフラインでビルド�
 
 ## 実行方法
 
-信頼できるこのリポジトリのルートから PowerShell で実行する。作業用には、ローカルディスクに試験専用のディレクトリを用意する。ネットワークドライブや再解析ポイントを使わない。RTK のない環境では `rtk proxy` を外して `& $python` で起動できる。
+信頼できるこのリポジトリのルートから PowerShell で実行する。作業用には、ローカルディスクに試験専用のディレクトリを用意する。ネットワークドライブや再解析ポイントを使わない。
 
 ```powershell
 $python = (Get-Command python.exe).Source
 $work = (New-Item -ItemType Directory -Force -Path .\target\recovery).FullName
 $probe = @("-I", "-B", "-X", "utf8", ".\probes\windows_recovery\recovery.py", "--source", ".", "--work", $work)
-rtk proxy $python @probe --check
-rtk proxy $python @probe --run
+& $python @probe --check
+& $python @probe --run
 ```
 
 提出版のコピーからビルドする場合は、`--source` にコピーの絶対パス、`--sha256` にその `files.sha256` の期待 SHA-256、`--work` にコピーの外の作業ディレクトリを指定する。一覧の各行は「SHA-256小文字16進、半角空白2個、相対パス」で、区切りは `/` とする。通常の作業ツリーからの実行では `--sha256` は省略し、実行の前後でビルド入力が一致することを確認する。
@@ -75,7 +75,7 @@ rtk proxy $python @probe --run
 - `--case` で指定したケースのみ再実行できる。次の例は改名の再現2件と対照1件、正式名への切り替え直後の再現2件を指定する。
 
 ```powershell
-rtk proxy $python @probe --run --case new-created-immediate-move --case new-created-locked-move --case new-created-held-move --case new-published-immediate-move --case new-published-locked-move
+& $python @probe --run --case new-created-immediate-move --case new-created-locked-move --case new-created-held-move --case new-published-immediate-move --case new-published-locked-move
 ```
 
 対象はプロセスの強制終了。電源断、ディスク障害、実リモートへの転送、常駐プロセスとの競合は検証しない。送信可否はローカルの送信候補判定を直接確認した結果であり、実際の送信を示さない。

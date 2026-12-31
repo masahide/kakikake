@@ -12,7 +12,7 @@ Windows PowerShell 5.1 の既存のセッションで `OSArchitecture` の参照
 - 64ビット版の Windows x64 に限る。`RuntimeInformation`、環境変数やポインタ幅だけに依存せず、Windows の実際のネイティブ機種とプロセスを判定する。`IsWow64Process2` 等を使い、ARM64 の x64 エミュレーション、32ビット、未知・判定不能を安全に停止する。既存の保全、使用中の拒否、照合、実行ポリシーと版固有の印を維持。旧スクリプトから読み込まれた型があっても安全に併用する。機種の判定は取得や導入先の変更より前に行う。
 - Windows のスクリプトのみ `v0.1.0-preview.2` として配布予定。対象の製品は既存の `v0.1.0-preview.1` M4 のまま。ZIP の取得URL、名前・ハッシュ、導入先、印の形式、適用範囲はそのまま。新旧とも同じ一つの導入を認識する。スクリプト版と導入物の版をコメント等で区別。旧版にも使える撤去で、移動・複製・変更されたものや無関係なデータを消さないこと。
 - 回帰試験で README と初回手順に記載する次の2行を、通信の応答部分だけローカルの代替にして実行する。`irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.2/install.ps1 | iex` と `irm -UseBasicParsing https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.2/uninstall.ps1 | iex`。責任者が案内を更新し次第知らせる。両シェルの回帰、新旧の導入物の認識、機種判定の対照・不明時の拒否を含めて確認する。
-- `rtk` を使う。既存の固定 M4 ZIP と旧版の読取専用の複製は `target/inner-release/from-github/`。新規の専用試験領域と架空データに限る。通常権限まで、試験を妨げるサンドボックスの制限は対象を明示して通常権限を申請可。恒久設定・プロファイル・権限・実行ポリシーの変更、個人情報・端末識別情報・生ログの掲載、利用先の操作、通信、外部公開、Gitの変更、他の担当の起動は行わない。
+- 既存の固定 M4 ZIP と旧版の読取専用の複製は `target/inner-release/from-github/`。新規の専用試験領域と架空データに限る。通常権限まで、試験を妨げるサンドボックスの制限は対象を明示して通常権限を申請可。恒久設定・プロファイル・権限・実行ポリシーの変更、個人情報・端末識別情報・生ログの掲載、利用先の操作、通信、外部公開、Gitの変更、他の担当の起動は行わない。
 
 ## 完了条件
 
@@ -43,8 +43,8 @@ Windows PowerShell 5.1 の既存のセッションで `OSArchitecture` の参照
 リポジトリ直下で既存の `target/inner-release/from-github/` にある [旧版](028-windows-management.md#提出版) の導入・撤去スクリプトと固定ZIPを使用。3点のSHA-256が試験の前後で一致した。案内の `irm -UseBasicParsing … | iex` は [README](../../README.md) と [初回手順](../../docs/first-use.md) の両方で2行の一致を確認した。スクリプトの取得とZIPのHTTP応答を試験内で置き換え、実際のパイプ、スクリプトの評価、デモは専用領域で実行した。
 
 ```powershell
-rtk proxy pwsh.exe -NoProfile -NonInteractive -File .\probes\windows_install.ps1
-rtk proxy powershell.exe -NoProfile -NonInteractive -File .\probes\windows_install.ps1
+pwsh.exe -NoProfile -NonInteractive -File .\probes\windows_install.ps1
+powershell.exe -NoProfile -NonInteractive -File .\probes\windows_install.ps1
 ```
 
 | Windows x64、NTFS、通常のユーザー権限 | 結果 |

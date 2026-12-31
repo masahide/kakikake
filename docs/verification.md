@@ -133,24 +133,24 @@ Renamed draft.tmp -> memo.md
 
 ## 再実行する
 
-使用環境は Windows 11、NTFS、PowerShell 7.7、Python 3.14.2、SQLite 3.50.4、cryptography 50.0.2、Go 1.27.3、Git 2.55.0.windows.3。Gitの実行ファイルをPATHに通す。Pythonの依存関係とエミュレーターは仮想環境に入れる。以下はリポジトリ直下から実行するPowerShellの例。`rtk proxy` はこの環境のコマンドラッパー。RTKを使わない環境では省ける。
+使用環境は Windows 11、NTFS、PowerShell 7.7、Python 3.14.2、SQLite 3.50.4、cryptography 50.0.2、Go 1.27.3、Git 2.55.0.windows.3。Gitの実行ファイルをPATHに通す。Pythonの依存関係とエミュレーターは仮想環境に入れる。以下はリポジトリ直下から実行するPowerShellの例。
 
 初回は[ライブラリ](../probes/requirements.txt)とエミュレーターを用意する。すでに用意した環境では次の実行手順から始める。
 
 ```powershell
-rtk proxy python -m venv .venv
-rtk proxy .\.venv\Scripts\python.exe -m pip install --only-binary=:all: -r probes/requirements.txt
-rtk proxy pwsh -NoProfile -Command '$env:GOBIN=(Resolve-Path -LiteralPath ".venv\Scripts").Path; rtk proxy go install github.com/fsouza/fake-gcs-server@v1.56.1'
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --only-binary=:all: -r probes/requirements.txt
+pwsh -NoProfile -Command '$env:GOBIN=(Resolve-Path -LiteralPath ".venv\Scripts").Path; go install github.com/fsouza/fake-gcs-server@v1.56.1'
 ```
 
 ```powershell
-rtk proxy .\.venv\Scripts\python.exe -B -m unittest discover -s probes -v
-rtk proxy pwsh -NoProfile -File probes/windows_checks.ps1
-rtk proxy .\.venv\Scripts\python.exe -B probes/scale.py
+.\.venv\Scripts\python.exe -B -m unittest discover -s probes -v
+pwsh -NoProfile -File probes/windows_checks.ps1
+.\.venv\Scripts\python.exe -B probes/scale.py
 ```
 
 - 全件確認にはハードリンクを作れる一時領域と、ローカルのループバック通信が必要。エミュレーターはテスト中だけメモリ上で起動・終了する。テストがスキップされていないかも確認する。
-- Gitだけを確認する場合は `rtk proxy .\.venv\Scripts\python.exe -B -m unittest discover -s probes -p test_git_storage.py -v` を使う。GitHubアカウントとGCSエミュレーターは不要。
+- Gitだけを確認する場合は `.\.venv\Scripts\python.exe -B -m unittest discover -s probes -p test_git_storage.py -v` を使う。GitHubアカウントとGCSエミュレーターは不要。
 - [検証用のSQLite定義](../probes/ledger.sql)はテスト用DBを作成する。製品のDBに適用するマイグレーションではない。検証用IDやキーに永続性を期待しない。実際の作業フォルダに向けて実行しない。
 
 ## 実装の完了条件

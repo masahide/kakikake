@@ -44,7 +44,7 @@
 Windowsの通常ユーザー、ローカルNTFS、Python 3.12以降、Git for Windowsで、プロジェクト直下から実行する。別の固定版では引数のZIPと2つのSHA-256をその版で確認した値に差し替える。ZIP直下の `kakikake.exe` だけを検証用に複製する。
 
 ```powershell
-rtk proxy .\.venv\Scripts\python.exe -I -B -X utf8 -u probes/windows_editor.py target/inner-review-m3/kakikake-m3-windows-x64.zip --sha256 99049f622da10e93cf1dbce2b57c9e810439a7d3c28e5bb717f5a687ce680cba --exe-sha256 8445cf80e7365c68f8d5d207d3790279906b78dff40149be1cb2e2fabbf74fc5
+.\.venv\Scripts\python.exe -I -B -X utf8 -u probes/windows_editor.py target/inner-review-m3/kakikake-m3-windows-x64.zip --sha256 99049f622da10e93cf1dbce2b57c9e810439a7d3c28e5bb717f5a687ce680cba --exe-sha256 8445cf80e7365c68f8d5d207d3790279906b78dff40149be1cb2e2fabbf74fc5
 ```
 
 試験の終了値は全条件を満たせば0、保全などの検査失敗や読み取り時期の判定不能は1、引数不正は2、保全を満たしても保存拒否があれば3。M3は3。次の候補には、保存拒否0件、途中版0件、手動再操作なしの最終版確定、置換保留と未送信分の維持を求める。時期の推定には限界があるため、製品側で開く順序を固定した検査と併用する。

@@ -27,6 +27,7 @@
 | P1 導入の修正 | [Windows PowerShell 5.1 の導入失敗と短縮した案内](../tasks/outer/030-windows-powershell-compat.md)。導入と撤去の両方を扱い、5.1 と 7 で掲載する1行から実際に試せるか確かめる |
 | P1 導入 | [3環境での1行導入と最初の案内](../tasks/outer/025-first-use-guide.md)、[導入したものだけを取り除く手順](../tasks/outer/027-uninstaller.md)、[本体の公開とGitHub Releases](../tasks/outer/026-public-release.md)。手元での確認と公開したURLからの結果を分ける |
 | 体制 | [内ループ責任者の直接管理](../tasks/outer/028-direct-management.md)と[PMによる中継の是正](../tasks/outer/029-loop-correction.md)。作業を引き継ぎ、監視役の再点検を受ける |
+| 運用 | [変更の影響に応じた検証](../tasks/outer/031-verification-scope.md)を内ループ責任者が選ぶ。重複を減らし、誤削除・データ消失、認証、公開に関わる保護と独立した異議を維持する |
 | P1 | [Windowsで保存を妨げないこと](../tasks/outer/023-save-interference.md)、[長いパスでの参加](../tasks/outer/004-git-path.md)、[リンクの独立QA](../tasks/outer/005-link-qa.md)、[物理PC間の往復](../tasks/outer/006-two-pcs.md)、[復元と取り出し](../tasks/outer/007-recovery-export.md)、[障害時の回復](../tasks/outer/008-interruption.md)、[隔離した編集の扱い](../tasks/outer/009-quarantine.md) |
 | P1 追加 | [WSLのUbuntu版](../tasks/outer/020-wsl-ubuntu.md)、[macOS版](../tasks/outer/021-macos.md)。[WindowsとMacは物理2台での往復](../tasks/outer/006-two-pcs.md)を確認する。[WSLから既存の非公開GitHub試験先への送受信](../tasks/outer/022-wsl-github.md)は、同じPC上の追加クライアントとして確認する |
 | P2 | [実GCS](../tasks/outer/010-gcs.md)、[容量と保持期間](../tasks/outer/011-retention.md)、[完全削除の範囲](../tasks/outer/012-erasure.md)、[長期常駐と再起動](../tasks/outer/013-endurance.md) |
@@ -36,6 +37,12 @@
 同じ優先度での順序、必要な分割、実装・独立QAへの引き渡しは内ループ責任者が決める。利用可能な環境や権限が足りないときは不足と再開条件をその票に残し、実施できるものを優先する。実データの利用や無断の課金、利用者の端末設定の変更は含めない。独立QAの判定は提出版ごとに残す。
 
 本人はWSLのUbuntuと指定のMacに、必要に応じてRustの開発ツールを導入することを追加で認めた。導入の判断と記録は内ループ責任者がまとめる。ほかの端末設定・個人データの利用範囲は広げない。
+
+### 検証に使う時間を見直す
+
+[外030](../tasks/outer/030-windows-powershell-compat.md)では、05:07 の起票から公開後の判定を受け取った 05:32 まで約25分。公開前の独立判定は 05:21、責任者の技術判断は 05:22、公開承認の受領は 05:24 だった。PMはその間に新着の確認で1回、約40秒待機した。これはPMが待った時間で、技術作業が止まっていた時間や短縮できる時間は不明。PMと責任者が重ねて行った掲載内容の照合は、責任者の結果を使える。一方、配布候補での確認と実URLでの確認は異なる。
+
+[外031](../tasks/outer/031-verification-scope.md)から、[検証範囲の選定](./development-loop.md#検証範囲の決め方)と見直しを責任者に委ねる。PMは既に認めた範囲での個別の試験や反映を再承認しない。保護の見落とし、根拠の合わない流用、同じ判断を待つ停滞が起きたら例を残し、分担を見直す。
 
 ## 担当セッション
 
@@ -138,3 +145,4 @@
 | 05:06〜05:07　専用の監視役・PM | 前回の監視終了後、本人から初回の導入失敗の報告があった。監視役は旧版での失敗を以前の試験結果と区別する方針を適合と判定。PMは[修正と案内の短縮](../tasks/outer/030-windows-powershell-compat.md)を責任者に委ねた | 初回点検時は委任前。今回の直接依頼と結果受領、修正版の公開前と引き渡し前に再点検する |
 | 05:10〜05:15　専用の監視役 | [旧版の差し戻し](../tasks/inner/034-powershell-repro-qa.md)と、同じ独立QAへの[修正版の再判定依頼](../tasks/inner/035-powershell-candidate-qa.md)が責任者と担当の間で直接行われた。PMの中継はなかった | 前回は未観測だった差し戻し後の再依頼を確認。旧版の失敗はプロパティを参照できない条件を模したもので、本人の環境でそうなった理由は未確定 |
 | 05:22〜05:27　専用の監視役・PM | 責任者が[独立再判定](../tasks/inner/035-powershell-candidate-qa.md)を直接受領。監視役は最終差分の再点検を条件に配布範囲を適合と判定。PMが承認し、責任者が点検後に[修正版の3点](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.2)を公開した | PMは[配布時のコミット](https://github.com/masahide/kakikake/commit/7423af12f5d478742e8b5a164557ed5a3c44391c)と新タグの一致を確認。責任者による照合と[掲載した1行そのものの独立確認](../tasks/inner/036-powershell-public-qa.md)は分けて扱う |
+| 05:28〜05:32　専用の監視役・PM | [公開後の独立判定](../tasks/inner/036-powershell-public-qa.md)が責任者に直接返り、監視役が限定試用での再試行案内を適合と判定。[検証範囲と待ち時間の点検](./outer-observer.md#検証範囲と待ち時間の点検)を監視役が再読し適用を開始 | 今回の改訂では[実際の選定と見直し](../tasks/outer/031-verification-scope.md)を確認する。製品試験の件数や時間から本人への効果を推定しない |

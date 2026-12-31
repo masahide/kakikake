@@ -137,8 +137,8 @@ def main():
     print("inputs", len(files), sha(inputs))
     print("exe", len(binary), sha(binary))
     if args.package:
-        guide = "docs/guide/live-watch-windows.md" if args.watch_guide else "docs/guide/live-maintenance.md"
-        manual = (BASE / guide).read_bytes()
+        guide = "windows-watch.md" if args.watch_guide else "windows-maintenance.md"
+        manual = (BASE / "docs" / "development" / "trials" / guide).read_bytes()
         check_private_paths(manual)
         contents = {"kakikake.exe": binary, "README-ja.md": manual}
         archive = work / f"kakikake-{args.label}-windows-x64.zip"

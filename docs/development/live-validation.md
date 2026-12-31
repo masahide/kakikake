@@ -1,10 +1,10 @@
-# 実ファイル版の検証
+# 初期版の保存と同期の検証
 
 ここには Windows で行った初期検証と当時の判定を残しています。続く [M3 の検証記録](./live-maintenance-validation.md) に、長い管理パスの再試験、復元と中断時の保護、Windows・Mac の実機往復と WSL からの追記をまとめました。
 
 **エディタで保存した一行を記録し、別の作業環境で同じ版を開いて追記し、最初の環境へ返せた。** Windows PC 1台のローカル NTFS 上で、テストファイルと試験用の鍵を使った。各環境で作業フォルダ、`KAKIKAKE_HOME`、端末ID、端末内の暗号化キーを分けた。利用者の作業フォルダには接続していない。
 
-[実際に試す手順](../guide/live-vault.md) ／ [回帰試験の実行](#回帰試験の実行) ／ [実機で残る確認](#実機で残る確認)
+[実際に試す手順](../guide/README.md) ／ [回帰試験の実行](#回帰試験の実行) ／ [実機で残る確認](#実機で残る確認)
 
 ## 試用ZIPの検証
 
@@ -32,7 +32,7 @@
 | [範囲の変更](../../tests/live/scope.rs) | 除外中の未送信版は設定を戻しても送らない。改名、旧稿と同じ内容への書き戻し、取り下げた候補の再出現でも保護した。`--send-current` で選んだ現在の版だけが相手に届いた |
 | [置換と競合](../../tests/live/resolve.rs) | 置換候補と削除は保留した。双方で異なる編集をした場合は両方を残し、選択した版または手動で統合した全文をもとに解決できた |
 | 常駐中の自動同期 | ローカル Git と GCS エミュレーターの双方で2環境を常駐させ、外部保存、追記、受信確認、同期の一時停止と再開、12ファイルの追加を試した。同じ版への6件の同時追記は1件成功し、残り5件は `stale_ref` で停止した |
-| 操作手順 | [PowerShell 7 の例](../guide/live-vault.md)に従い、本人専用の新規フォルダへのキーのコピー、参加、受信、追記、停止までをローカルの bare Git で確認した |
+| 操作手順 | [PowerShell 7 の例](./trials/windows-vault.md)に従い、本人専用の新規フォルダへのキーのコピー、参加、受信、追記、停止までをローカルの bare Git で確認した |
 
 ### 非公開のGitHubリポジトリ
 
@@ -87,7 +87,7 @@ Rust は通常ビルド・リリースビルドで各280件、うち[Windows の
 
 以下は開発時の通常ビルドの回帰試験。ZIP の実行ファイルを作るときは、固定した100ファイルの一覧（SHA-256 `965e0fe9d06ef472b5ba08948d373dc479b0b5befbed300df5fd38bc898d2b36`）と隔離したコピーを照合した。Rust に `--remap-path-prefix`、`-Clink-arg=/PDBALTPATH:%_PDB%`、`-Ctarget-feature=+crt-static`、MSVC に `/experimental:deterministic` と `/pathmap` を設定し、`--release --frozen --target x86_64-pc-windows-msvc` でビルドと試験を行った。ビルド結果のハッシュはほかの環境のビルドとは異なる場合がある。
 
-PowerShell 7 でリポジトリのルートを開き、[ビルド環境](../../README.md#rustの開発環境)を用意する。テスト用の端末や保存先は一時フォルダに作る。Git for Windows が必要になる。動作中の本人の Vault を試験に指定しない。
+PowerShell 7 でリポジトリのルートを開き、[ビルド環境](./build.md#rustの開発環境)を用意する。テスト用の端末や保存先は一時フォルダに作る。Git for Windows が必要になる。動作中の本人の Vault を試験に指定しない。
 
 ```powershell
 cargo fmt --all -- --check
@@ -104,7 +104,7 @@ GCS の再現には[試験用の Python 環境と fake-gcs-server](./verificatio
 python -I -B -X utf8 .\probes\windows_recovery\recovery.py --source . --check
 ```
 
-GitHub 実通信は通常のテストには含めていない。再実施には、書き込みが許可された専用の非公開リポジトリと[参加手順](../guide/live-vault.md#githubで同期する)を使う。
+GitHub 実通信は通常のテストには含めていない。再実施には、書き込みが許可された専用の非公開リポジトリと[参加手順](../guide/sync.md#github-で同期する)を使う。
 
 ## 実機で残る確認
 

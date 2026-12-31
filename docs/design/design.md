@@ -6,7 +6,7 @@
 
 CLIと常駐プロセスは**Rust**で実装する。たとえば、未記録の編集に以前の送信結果を付けないよう、照合結果ごとに持てる情報を型で分ける。[Rustの実装設計](./rust-design.md)に、プロセス間の依頼、変更を確定する手順、型だけでは決められない復旧時の判断をまとめた。
 
-[Pythonによる技術検証](../development/verification.md)に続いて、Rustで[実ファイルの記録と閲覧](../guide/live-vault.md)を実装した。Windows PC 1台に複数の管理領域を作り、常駐記録と追記、暗号化した同期を[試験した](../development/live-validation.md)。別々の実機での往復と、[再開に役立つ一覧の選び方](../development/resumption-experiments.md)は利用者と確かめる。
+[Pythonによる技術検証](../development/verification.md)に続いて、Rustで[ファイルの記録と閲覧](../guide/README.md)を実装した。Windows PC 1台に複数の管理領域を作り、常駐記録と追記、暗号化した同期を[試験した](../development/live-validation.md)。別々の実機での往復と、[再開に役立つ一覧の選び方](../development/resumption-experiments.md)は利用者と確かめる。
 
 下の実装順は技術的な依存関係を示す。[試用範囲と検証結果](../development/current-iteration.md)には、動作を確認した環境と、日常の仕事での未確認点をまとめた。
 

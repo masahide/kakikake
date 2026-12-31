@@ -10,7 +10,7 @@
 内023の固定スクリプトは `target/inner-install-qa-w1/` に保全済み。Unix側で重複を判別できない指摘があったため、Windowsも同じ基準に揃える。`install.ps1`・`uninstall.ps1` と `probes/windows_install.ps1`、本票だけを編集する。内023と同じ配布用ZIPを使い、旧QAのW1とその原報告には触れない。
 
 - 導入先が管理先そのもの・その下・その親なら導入と撤去を拒否する。まだ存在しない `KAKIKAKE_HOME` の親が一見正しい導入先の場合も同じ。CLIが無効と扱う `..` を含む指定は拒否する。区切りの重複・末尾・`.`、大小文字、別名等から同じ管理先となる場合の誤許可を避ける。別の兄弟フォルダは区別。実データや履歴の読み出しや書き込み、無関係な場所の走査、無理な別名解決は行わない。不明時は止める。
-- 5.1 と 7 の 64ビット版で [README](../../README.md)・[初回の案内](../../docs/guide/first-use.md) にある短い `Invoke-RestMethod -UseBasicParsing … | Invoke-Expression` の形に対応する。通信応答だけをローカルに代替して実際のパイプから導入・再実行・デモの読み取り・撤去まで確認する。保存例は7に限る。`-ExecutionPolicy Bypass` や恒久設定の変更は行わない。
+- 5.1 と 7 の 64ビット版で [README](../../README.md)・[初回の案内](../../README.md#インストール) にある短い `Invoke-RestMethod -UseBasicParsing … | Invoke-Expression` の形に対応する。通信応答だけをローカルに代替して実際のパイプから導入・再実行・デモの読み取り・撤去まで確認する。保存例は7に限る。`-ExecutionPolicy Bypass` や恒久設定の変更は行わない。
 - [内023](023-windows-release-files.md)と同じ新規の専用領域、外部通信なし、通常ユーザー権限の条件で実施する。基本の保護を維持し、前回の回帰も再確認。追加の差し戻しの連絡があれば合わせて扱う。公開・コミット・プッシュなし。
 
 ## 完了条件
@@ -33,7 +33,7 @@
 | [uninstall.ps1](../../uninstall.ps1) | `2f75fb1c4c71394afe2fa0b6f14df11db52bbeba3a95a9dffb8f01bc4aa707d6` |
 | [probes/windows_install.ps1](../../probes/windows_install.ps1) | `6309ac1e5a0398363609daf2ceecd11b4a2574f47a046ce7bc1a79c7cd35ae66` |
 
-入力は内023と同じ配布用ZIP `c3714eab7c2e1705422d321dab496d3dbec0b1580e2d799f906ecb4a9c734ca7`。案内は [README](../../README.md) の `bc601e5b…` と [初回手順](../../docs/guide/first-use.md) の `ebacac1e…`。いずれも前後で一致した。W1の固定6ファイルも内026の値と作業前後で一致し、原報告は変更していない。
+入力は内023と同じ配布用ZIP `c3714eab7c2e1705422d321dab496d3dbec0b1580e2d799f906ecb4a9c734ca7`。案内は [README](../../README.md) の `bc601e5b…` と [初回手順](../../README.md#インストール) の `ebacac1e…`。いずれも前後で一致した。W1の固定6ファイルも内026の値と作業前後で一致し、原報告は変更していない。
 
 ## 回帰結果
 

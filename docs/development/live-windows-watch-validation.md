@@ -2,7 +2,7 @@
 
 **編集側の再試行を使わずに保存できるか**を、Windows x64 のローカル NTFS、テストファイル、専用の一時領域で確認した。M3 で拒否された分割保存4件と置換4件は、M4 ではすべて最初の操作で保存できた。保存に成功しても、同名の別ファイルは元の履歴への変更として確定せず保留する。
 
-[試験手順](../guide/live-watch-windows.md) ／ [外023](../../tasks/outer/023-save-interference.md) ／ [独立QAの原報告](../../tasks/inner/019-windows-watch-qa.md) ／ [M3の記録](./live-maintenance-validation.md#windowsで保存が重なるとき) ／ [試用範囲](./current-iteration.md#いま決めていること)
+[試験手順](./trials/windows-watch.md) ／ [外023](../../tasks/outer/023-save-interference.md) ／ [独立QAの原報告](../../tasks/inner/019-windows-watch-qa.md) ／ [M3の記録](./live-maintenance-validation.md#windowsで保存が重なるとき) ／ [試用範囲](./current-iteration.md#いま決めていること)
 
 ## 判定範囲
 

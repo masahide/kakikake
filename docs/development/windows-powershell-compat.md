@@ -1,10 +1,10 @@
 # Windows PowerShell 5.1 の導入と撤去の修正
 
-[導入と起動確認](../../README.md#初めての方へ) ／ [取り除く](../guide/first-use.md#取り除く) ／ [判断と試験記録](../../tasks/outer/030-windows-powershell-compat.md) ／ [旧版の配布記録](./release-validation.md)
+[導入と起動確認](../../README.md#初めての方へ) ／ [アンインストール](../../README.md#アンインストール) ／ [判断と試験記録](../../tasks/outer/030-windows-powershell-compat.md) ／ [旧版の配布記録](./release-validation.md)
 
 ## 適用範囲
 
-Windows の導入・撤去スクリプトを [v0.1.0-preview.2](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.2) に更新した。以前に `OSArchitecture` のエラーで止まった場合は、[初回手順](../guide/first-use.md)の導入の1行からやり直せる。実行ポリシーやプロファイルを変更する必要はない。取得元を確認できない場合や、端末側の設定で処理が拒否された場合は中止する。
+Windows の導入・撤去スクリプトを [v0.1.0-preview.2](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.2) に更新した。以前に `OSArchitecture` のエラーで止まった場合は、[インストール手順](../../README.md#インストール)の導入の1行からやり直せる。実行ポリシーやプロファイルを変更する必要はない。取得元を確認できない場合や、端末側の設定で処理が拒否された場合は中止する。
 
 | 対象 | 今回の扱い |
 | --- | --- |
@@ -14,7 +14,7 @@ Windows の導入・撤去スクリプトを [v0.1.0-preview.2](https://github.c
 | ほかの版・手動展開・利用者のファイル | 自動撤去の対象外。メモの原本、記録、鍵、設定は残す |
 | Mac・Ubuntu | 従来版の M3 と導入・撤去スクリプトを維持。変更・再導入なし |
 
-[Windows 用の保存例](../guide/live-watch-windows.md)は PowerShell 7 とローカル NTFS の新しいフォルダを使い、同期先を指定せずに実施した。導入・内蔵デモ・撤去は64ビット版 Windows PowerShell 5.1 でも確認した。試用範囲の拡大や実行物の再ビルドは行っていない。
+[Windows 用の保存例](./trials/windows-watch.md)は PowerShell 7 とローカル NTFS の新しいフォルダを使い、同期先を指定せずに実施した。導入・内蔵デモ・撤去は64ビット版 Windows PowerShell 5.1 でも確認した。試用範囲の拡大や実行物の再ビルドは行っていない。
 
 ## どこで止まったか
 

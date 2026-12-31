@@ -680,17 +680,19 @@
 
     function Test-GuidePipeline {
         # Only the two response bodies are local. Keep the real pipeline,
-        # script evaluation, release checks and the documented CLI call.
+        # script evaluation and release checks. Exercise the CLI independently.
         $release = 'https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.3/'
         $readme = [IO.File]::ReadAllText([IO.Path]::Combine($repo, 'README.md'))
         $guide = [IO.File]::ReadAllText([IO.Path]::Combine($repo, 'docs', 'guide', 'first-use.md'))
         $prefix = 'irm -UseBasicParsing ' + $release
-        foreach ($doc in $readme, $guide) {
-            Assert-Trial ($doc.Contains($prefix + 'install.ps1 | iex')) 'documented install pipeline'
-            Assert-Trial ($doc.Contains($prefix + 'uninstall.ps1 | iex')) 'documented uninstall pipeline'
-        }
-        Assert-Trial ($readme.Contains('kakikake --help') -and $guide.Contains('kakikake --help') -and
-                      $guide.Contains('--include-existing') -and $guide.Contains('--lines 2-2')) 'guide commands'
+        Assert-Trial ($readme.Contains($prefix + 'install.ps1 | iex')) 'documented install pipeline'
+        Assert-Trial ($readme.Contains($prefix + 'uninstall.ps1 | iex')) 'documented uninstall pipeline'
+        Assert-Trial ($guide.Contains('kakikake vault init') -and $guide.Contains('--include-existing') -and
+                      $guide.Contains('kakikake watch start')) 'registration commands'
+        $usageGuide = [IO.File]::ReadAllText([IO.Path]::Combine($repo, 'docs', 'guide', 'README.md'))
+        Assert-Trial ($usageGuide.Contains('kakikake log') -and $usageGuide.Contains('kakikake show ')) 'history commands'
+        $history = [IO.File]::ReadAllText([IO.Path]::Combine($repo, 'docs', 'development', 'trials', 'history.md'))
+        Assert-Trial ($history.Contains('--lines 2-2')) 'history regression example'
         $scriptCalls = [Collections.Generic.List[string]]::new()
         function Invoke-RestMethod([switch]$UseBasicParsing, [string]$Uri) {
             Assert-Trial $UseBasicParsing.IsPresent 'basic parsing'

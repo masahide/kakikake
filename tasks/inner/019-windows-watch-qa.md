@@ -3,7 +3,7 @@
 - 状態 完了
 - 担当 Kakikake｜独立QA（受け入れ試験）
 - 依頼元 内ループ責任者
-- 関連 [外023](../outer/023-save-interference.md) ／ [M3の独立QA](017-m3-qa.md) ／ [M3の実装回帰](018-save-regression.md) ／ [同梱手順](../../docs/guide/live-watch-windows.md)
+- 関連 [外023](../outer/023-save-interference.md) ／ [M3の独立QA](017-m3-qa.md) ／ [M3の実装回帰](018-save-regression.md) ／ [同梱手順](../../docs/development/trials/windows-watch.md)
 
 ## 目的と範囲
 

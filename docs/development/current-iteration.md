@@ -4,7 +4,7 @@
 
 ## いま決めていること
 
-開発版では、[新しいファイルを作る方法](../guide/first-use.md#実ファイルで履歴を確かめる)と[バックアップを残してコピーを登録する方法](../guide/first-use.md#手元のファイルのコピーを登録する)で履歴を確認できる。作業ファイルは平文で残る。GitHub 同期を指定すると初回から送信し、過去のコミットに暗号文が残る。
+[作業フォルダを登録](../guide/first-use.md)し、[以前の文章を検索](../guide/README.md#以前の文章を探す)できる。作業ファイルは平文で残る。GitHub 同期を指定すると初回から送信し、過去のコミットに暗号文が残る。
 
 Vim などでの置換保存が `identity_unknown` と判定されると、そのファイルは確認まで自動同期が保留される。設計と確認条件は [Issue #2](https://github.com/masahide/kakikake/issues/2) に記録した。
 
@@ -14,14 +14,14 @@ Vim などでの置換保存が `identity_unknown` と判定されると、そ�
 | --- | --- | --- |
 | 仕事の再開 | 本人が仕事に戻りやすくなったかは**未判定**。試験課題で原文に戻れた事例はある | いつもの道具で詰まった後、当時の原文を読んで次の行動が変わった実例。断念や誤認も含める |
 | M3 | [M3 の実機試験](./live-maintenance-validation.md)では、Windows・WSL Ubuntu・Mac で作業場所と台帳を分け、テストファイルを同期した | Windows M3 の常駐中に保存が競合した。Windows では M4 以降を使う。旧版との台帳の互換性や[日常利用](../design/user-spec.md#試作と日常利用の境界)に向けた長期運用は未確認 |
-| Windows M4 | [Windows M4 の手順](../guide/live-watch-windows.md)ではローカル NTFS 上で同期先を登録せず、常駐中にメモを保存・追記した。別ファイルへの置換は元の版に自動で結び付けない | [保存への影響](../../tasks/outer/023-save-interference.md)が出たら常駐を止める。すべてのエディタや保存方法での挙動は未確認 |
+| Windows M4 | [Windows M4 の手順](./trials/windows-watch.md)ではローカル NTFS 上で同期先を登録せず、常駐中にメモを保存・追記した。別ファイルへの置換は元の版に自動で結び付けない | [保存への影響](../../tasks/outer/023-save-interference.md)が出たら常駐を止める。すべてのエディタや保存方法での挙動は未確認 |
 | Windows の保存 | [M3](../../tasks/inner/017-m3-qa.md)で拒否されたWindowsの保存を[M4](./live-windows-watch-validation.md)で再確認。[独立QA](../../tasks/inner/019-windows-watch-qa.md)は65合格・失敗0・保留1。常駐なしを含む13,096回の保存で再試行なし | 保存中の検索は一部結果になり得る。保存後は手動の再操作なしで最終版を確認。Windowsのシンボリックリンクは作成権限がなく未確認 |
 
 [WindowsとMacの2台](../../tasks/outer/006-two-pcs.md)と、Windows上の[WSL Ubuntu](../../tasks/outer/022-wsl-github.md)で、非公開GitHub試験先を介したメモを照合した。Macの同期停止中は未確認と表示され、再開後に3環境の作業ファイルと全1,032版のIDが一致した。3日間の作業順を短時間で再現した結果で、日常利用の継続性や本人への効果は未判定。WSLでは普段の対話シェルから既存のSSHエージェントを使えた。試験用の控えは撤去済みで、この試験ブランチの履歴は残るが続きからは復号できない。[配布停止後の完全消去](../../tasks/outer/012-erasure.md)は保証できず、[実GCS](../../tasks/outer/010-gcs.md)は未確認。
 
 ## 配布した試用版
 
-- [試用版 v0.1.0-preview.1](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1) で本体を配布した。[導入・実ファイルでの確認・取り除き方](../guide/first-use.md)と[配布確認](./release-validation.md)を参照。導入だけでは常駐や同期を開始しない。署名・公証なし。同期試験先は非公開。
+- [試用版 v0.1.0-preview.1](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1) で本体を配布した。[インストールとアンインストール](../../README.md#インストール)と[配布確認](./release-validation.md)を参照。導入だけでは常駐や同期を開始しない。署名・公証なし。同期試験先は非公開。
 - [preview.2](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.2) で [Windows PowerShell 5.1 への対応](../../tasks/outer/030-windows-powershell-compat.md)を行った。[公開後の試験](../../tasks/inner/036-powershell-public-qa.md)は Windows x64 の64ビット版 5.1 と 7 で実施した。
 - [preview.3](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.3) の導入・撤去スクリプトは利用者の PATH に対応した。[Windows](../../tasks/inner/043-published-windows-path.md)・[Mac と WSL Ubuntu](../../tasks/inner/042-published-unix-path.md)での確認条件と結果は[配布記録](../../tasks/outer/032-command-path.md)にある。
 

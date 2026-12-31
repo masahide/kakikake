@@ -1,8 +1,8 @@
 # 試用版 v0.1.0-preview.1 の配布前後の確認
 
-[初回の手順](../guide/first-use.md) ／ [導入](../../tasks/outer/025-first-use-guide.md) ／ [撤去](../../tasks/outer/027-uninstaller.md) ／ [本体の公開](../../tasks/outer/026-public-release.md)
+[インストール手順](../../README.md#インストール) ／ [導入](../../tasks/outer/025-first-use-guide.md) ／ [撤去](../../tasks/outer/027-uninstaller.md) ／ [本体の公開](../../tasks/outer/026-public-release.md)
 
-**Windows でこれから試す方へ**　このページは初回公開時の記録です。公開後に Windows PowerShell 5.1 で導入が停止する報告がありました。現在の[導入・撤去の手順](../guide/first-use.md)と[Windows スクリプトの修正記録](./windows-powershell-compat.md)を参照してください。
+**Windows でこれから試す方へ**　このページは初回公開時の記録です。公開後に Windows PowerShell 5.1 で導入が停止する報告がありました。現在の[導入・撤去の手順](../../README.md#インストール)と[Windows スクリプトの修正記録](./windows-powershell-compat.md)を参照してください。
 
 ## 対象と判定の単位
 
@@ -29,8 +29,8 @@ Windows は [M4](./live-windows-watch-validation.md) で同期先を設定せず
 | Windows の実行物 | `0c3674c154daae013e3d889bd27e95eb737bd6e478cb364628f1f7d540c1cced` |
 | Ubuntu の実行物 | `234d7da3da26cb913d423b74b67bc59ade3d21142496ba6d52935e920f2667e4` |
 | Mac の実行物 | `7831090f051d2ce5c110d1949fe3af61ec8d7e40555a7f4dd6c7ada6236198bc` |
-| [Windows の案内](../guide/live-watch-windows.md) | `3cbd8c2fa3a31d1f5993b628257fbb092d56d009d5583afd9fca6fadd7bf82cf` |
-| [Unix の案内](../guide/live-unix.md) | `691b03f4a98f7a70a6c4755293f29d255993bfe81e1b024c9bba0b0e032d770c` |
+| [Windows の案内](https://github.com/masahide/kakikake/blob/v0.1.0-preview.1/docs/live-watch-windows.md) | `3cbd8c2fa3a31d1f5993b628257fbb092d56d009d5583afd9fca6fadd7bf82cf` |
+| [Unix の案内](https://github.com/masahide/kakikake/blob/v0.1.0-preview.1/docs/live-unix.md) | `691b03f4a98f7a70a6c4755293f29d255993bfe81e1b024c9bba0b0e032d770c` |
 | 共通の第三者表示（3,430,285バイト） | `e340d09a864c433bd5b5765e33a951b761543cbb05d87934eab601bdbc8b8f89` |
 
 配布に使うのは上記アーカイブ3個、導入・撤去のスクリプト各2個と、それら7個の `SHA256SUMS`。実行物に鍵、同期設定、作業メモ、試験データ、ビルドキャッシュ、デバッグ情報の別ファイルを添えない。照合はファイルの同一性を確かめる。配布者の署名・公証は行っていない。

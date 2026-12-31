@@ -40,7 +40,7 @@ Windows PowerShell 5.1 の既存のセッションで `OSArchitecture` の参照
 
 ## ローカル回帰
 
-リポジトリ直下で既存の `target/inner-release/from-github/` にある [旧版](028-windows-management.md#提出版) の導入・撤去スクリプトと固定ZIPを使用。3点のSHA-256が試験の前後で一致した。案内の `irm -UseBasicParsing … | iex` は [README](../../README.md) と [初回手順](../../docs/guide/first-use.md) の両方で2行の一致を確認した。スクリプトの取得とZIPのHTTP応答を試験内で置き換え、実際のパイプ、スクリプトの評価、デモは専用領域で実行した。
+リポジトリ直下で既存の `target/inner-release/from-github/` にある [旧版](028-windows-management.md#提出版) の導入・撤去スクリプトと固定ZIPを使用。3点のSHA-256が試験の前後で一致した。案内の `irm -UseBasicParsing … | iex` は [README](../../README.md) と [初回手順](../../README.md#インストール) の両方で2行の一致を確認した。スクリプトの取得とZIPのHTTP応答を試験内で置き換え、実際のパイプ、スクリプトの評価、デモは専用領域で実行した。
 
 ```powershell
 pwsh.exe -NoProfile -NonInteractive -File .\probes\windows_install.ps1

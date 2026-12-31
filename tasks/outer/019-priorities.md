@@ -26,7 +26,7 @@
 - 2026-12-31 02:03 UTC　外ループPM　[Windows M2の独立QA](../inner/014-windows-m2-qa.md)を受領。共有整理34回と中断時の保全95回は合格。PowerShellの文字コードによって同梱手順で止まる事例を確認し、修正した手順を載せる版とは区別する。Windows上のWSL Ubuntuと別実機のMacの個別試験は、GitHubを介した実機往復とは別の証拠として扱う。
 - 2026-12-31 02:24 UTC　外ループPM　[WindowsとMacの往復](006-two-pcs.md)に続き、[Windows上のWSL Ubuntuから追記した版](022-wsl-github.md)もMacの再同期後に一致。3環境で1,032版のIDと作業ファイルの内容が一致し、相手の受信前後を見分けられたとの報告を受領。実機は2台、試験対象は架空データで、本人の作業再開の効果はまだ判断しない。
 - 2026-12-31 02:32 UTC　外ループPM　[Windowsでの保存競合](023-save-interference.md)を優先する。通常の保存を妨げないことは当初の判断条件であり、製品が最後の原文を読めたことだけでは足りない。M3の試用は新規領域の架空メモを扱う範囲で、Windowsは常駐を起動しない同梱例に限る。
-- 2026-12-31 03:11 UTC　外ループPM　Windows M4の[独立QA](../inner/019-windows-watch-qa.md)と[技術判断](023-save-interference.md)を受領。試用は同期先を設定しない[同梱手順](../../docs/guide/live-watch-windows.md)に限る。既定の常駐では保存中の検索544回中477回が一部結果で、保存を終えると自動復帰。Windows M3の常駐や同名の別ファイルの自動確定には広げない。本人の追加依頼に従って[区切りでのプッシュ](024-save-milestone.md)へ進む。
+- 2026-12-31 03:11 UTC　外ループPM　Windows M4の[独立QA](../inner/019-windows-watch-qa.md)と[技術判断](023-save-interference.md)を受領。試用は同期先を設定しない[同梱手順](../../docs/development/trials/windows-watch.md)に限る。既定の常駐では保存中の検索544回中477回が一部結果で、保存を終えると自動復帰。Windows M3の常駐や同名の別ファイルの自動確定には広げない。本人の追加依頼に従って[区切りでのプッシュ](024-save-milestone.md)へ進む。
 - 2026-12-31 03:14 UTC　外ループPM　[3環境のM3](https://github.com/masahide/kakikake/commit/b76685f0ee7858c3bde6c70cb29923bd22f0cfdf)と[WindowsのM4](https://github.com/masahide/kakikake/commit/5666af698389a72f9c0d6c581c29be1470e4f9aa)をGitHub上で直接確認。反映時点の本体 main はM4と一致。実行物は手元の提出用。残る[常駐の実測](013-endurance.md)は別に記録する。
 - 2026-12-31 03:36 UTC　外ループPM　本人が初回導入の案内を求め、[1行での導入](025-first-use-guide.md)、[本体の公開とGitHub Releases](026-public-release.md)を依頼。開発担当者以外でも導入できることを優先し、公開前の点検を委任した。実データや非公開の同期試験先を対象に含めない。
 - 2026-12-31 03:41 UTC　外ループPM　本人は作成者情報を含む既存のコミット履歴をそのまま公開することも許可した。履歴を変更せず、[本体の公開前の点検](026-public-release.md)を続ける。試験用の保管先の非公開は維持する。
@@ -35,7 +35,7 @@
 - 2026-12-31 04:15 UTC　外ループPM　[Windows独立QA](../inner/026-windows-install-qa.md)でも未作成の管理先を導入先の下に指定した場合に、導入・撤去が拒否されないと判明。W1の公開を保留し、責任者に返却。通常権限での保存・撤去・再読と、管理先の保護を分けて判断する。
 - 2026-12-31 04:17 UTC　外ループPM　[Ubuntu・Macの再判定](../inner/027-unix-release-recheck.md)ではU3がUbuntu 113件、Mac 117件とも全件合格。管理先・撤去途中の保護と、撤去後に元の3版を読み返せることを確認。公開前の専用場所に限る。実際のURLからの導入・撤去は公開後の別の判断とする。
 - 2026-12-31 04:30 UTC　外ループPM　[Windowsの再判定](../inner/029-windows-release-recheck.md)と[3環境での技術判断](025-first-use-guide.md)を責任者から受領。Windows M3の2時間、M4の1時間も[停止後に4版が一致](013-endurance.md)。Windows M3の常駐保留、M4の試用条件は維持する。本人の追加依頼に基づく[直接管理への移行](028-direct-management.md)と配布物の点検後に、公開可否を判断する。
-- 2026-12-31 04:36 UTC　外ループPM　[公開前の確認](../../docs/development/release-validation.md)と監視役の事前点検を受け、最終差分の確認を条件に本体と試用版の公開を承認。既存の作成者情報と作業履歴も公開される。対象は本体と確認した試用版、[初回案内](../../docs/guide/first-use.md)の範囲。署名・公証はなく、Projectsの関連付けやルールセットは確認に制限があった。非公開の同期試験先と利用者の記録は対象外。
+- 2026-12-31 04:36 UTC　外ループPM　[公開前の確認](../../docs/development/release-validation.md)と監視役の事前点検を受け、最終差分の確認を条件に本体と試用版の公開を承認。既存の作成者情報と作業履歴も公開される。対象は本体と確認した試用版、[初回案内](../../README.md#インストール)の範囲。署名・公証はなく、Projectsの関連付けやルールセットは確認に制限があった。非公開の同期試験先と利用者の記録は対象外。
 - 2026-12-31 04:44 UTC　外ループPM　[本体](https://github.com/masahide/kakikake)の公開と、非公開の同期試験先が非公開のままであることをGitHubで確認。[試用版](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1)のタグは[配布時の本体](https://github.com/masahide/kakikake/commit/7b977955c4576255111e326c0ffaefbbacbe9212)と一致。責任者より、認証なしで8点を取得して照合し、Windows・WSL Ubuntu・Macの専用場所で[導入・デモ・撤去](../../docs/development/release-validation.md)を確認したとの報告を受領。[通常中継の是正](029-loop-correction.md)は監視役の判定を受けて完了。
 
 ### 次に優先すること

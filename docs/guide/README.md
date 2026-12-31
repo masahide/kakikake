@@ -1,17 +1,61 @@
-# ユーザーガイド
+# Kakikake の使い方
 
-| やりたいこと | 手順 |
+[インストール](../../README.md#インストール) ／ [この端末で始める](./first-use.md) ／ [複数端末で同期する](./sync.md) ／ [バックアップと復元](./restore.md) ／ [注意事項](./notes.md)
+
+## 以前の文章を探す
+
+最近の変更を、日時・端末名・ファイル名とともに表示します。
+
+```sh
+kakikake log
+```
+
+覚えている言葉で過去の文章も検索できます。たとえば「北口」を含むメモを探すには次のように入力します。
+
+```sh
+kakikake search "北口" --history
+```
+
+そのときの全文を読むには、一覧でファイル名の左にある32桁の英数字をコピーし、`版ID` と置き換えます。手元のファイルは変わりません。
+
+```sh
+kakikake show 版ID
+```
+
+| やりたいこと | コマンド |
 | --- | --- |
-| 初めて使う | [インストールと起動確認](./first-use.md#導入と起動確認)・[取り除く](./first-use.md#取り除く) |
-| 上書き前の内容を開く | [ファイルを保存し、以前の一行を検索する](./first-use.md#実ファイルで履歴を確かめる) |
-| すでにあるファイルを取り込む | [コピーを登録する](./first-use.md#手元のファイルのコピーを登録する) |
-| 複数の端末で同期する | [同期前の確認](./live-vault.md#同期を使う前に)・[GitHub](./live-vault.md#githubで同期する)・[Google Cloud Storage](./live-vault.md#gcsで同期する) |
-| 作業中の変更を自動で記録する | [常駐の開始・停止](./live-vault.md#常駐中の記録)・[Windows の例](./live-watch-windows.md)・[Mac と WSL Ubuntu の例](./live-unix.md) |
-| 保存した内容が他の端末に届かない | [動作ログ](./live-vault.md#常駐の動作ログ)・[送信と受信を確認する](./live-vault.md#どこまで届いたかを確かめる)・[競合と保留を解決する](./live-vault.md#競合と保留を解決する) |
-| 履歴を取り出す、バックアップから戻す | [平文の取り出し](./live-maintenance.md#平文で取り出す)・[バックアップと復元](./live-maintenance.md#暗号化して保存し別の場所へ復元する)・[履歴整理](./live-maintenance.md#隔離編集と履歴整理の判断) |
+| 昨日の変更を見る | `kakikake log yesterday` |
+| 一つのファイルの履歴をたどる | `kakikake log --file 版ID` |
+| 現在の内容と比べる | `kakikake show 版ID --compare current` |
+| 2〜5行目だけ読む | `kakikake show 版ID --lines 2-5` |
 
-複数端末で使う場合は、最初の端末で `vault init` を実行するときに同期先を指定します。ほかの端末では `vault join` を使います。
+## 自動記録を管理する
 
-公開済みの導入スクリプト `v0.1.0-preview.3` が取得する本体は `v0.1.0-preview.1` です。コマンド別のヘルプや `watch logs -f` は[開発版](../../README.md#開発用にソースからビルドする場合)で使えます。
+| やりたいこと | コマンド |
+| --- | --- |
+| 自動記録を始める | `kakikake watch start` |
+| 動いているか見る | `kakikake watch status` |
+| 自動記録を止める | `kakikake watch stop` |
+| 保存した変更を今すぐ記録する | `kakikake scan` |
 
-[ドキュメントの目次](../README.md) ／ [各版の検証結果](../development/current-iteration.md)
+端末を再起動したら `kakikake watch start` で再開します。同期先を登録している場合は、自動記録中に[同期](./sync.md#自動で同期する)も行います。
+
+### 常駐の動作ログ
+
+[開発版](./notes.md#対応環境とバージョン)では、`kakikake watch logs` で直近50件の記録・同期の動作を読めます。新しいログも続けて表示するには次のコマンドを使います。
+
+```sh
+kakikake watch logs -f
+```
+
+Ctrl+C で表示を終了しても自動記録は続きます。`-n 0 -f` なら新着だけが表示されます。
+
+## フォルダを選ぶ
+
+登録が複数あるときは、`kakikake` の直後に `--vault` とフォルダの場所を入れます。
+
+```sh
+kakikake --vault "$HOME/notes" log
+```
+
+[保存した変更が見つからないとき](./sync.md#変更が届かないとき) ／ [アンインストール](../../README.md#アンインストール)

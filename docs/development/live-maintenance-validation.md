@@ -2,7 +2,7 @@
 
 **Windows で書いた原文に Mac で追記し、さらに WSL Ubuntu で書き足した全文を Mac で読めた。** Windows と Mac の物理PCは2台。WSL は Windows 上の追加の利用環境である。試験では各端末に作業場所を用意し、テストファイルと試験専用の同期先を使った。実際の仕事で再開が早くなるか、日常のデータに適用するかは[未確認](./current-iteration.md)。
 
-[Windows の例](../guide/live-maintenance.md) ／ [Ubuntu・macOS の例](../guide/live-unix.md) ／ [Windows 初期版の結果](./live-validation.md) ／ [独立QAの原報告](../../tasks/inner/017-m3-qa.md)
+[Windows の例](./trials/windows-maintenance.md) ／ [Ubuntu・macOS の例](./trials/unix.md) ／ [Windows 初期版の結果](./live-validation.md) ／ [独立QAの原報告](../../tasks/inner/017-m3-qa.md)
 
 **Windows M3 の常駐中には保存の競合があった。** 独立QAの端末別試験は Windows 168/168、Ubuntu 20/20、Mac 22/22。Windows で[保存の再試行が必要だった条件](#windowsで保存が重なるとき)も含む。Windows では保存を妨げた M3 の常駐を避ける。[Windows M4 の再試験](./live-windows-watch-validation.md)は別の実行物で行った。
 
@@ -83,7 +83,7 @@ Mac の停止中は同期コマンドを実行せず常駐も動かしていな�
 | 容量不足・応答喪失 | [SQLite の模擬障害](../../src/live/ledger/tests.rs)、[GCS の通常試験](../../probes/live_gcs.py)と[復旧試験](../../probes/live_gcs_recovery.py)を実施。Windows M3 でローカルエミュレーターの容量不足と同期・整理・配布停止の反映直後の応答喪失から再照合。再送の重複なし。旧オブジェクトの残存を確認 |
 | 保守 | [書き込み途中の判定](../../tasks/outer/014-refactor.md)を8ファイル10か所から1つに集約。変更の前後とも314件通過。空き容量の値を除き、整理23組・隔離18組でJSONが一致 |
 
-**中断後に確認すること**　`.Kakikake-出力未完了.txt` が残るフォルダは未完了。Windows でも空の一時フォルダ、案内、暗号化した途中の出力、先に確定した控えが残り得る。Unix では指定先の一部や所有者専用の一時ファイルも残り得る。バックアップは本体と控えを組にして検証し、別の場所へ復元して照合する。成否が不明なら原本と控えを保持し、[再開手順](../guide/live-maintenance.md#不足と中断の見分け方)に従う。
+**中断後に確認すること**　`.Kakikake-出力未完了.txt` が残るフォルダは未完了。Windows でも空の一時フォルダ、案内、暗号化した途中の出力、先に確定した控えが残り得る。Unix では指定先の一部や所有者専用の一時ファイルも残り得る。バックアップは本体と控えを組にして検証し、別の場所へ復元して照合する。成否が不明なら原本と控えを保持し、[再開手順](./trials/windows-maintenance.md#不足と中断の見分け方)に従う。
 
 ## 残る確認
 

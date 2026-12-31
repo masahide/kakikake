@@ -25,7 +25,7 @@
 
 ## 公開前に固定した候補
 
-[初回手順](../../docs/guide/first-use.md#導入と起動確認)・[README](../../README.md#初めての方へ)・掲載文の導入、デモ、即時反映、撤去の各行を照合した。公開用の本体は従来の [preview.1](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1) のまま。`v0.1.0-preview.3` の追加は次の5点。`python -I -B probes/release_assets.py --path-scripts` で組み立て、同じオプションに `--verify-dir` と `--manifest-sha256` を加えて別の取得先も照合できる。
+[初回手順](../../README.md#インストール)・[README](../../README.md#初めての方へ)・掲載文の導入、デモ、即時反映、撤去の各行を照合した。公開用の本体は従来の [preview.1](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1) のまま。`v0.1.0-preview.3` の追加は次の5点。`python -I -B probes/release_assets.py --path-scripts` で組み立て、同じオプションに `--verify-dir` と `--manifest-sha256` を加えて別の取得先も照合できる。
 
 | 添付 | バイト数 | SHA-256 |
 | --- | ---: | --- |
@@ -35,7 +35,7 @@
 | `uninstall.ps1` | 30,156 | `0103293081f6a8bba0eeb2e50dca3a2f83a76459db5b2d7ca125e64b2d438957` |
 | `uninstall.sh` | 18,526 | `20c905ea94ec899b24055172ab03d5fc6ce11aabb2e593c3956c4fa5feb20fd9` |
 
-掲載文の SHA-256 は `f5cb57f6c9118326bb087df7497755af92f48f6d93efc03bbbed09922813bf8e`。[別指定先の直接起動と移行方法](../../docs/guide/first-use.md#別の場所に導入済みの場合)も案内した。
+掲載文の SHA-256 は `f5cb57f6c9118326bb087df7497755af92f48f6d93efc03bbbed09922813bf8e`。[別指定先の直接起動と移行方法](../../docs/guide/notes.md#別の場所に導入済みの場合)も案内した。
 
 - **Windows**　版名を含まない `bin` に照合したコマンドを置く。現在の PowerShell に反映し、元のユーザー PATH と後ろに追記した別の項目を守る。元の並びを識別できない場合や重複は停止する。次の端末の確認は代替したユーザー設定からの起動。実レジストリへの反映・既存アプリの再読込は未確認。
 - **Mac・Ubuntu**　版別の実行物にリンクする。初回の bash または zsh の設定に読み込み行を加え、現在の端末には `. "$HOME/.kakikake-preview/env"` を案内。起動設定の追記を残す。専用の `bin` に追加した別ファイルは、MacとWindowsでは撤去を拒否して保全し、Ubuntuでは追加分を残して撤去した。

@@ -20,7 +20,7 @@
 > **rc3p2 は本人の隔離試用に限り、条件付き合格です。**
 
 - [対象版、試用ZIPの識別情報と制約](../../docs/development/live-validation.md#試用zipの検証) ／ [検証範囲](../../docs/development/live-validation.md#何を確かめたか) ／ [実機で残る確認](../../docs/development/live-validation.md#実機で残る確認)
-- [試用手順](../../docs/guide/live-vault.md)。ローカルの提出先は `target/handoff/kakikake-rc3p2-windows-x64.zip`。試験用の作業フォルダーは引き継ぎに不要。
+- [試用手順](../../docs/development/trials/windows-vault.md)。ローカルの提出先は `target/handoff/kakikake-rc3p2-windows-x64.zip`。試験用の作業フォルダーは引き継ぎに不要。
 - 前任の報告では、長い管理パスでのGit参加に制約あり。GitHub実通信と強制終了試験は別ビルドでの結果。
 
 ## 独立QAの原報告
@@ -46,6 +46,6 @@
 
 - 2026-12-31 00:19 UTC　外ループPM　前任の最終提出を受領。以降、この票の更新は交代先に委ねる。
 - 2026-12-31 00:22 UTC　Kakikake｜内ループ責任者・技術判断　暫定責任者から正式に受領。以後の技術判断、Rust実装担当・独立QAとの調整、統合・試験計画、試用手順と残件の管理を引き取った。担当交代を完了。
-  - 前任の技術判定、[試用手順](../../docs/guide/live-vault.md#ローカルで試す)、独立QA原報告を確認。rc3p2 の ZIP と展開した exe の SHA-256 は原報告と[検証記録](../../docs/development/live-validation.md#試用zipの検証)で一致。本人が Windows x64 の新しい専用フォルダーで架空メモを試す範囲に限り、条件付き合格を引き継ぐ。
+  - 前任の技術判定、[試用手順](../../docs/development/trials/windows-vault.md#ローカルで試す)、独立QA原報告を確認。rc3p2 の ZIP と展開した exe の SHA-256 は原報告と[検証記録](../../docs/development/live-validation.md#試用zipの検証)で一致。本人が Windows x64 の新しい専用フォルダーで架空メモを試す範囲に限り、条件付き合格を引き継ぐ。
   - 独立QAは54件合格・失敗0件・保留1件。シンボリックリンクは作成権限不足で保留を継続。長い管理パスでの Git 参加に制約あり。GitHub 実通信と強制終了試験は別ビルド。ランタイム未導入PC、別の物理PC、実際の GCS など[実機で残る確認](../../docs/development/live-validation.md#実機で残る確認)も未検証のまま引き取った。
   - 次の試用可否、本人への効果（未判定）、利用範囲の変更、追加投資は外ループPMの判断に戻す。日常利用・実メモの収集や送信・外部配布は保留。

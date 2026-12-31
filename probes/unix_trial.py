@@ -57,7 +57,7 @@ def main():
     parser.add_argument("label")
     parser.add_argument("binary", type=Path)
     parser.add_argument("--sha256", required=True)
-    parser.add_argument("--manual", type=Path, default=Path("docs/guide/live-unix.md"))
+    parser.add_argument("--manual", type=Path, default=Path("docs/development/trials/unix.md"))
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
     require(re.fullmatch(r"[a-z0-9]{2,16}", args.label), "invalid trial label")

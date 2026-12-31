@@ -18,7 +18,7 @@ GitHubでは以前のコミットを参照できる人が、当時の暗号化�
 
 ## 初期設定と参加
 
-次は `vault init` の対話案。現在のCLIは[GitHubの設定手順](../guide/live-vault.md#githubで同期する)のとおり、引数で保存先を指定する。利用者が専用リポジトリを非公開と確認して `--private` を付ける。
+次は `vault init` の対話案。現在のCLIは[GitHubの設定手順](../guide/sync.md#github-で同期する)のとおり、引数で保存先を指定する。利用者が専用リポジトリを非公開と確認して `--private` を付ける。
 
 ```text
 > kakikake vault init "D:\メモ" --device "自宅"

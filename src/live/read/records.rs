@@ -122,7 +122,8 @@ impl View {
             .get(&h.author)
             .filter(|name| model::valid_device(name))
             .cloned()
-            .unwrap_or_else(|| "端末名は非表示".into());
+            // 端末名は log --device の絞り込みにも使う。非表示の説明は表示時に補う。
+            .unwrap_or_default();
         let source = Source {
             path: h.path.clone(),
             device,

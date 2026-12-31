@@ -282,6 +282,7 @@ fn a_scan_during_a_notification_gap_cannot_promote_a_replacement() {
                 input: None,
                 gap: &std::sync::atomic::AtomicBool::new(true),
             }),
+            crate::cli::Language::Ja,
         );
         assert_eq!(output.code, 0);
         let mut v = Vault::open(root).unwrap();

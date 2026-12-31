@@ -7,6 +7,7 @@ use super::{
     model::*,
     scan,
 };
+use crate::cli::i18n::{common, setup as msg};
 use serde_json::json;
 use std::{fmt::Write as _, io::ErrorKind};
 
@@ -275,16 +276,13 @@ impl Vault {
                 .collect::<Vec<_>>()
                 .join("\n");
             let summary = diff.lines().map(safe).collect::<Vec<_>>().join("\n");
-            let msg = format!(
-                "プレビュー  {}（まだ保存していません）\n{summary}\n確認ID  {token}\n",
-                safe(&path)
-            );
+            let message = msg::add_preview(safe(&path), summary, &token);
             return Ok(success(
                 "add",
                 json,
                 json!({"base_ref":to,"path":path,"confirmation_id":token,
                 "diff":diff,"sync_targets":targets,"holds":holds,"expires_in_seconds":300}),
-                msg,
+                message,
             ));
         }
         if let Some(token) = &args.confirm {
@@ -328,30 +326,31 @@ impl Vault {
         let h = self.visible_header(&w.h.id)?;
         let e = self.state.entry(&h.id).ok_or(Error::Corrupt)?;
         let (state, note) = if e.sent.is_some() {
-            ("sent", "送信済み")
+            ("sent", common::sent())
         } else if self.state.settings.remote.is_none() {
-            ("local_only", "このPCのみ")
+            ("local_only", common::local_only())
         } else if e.private || !self.state.in_scope(&h.path) {
-            ("excluded", "同期対象外")
+            ("excluded", msg::excluded())
         } else {
-            ("pending", "送信待ち")
+            ("pending", common::pending())
         };
-        let msg = format!(
-            "{}  {}  {}・{note}\nリクエストID  {request}\n",
+        let message = msg::receipt(
             safe(&h.path),
-            h.id,
+            &h.id,
             if replayed {
-                "保存済みの依頼を確認"
+                msg::already_saved()
             } else {
-                "このPCに保存済み"
-            }
+                msg::saved()
+            },
+            note,
+            request,
         );
         Ok(success(
             "add",
             json,
             json!({"ref":h.id,"recorded_at":stamp(h.at),"device":self.state.device_name(),
             "path":h.path,"cloud":{"state":state,"at":e.sent.map(stamp)},"request_id":request,"replayed":replayed}),
-            msg,
+            message,
         ))
     }
 }

@@ -30,6 +30,7 @@ use self::{
     ledger::Vault,
 };
 use super::{Command, Output};
+use crate::cli::i18n::setup as msg;
 pub(super) use recovery::{Backup, Restore};
 pub(super) use replacement::Replacement;
 use serde_json::json;
@@ -139,7 +140,7 @@ pub(super) fn run(
                 "scan",
                 json,
                 json!({"recorded":stats.captured,"held":stats.held,"incomplete":stats.incomplete}),
-                format!("新しい記録 {}件　保留 {}件\n", stats.captured, stats.held),
+                msg::scan(stats.captured, stats.held),
             );
             if stats.incomplete {
                 let mut problem = Error::Partial.output("scan", json);
@@ -181,8 +182,7 @@ pub(super) fn run(
                         data["error"]["current_refs"] = json!(refs);
                         out.stdout = format!("{data}\n");
                     } else if !refs.is_empty() {
-                        out.stderr
-                            .push_str(&format!("記録上の候補  {}\n", refs.join(" ")));
+                        out.stderr.push_str(&msg::candidates(refs.join(" ")));
                     }
                     Ok(out)
                 }

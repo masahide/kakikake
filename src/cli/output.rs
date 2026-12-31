@@ -1,5 +1,6 @@
 //! 閲覧判定を通った結果だけを通常表示とJSONで共有する。
 use super::Output;
+use crate::cli::i18n::errors as msg;
 use jiff::{Timestamp, tz::TimeZone};
 use kakikake::history::VersionId;
 use kakikake::query::{
@@ -196,33 +197,15 @@ fn reason(code: Reason) -> &'static str {
 
 fn failure_info(error: QueryError) -> Failure {
     let (code, message) = match error {
-        QueryError::InvalidArgument => (
-            "invalid_argument",
-            "引数を確認してください。使い方は kakikake --help で確認できます。",
-        ),
-        QueryError::InvalidCursor => (
-            "invalid_cursor",
-            "この条件では続きを開けません。同じ条件で最初から一覧を取得してください。",
-        ),
-        QueryError::RefNotFound => (
-            "ref_not_found",
-            "指定したバージョンがこのPCに見つかりません。",
-        ),
-        QueryError::NotDownloaded => (
-            "not_downloaded",
-            "指定したバージョンはこのPCにまだダウンロードされていません。",
-        ),
-        QueryError::HistoryPruned => (
-            "history_pruned",
-            "指定したバージョンの内容は履歴の整理で削除されました。",
-        ),
-        QueryError::ContentWithheld => (
-            "content_withheld",
-            "指定したバージョンの内容を表示できません。",
-        ),
-        QueryError::VaultLocked => ("vault_locked", "Vaultはロック中です。"),
-        QueryError::PartialResult => ("partial_result", "指定した範囲の一部だけを確認できました。"),
-        QueryError::IoError => ("io_error", "読み取りに失敗しました。"),
+        QueryError::InvalidArgument => ("invalid_argument", msg::query_argument()),
+        QueryError::InvalidCursor => ("invalid_cursor", msg::query_cursor()),
+        QueryError::RefNotFound => ("ref_not_found", msg::version_not_found()),
+        QueryError::NotDownloaded => ("not_downloaded", msg::query_not_downloaded()),
+        QueryError::HistoryPruned => ("history_pruned", msg::query_pruned()),
+        QueryError::ContentWithheld => ("content_withheld", msg::query_withheld()),
+        QueryError::VaultLocked => ("vault_locked", msg::query_locked()),
+        QueryError::PartialResult => ("partial_result", msg::query_partial()),
+        QueryError::IoError => ("io_error", msg::query_io()),
     };
     Failure { code, message }
 }
@@ -292,7 +275,11 @@ fn row<'a>(mode: Display<'_>, item: &Item<'a>, detail: Detail<'a>) -> Row<'a> {
     Row {
         id: label(item.id),
         path: &source.path,
-        device: &source.device,
+        device: if source.device.is_empty() {
+            super::i18n::common::hidden_device()
+        } else {
+            &source.device
+        },
         saved_at: source.saved_at.map(|t| mode.stamp(t)),
         recorded_at: mode.stamp(source.recorded_at),
         received_at: source.received_at.map(|t| mode.stamp(t)),

@@ -1,25 +1,25 @@
-Kakikake  ファイルの変更を記録し、以前のバージョンを開く
+Kakikake  Record file changes and open earlier versions
+Usage  kakikake [--lang en|ja] [--vault <folder>] <command> [--json]
+Language  Use --lang en for English or --lang ja for Japanese, or set KAKIKAKE_LANG.
 
-使い方  kakikake [--vault <フォルダ>] <コマンド> [--json]
+Getting started
+  vault init <folder> --device <name>  Start recording on this device
+  vault join                           Join an existing vault on another device
+  vault list shows registered folders. vault current shows the selected folder.
+  For ignore rules, GitHub sync and 1Password (vault key-upload), run kakikake vault --help.
 
-はじめに
-  vault init <フォルダ> --device <端末名>  この端末で記録を始める
-  vault join                               別の端末から同期に参加する
-  vault list で登録一覧、vault current で今の場所で選ばれるフォルダを確認
-  無視設定、GitHub 同期、1Password（vault key-upload）は kakikake vault --help
+Recording and sync
+  scan                  Record saved changes now
+  status                Check recording and sync status
+  sync                  Sync now
+  replacement list      List locations where replacement saves require review
+  watch start           Start automatic recording and sync (watch status to check, watch stop to stop)
+  watch logs -f         Follow activity on this device (Ctrl+C to stop viewing)
 
-記録と同期
-  scan                  今すぐ保存内容を記録する
-  status                記録や同期の状況を確認する
-  sync                  今すぐ同期する
-  replacement list      この端末で置換保存を保留する場所を確認する
-  watch start           自動記録・同期を始める（状態確認は watch status、停止は watch stop）
-  watch logs -f         この端末の動作ログを追う（Ctrl+C で表示を終了）
+History
+  log                   List recent changes and version IDs
+  search <term>         Search notes (use --history to include past versions)
+  show <version-id>     Open a specific version
 
-履歴を調べる
-  log                   最近の変更とバージョンIDを見る
-  search <キーワード>   メモを検索する（過去のバージョンも含めるには --history）
-  show <バージョンID>   指定したバージョンを開く
-
-追記は add、バックアップは backup、復元は restore を使います。
-詳しい使い方は kakikake <コマンド> --help で確認できます。
+Use add to append text, backup to create a backup and restore to recover files.
+Run kakikake <command> --help for details.

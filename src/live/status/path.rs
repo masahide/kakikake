@@ -1,5 +1,6 @@
 use super::super::model::{Binding, Change, now};
 use super::*;
+use crate::cli::i18n::{common, status as msg};
 use std::collections::BTreeSet;
 use std::io::ErrorKind;
 use std::time::Duration;
@@ -34,7 +35,7 @@ pub(super) fn check(v: &Vault, path: &str) -> Result<Report> {
             let mut report = unverifiable(reason, Some(file));
             if matches!(reason, "identity_unknown" | "identity_conflict") {
                 report.data["working_copy"]["unsent"] = json!(true);
-                report.text.push_str("この変更は保留のため未送信です。\n");
+                report.text.push_str(msg::held_change());
             }
             let step = review::next(s, file, reason);
             report.data["working_copy"]["next_step"] = json!(step);
@@ -194,14 +195,14 @@ pub(super) fn compare(
     let mut work = json!({"state":"matched","checked_at":checked,"last_recorded_ref":h.id});
     let what = if deleted {
         work["reason"] = json!("deleted");
-        "削除の記録"
+        common::deletion_record()
     } else {
-        "現在の内容"
+        msg::current()
     };
     report.data["working_copy"] = work;
     report
         .text
-        .insert_str(0, &format!("{what}  {} と一致（{checked} 確認）\n", h.id));
+        .insert_str(0, &msg::matched(what, &h.id, checked));
     Ok(report)
 }
 
@@ -217,20 +218,18 @@ fn unrecorded(reason: &'static str, previous: Option<&Entry>) -> Report {
     let mut report = unmatched("unrecorded");
     report.data["working_copy"]["reason"] = json!(reason);
     let label = match reason {
-        "deleted" => "削除",
-        "created" => "新規",
-        _ => "変更",
+        "deleted" => msg::deleted(),
+        "created" => msg::created(),
+        _ => msg::modified(),
     };
     let at = report.data["working_copy"]["checked_at"].as_str().unwrap();
-    writeln!(report.text, "現在の内容  未記録（{label}、{at} 確認）").unwrap();
+    writeln!(report.text, "{}", msg::unrecorded(label, at)).unwrap();
     if let Some(e) = previous {
         report.data["path"] = json!(safe(&e.h.path));
         report.data["working_copy"]["last_recorded_ref"] = json!(e.h.id);
-        writeln!(report.text, "直前の記録  {}", e.h.id).unwrap();
+        writeln!(report.text, "{}", msg::previous(&e.h.id)).unwrap();
     }
-    report
-        .text
-        .push_str("この変更の送信は確認できません。記録後にもう一度確認してください。\n");
+    report.text.push_str(msg::upload_unknown());
     report
 }
 
@@ -240,26 +239,18 @@ fn unverifiable(reason: &'static str, hold: Option<&str>) -> Report {
     let at = report.data["working_copy"]["checked_at"].as_str().unwrap();
     writeln!(
         report.text,
-        "比較できません  {}（{reason}）  {at}",
-        overview::explain(reason)
+        "{}",
+        msg::cannot_compare(overview::explain(reason), reason, at)
     )
     .unwrap();
     if let Some(id) = hold {
         report.data["working_copy"]["hold_id"] = json!(id);
-        writeln!(report.text, "保留ID  {id}").unwrap();
+        writeln!(report.text, "{}", msg::hold_id(id)).unwrap();
     }
     report.failure = Some(if reason == "access_denied" {
-        (
-            4,
-            "access_denied",
-            "読み取り権限とファイルの種類を確認してください。",
-        )
+        (4, "access_denied", msg::check_permissions())
     } else {
-        (
-            1,
-            "io_error",
-            "現在の内容を確認できません。status で保留を確認してください。",
-        )
+        (1, "io_error", msg::cannot_verify())
     });
     report
 }
@@ -275,8 +266,8 @@ fn conflict(s: &State, file: &str, heads: &[String]) -> Report {
     report.data["working_copy"]["current_refs"] = json!(refs);
     writeln!(
         report.text,
-        "競合中  {file}  表示できるバージョン  {}",
-        refs.join("  ")
+        "{}",
+        msg::conflicting_versions(file, refs.join("  "))
     )
     .unwrap();
     let step = review::next(s, file, "conflict");

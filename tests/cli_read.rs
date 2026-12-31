@@ -4,10 +4,19 @@ use std::process::{Command, Output};
 use serde_json::Value;
 
 fn run(args: &[&str], expected: i32) -> Output {
+    run_with_locale(args, expected, &[])
+}
+
+fn run_with_locale(args: &[&str], expected: i32, locale: &[(&str, &str)]) -> Output {
     let isolated = tempfile::tempdir().unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_kakikake"))
         .current_dir(isolated.path())
         .env("KAKIKAKE_HOME", isolated.path().join("home"))
+        .env_remove("KAKIKAKE_LANG")
+        .env_remove("LC_ALL")
+        .env_remove("LC_MESSAGES")
+        .env_remove("LANG")
+        .envs(locale.iter().copied())
         .args(args)
         .output()
         .expect("launch kakikake");
@@ -87,6 +96,58 @@ fn overview_is_short_and_available_before_registration() {
         assert_eq!(text(&[flag]), help);
         assert_eq!(json(&[flag], 0)["usage"], help);
     }
+}
+
+#[test]
+fn explicit_language_overrides_environment_and_the_first_nonempty_locale_wins() {
+    let overview = |args: &[&str], locale: &[(&str, &str)]| {
+        let out = run_with_locale(args, 0, locale);
+        assert!(out.stderr.is_empty());
+        let help = String::from_utf8(out.stdout).unwrap();
+        assert!(help.lines().count() <= 25);
+        assert!(help.contains("--lang") && help.contains("KAKIKAKE_LANG"));
+        help
+    };
+    let en = overview(&["--lang=en"], &[("KAKIKAKE_LANG", "ja")]);
+    let ja = overview(&["--lang", "ja"], &[("KAKIKAKE_LANG", "en")]);
+    assert!(en.contains("Getting started") && ja.contains("はじめに"));
+    for (vars, expected) in [
+        (
+            &[("KAKIKAKE_LANG", "EN"), ("LC_ALL", "ja_JP.UTF-8")][..],
+            &en,
+        ),
+        (&[("LC_ALL", "ja-JP"), ("LC_MESSAGES", "en_GB")], &ja),
+        (
+            &[
+                ("LC_ALL", ""),
+                ("LC_MESSAGES", "en_GB.UTF-8"),
+                ("LANG", "ja"),
+            ],
+            &en,
+        ),
+        (&[("KAKIKAKE_LANG", "unknown"), ("LANG", "en-US")], &en),
+        (&[("LC_ALL", "C.UTF-8"), ("LANG", "ja")], &en),
+        (&[("LANG", "fr_FR.UTF-8")], &en),
+    ] {
+        assert_eq!(&overview(&["--help"], vars), expected);
+    }
+}
+
+#[test]
+fn localized_json_errors_keep_the_same_machine_readable_fields() {
+    let mut en = json(&["--lang=en", "log"], 2);
+    let mut ja = json(&["log", "--lang", "ja"], 2);
+    assert_eq!(en["error"]["code"], "invalid_argument");
+    assert!(
+        en["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("register a folder")
+    );
+    assert!(ja["error"]["message"].as_str().unwrap().contains("準備"));
+    en["error"]["message"].take();
+    ja["error"]["message"].take();
+    assert_eq!(en, ja);
 }
 
 #[test]

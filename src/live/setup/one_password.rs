@@ -1,5 +1,6 @@
 //! 1Password に同期キーを保存する操作と、中断した初回登録の再開。
 use super::*;
+use crate::cli::i18n::setup as msg;
 
 #[derive(clap::Args)]
 pub(super) struct Retry {
@@ -28,9 +29,9 @@ fn pending(v: &Vault, options: &op::Options, error: Error, json: bool) -> Result
     let mut out = error.output("vault", json);
     let title = format!("Kakikake Sync {}", v.state.vault);
     let next = if v.state.initializing.is_some() {
-        "保管庫でタイトルを確認し、vault retry --op-document <ID> で照合してください。未作成と確認した場合だけ vault retry --op-create で同じキーを保存できます。"
+        msg::op_pending_init()
     } else {
-        "元のファイルを残し、保管庫でタイトルを確認してください。vault key-upload に --op-document <ID> を追加して照合できます。"
+        msg::op_pending_upload()
     };
     if json {
         let mut data: serde_json::Value = serde_json::from_str(&out.stdout)?;
@@ -126,9 +127,9 @@ pub(super) fn upload(selected: Option<&Path>, args: Upload, json: bool) -> Resul
         v.reserve_ticket()?;
         let token = v.preview("key-upload", &binding)?;
         let action = if let Some(id) = &scope.document {
-            format!("Document {id} と照合します")
+            msg::op_match(id)
         } else {
-            "新しい Document に保存します".to_owned()
+            msg::op_save().to_owned()
         };
         return Ok(success(
             "vault",
@@ -137,10 +138,12 @@ pub(super) fn upload(selected: Option<&Path>, args: Upload, json: bool) -> Resul
                 "vault_id":vault, "op_account":args.op.op_account,"op_vault":args.op.op_vault,
                 "op_document":scope.document, "confirmation_id":token
             }),
-            format!(
-                "同期キー Kakikake Sync {vault} を 1Password の{action}。元のファイルは残ります。\nアカウント {}  保管庫 {}\n確認ID  {token}\n",
+            msg::op_upload(
+                vault,
+                action,
                 args.op.op_account.as_deref().unwrap_or_default(),
-                args.op.op_vault.as_deref().unwrap_or_default()
+                args.op.op_vault.as_deref().unwrap_or_default(),
+                token,
             ),
         ));
     }
@@ -167,7 +170,7 @@ pub(super) fn upload(selected: Option<&Path>, args: Upload, json: bool) -> Resul
             "vault",
             json,
             json!({"vault_id":vault, "verified":true}),
-            "同期キーを照合しました。元のファイルは残っています。\n".to_owned(),
+            msg::op_verified().to_owned(),
         ),
         &doc,
         json,

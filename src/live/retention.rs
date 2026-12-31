@@ -11,6 +11,7 @@ use super::{
     storage::Remote,
     sync::{self, catalog::Catalog},
 };
+use crate::cli::i18n::{common, recovery as msg};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
@@ -320,23 +321,17 @@ pub fn run(root: &Path, args: Prune, json: bool) -> Result<Output> {
         "sync_on_other_devices":if args.shared {Some("next_connection")} else {None},
         "known_at":s.sync.last_check.map(stamp),
         "older_storage_may_remain":true,"reclaimable_scope":"eligible_plaintext"});
-    let mut message = format!(
-        "整理対象のバージョン数 {}  データサイズ {bytes} バイト　空き容量の増加は未確認です。\n",
-        items.len()
-    );
+    let mut message = msg::prune(items.len(), bytes);
     for i in items {
         writeln!(
             message,
-            "{}  {}  {} バイト  更新日時 {}",
-            i.id,
-            safe(i.path),
-            i.size,
-            i.superseded_at
+            "{}",
+            msg::prune_item(i.id, safe(i.path), i.size, i.superseded_at)
         )
         .unwrap();
     }
     if !ids.is_empty() {
-        message.push_str("削除したバージョンの内容は履歴から復元できません。先にバックアップを確認してください。\n");
+        message.push_str(msg::prune_warning());
     }
     if args.shared {
         let devices = s
@@ -344,17 +339,17 @@ pub fn run(root: &Path, args: Prune, json: bool) -> Result<Output> {
             .values()
             .map(|name| safe(name))
             .collect::<Vec<_>>()
-            .join("、");
+            .join(common::list_separator());
         writeln!(
             message,
-            "同期先 {backend} で確認した端末は {} 台です。\n対象端末  {devices}",
-            s.devices.len()
+            "{}",
+            msg::devices(backend, s.devices.len(), devices)
         )
         .unwrap();
         if !ids.is_empty() {
-            message.push_str("ほかの端末にも次の接続時に整理結果が反映されます。\n");
+            message.push_str(msg::prune_shared());
         }
-        message.push_str("過去のコミット、同期先の旧世代、別に保存したバックアップは残ります。\n");
+        message.push_str(msg::prune_retained());
     }
     if !args.preview && args.confirm.is_none() {
         return Err(Error::Confirm);
@@ -365,7 +360,7 @@ pub fn run(root: &Path, args: Prune, json: bool) -> Result<Output> {
             v.reserve_ticket()?;
             let ticket = v.preview("prune", &binding)?;
             data["confirmation_id"] = json!(ticket);
-            writeln!(message, "確認ID  {ticket}").unwrap();
+            writeln!(message, "{}", common::confirmation(ticket)).unwrap();
         }
         return Ok(success("vault", json, data, message));
     }
@@ -415,8 +410,6 @@ pub fn run(root: &Path, args: Prune, json: bool) -> Result<Output> {
     v.remove_bodies(&ids.iter().map(String::as_str).collect::<Vec<_>>())?;
     drop(guards);
     data["pruned"] = json!(ids.len());
-    message.push_str(
-        "指定したバージョンの内容を履歴から削除しました。作業ファイルは変更していません。\n",
-    );
+    message.push_str(msg::pruned());
     Ok(success("vault", json, data, message))
 }

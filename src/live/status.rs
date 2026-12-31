@@ -4,6 +4,7 @@ use super::error::{safe, success};
 use super::ledger::Vault;
 use super::model::{Detection, Entry, State, stamp, valid_device, valid_id};
 use super::{Error, Result, fs, scan};
+use crate::cli::i18n::{common, errors, status as msg};
 use serde_json::{Value, json};
 use std::fmt::Write;
 
@@ -94,7 +95,7 @@ impl Report {
         self.data["coverage"] = json!({
             "scope":"local_vault", "last_cloud_check":checked, "exclusions":[], "issues":issues
         });
-        writeln!(self.text, "同期先の最終確認  {}", when(&checked)).unwrap();
+        writeln!(self.text, "{}", msg::checked(when(&checked))).unwrap();
         if let Some((_, key, message)) = self.failure {
             self.data["error"] = json!({"code":key, "message":message});
         }
@@ -102,7 +103,7 @@ impl Report {
         if let Some((code, key, message)) = self.failure {
             out.code = code;
             if !json {
-                out.stderr = format!("{message}（{key}）\n");
+                out.stderr = errors::diagnostic(message, key);
             }
         }
         out
@@ -110,7 +111,7 @@ impl Report {
 }
 
 fn when(time: &Option<String>) -> &str {
-    time.as_deref().unwrap_or("未確認")
+    time.as_deref().unwrap_or(common::unconfirmed())
 }
 
 // Only the purge overview may show these file IDs. Do not disclose their
@@ -124,7 +125,7 @@ fn device(state: &State, id: &str) -> String {
         .devices
         .get(id)
         .filter(|name| valid_device(name))
-        .map_or_else(|| "端末名は非表示".into(), |s| safe(s))
+        .map_or_else(|| common::hidden_device().into(), |s| safe(s))
 }
 
 fn visible_path(state: &State, e: &Entry) -> Option<String> {
@@ -134,17 +135,17 @@ fn visible_path(state: &State, e: &Entry) -> Option<String> {
 // 保留通知に保存済みの自由文、パスや検出値を含めない。
 fn notice(d: &Detection) -> (Value, String) {
     let (kind, label) = match d.category.as_str() {
-        "vault_key" => ("vault_key", "復元キーや端末用キーの可能性があります"),
+        "vault_key" => ("vault_key", msg::possible_key()),
         "credential" | "bearer" | "token" | "url" | "private_key" | "binary_marker" => {
-            ("credential", "認証情報の可能性")
+            ("credential", msg::possible_credentials())
         }
-        "encoding" => ("encoding", "文字コードを判定できません"),
-        "format" => ("format", "未対応のファイル形式"),
-        "test" => ("test", "テスト用の検出規則"),
-        _ => ("other", "検出あり"),
+        "encoding" => ("encoding", msg::encoding()),
+        "format" => ("format", msg::unsupported_format()),
+        "test" => ("test", msg::test_rule()),
+        _ => ("other", msg::detected()),
     };
     let line = (d.line > 0).then_some(d.line);
-    let location = line.map(|n| format!("  {n}行目")).unwrap_or_default();
+    let location = line.map(msg::line).unwrap_or_default();
     (
         json!({"state":"held", "kind":kind, "line":line}),
         format!("{label}{location}"),
@@ -180,17 +181,12 @@ fn version(state: &State, id: &str) -> Result<Report> {
             json!({"ref":id,"path":null,"local":{"state":"history_pruned"},
             "cloud":{"state":"unconfirmed","at":null},"peers":[],"attachments":[]}),
         );
-        report
-            .text
-            .push_str("このバージョンの内容は履歴の整理で削除されました。\n");
+        report.text.push_str(msg::pruned());
         return Ok(report);
     }
     if let Some(e) = state.entry(id).filter(|e| !suppressed(state, &e.h.file)) {
         let mut report = delivery(state, e, e.detection.as_ref());
-        report.text.insert_str(
-            0,
-            &format!("記録済みのバージョン  {id}  作業ファイルとは比較していません。\n"),
-        );
+        report.text.insert_str(0, &msg::recorded_version(id));
         return Ok(report);
     }
     if let Some(h) = state
@@ -213,8 +209,8 @@ fn version(state: &State, id: &str) -> Result<Report> {
         }));
         writeln!(
             report.text,
-            "バージョン  {id}  {}",
-            overview::explain(reason)
+            "{}",
+            msg::version(id, overview::explain(reason))
         )
         .unwrap();
         return Ok(report);
@@ -235,7 +231,7 @@ fn delivery(state: &State, e: &Entry, detected: Option<&Detection>) -> Report {
             "local":{"device":null,"state":"saved","at":at},
             "cloud":{"state":"held","at":null}, "peers":[], "attachments":[]
         }));
-        writeln!(report.text, "送信保留  {id}  {label}").unwrap();
+        writeln!(report.text, "{}", msg::held(id, label)).unwrap();
         return report;
     }
     let local = device(state, &state.device);
@@ -247,19 +243,19 @@ fn delivery(state: &State, e: &Entry, detected: Option<&Detection>) -> Report {
         writeln!(text, "{path}").unwrap();
     }
     let saved = if e.received.is_some() {
-        "受信・記録済み"
+        msg::received()
     } else {
-        "記録済み"
+        msg::recorded()
     };
-    writeln!(text, "ローカル  {local}  {saved}  {}", when(&at)).unwrap();
+    writeln!(text, "{}", msg::local(&local, saved, when(&at))).unwrap();
     let label = match status {
-        "sent" => "送信済み",
-        "pending" => "送信待ち",
-        "local_only" => "このPCのみ",
-        "excluded" => "対象外",
-        _ => "送信未確認",
+        "sent" => common::sent(),
+        "pending" => common::pending(),
+        "local_only" => common::local_only(),
+        "excluded" => msg::excluded(),
+        _ => msg::unconfirmed_upload(),
     };
-    write!(text, "同期先  {id}  {label}").unwrap();
+    write!(text, "{}", msg::remote(id, label)).unwrap();
     if let Some(t) = &sent {
         write!(text, "  {t}").unwrap();
     }
@@ -275,17 +271,17 @@ fn delivery(state: &State, e: &Entry, detected: Option<&Detection>) -> Report {
             .copied()
             .map(stamp);
         let receipt = if let Some(t) = &at {
-            writeln!(text, "{name}  設定は未確認  受信確認  {t}").unwrap();
+            writeln!(text, "{}", msg::receipt(&name, t)).unwrap();
             "received"
         } else {
-            writeln!(text, "{name}  設定は未確認  受信は未確認").unwrap();
+            writeln!(text, "{}", msg::no_receipt(&name)).unwrap();
             "unconfirmed"
         };
         peers
             .push(json!({"device":name,"scope":"unknown","scope_at":null,"state":receipt,"at":at}));
     }
     if peers.is_empty() && state.settings.remote.is_some() {
-        text.push_str("別のPCでの受信は未確認です。\n");
+        text.push_str(msg::no_peers());
     }
     let mut report = Report::new(json!({
         "path":path, "ref":id, "local":{"device":local,"state":"saved","at":at},

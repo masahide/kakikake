@@ -16,6 +16,65 @@ fn text(pc: &Pc, args: &[&str]) -> String {
 }
 
 #[test]
+fn switching_languages_preserves_user_text_confirmations_and_pagination() {
+    let tmp = tempfile::tempdir().unwrap();
+    let pc = Pc::local(&tmp);
+    pc.local_init(&[], 0);
+    // 表示ラベルと同じ語や、フラグに似た文字列も原文のまま扱う。
+    let path = "送信済み.md";
+    let body = "現在のバージョン --lang=en";
+    let first = pc.create(path, body);
+    let offer = pc.run(&["--lang=en", "add", "--to", &first, "続き", "--preview"]);
+    let change = pc.run(&[
+        "add",
+        "--to",
+        &first,
+        "続き",
+        "--lang",
+        "ja",
+        "--confirm",
+        offer["confirmation_id"].as_str().unwrap(),
+    ]);
+    let last = change["ref"].as_str().unwrap();
+    let shown = text(&pc, &["show", &first, "--lang", "en"]);
+    for part in [path, body, "手元のPC", "Next version", last] {
+        assert!(shown.contains(part), "{part}");
+    }
+    assert_eq!(
+        pc.run(&["--lang=en", "show", last]),
+        pc.run(&["--lang=ja", "show", last])
+    );
+    assert!(text(&pc, &["--lang=en", "search", "--", "--lang=en"]).contains("Search results  1"));
+    let page = pc.run(&["--lang=ja", "log", "--limit", "1"]);
+    let token = page["next_cursor"].as_str().unwrap();
+    let next = pc.run(&["log", "--limit", "1", "--cursor", token, "--lang=en"]);
+    assert_eq!(next["items"][0]["ref"], first);
+    assert_eq!(next["items"][0]["path"], path);
+    assert_eq!(next["next_cursor"], json!(null));
+}
+
+#[test]
+fn hold_guidance_changes_language_but_the_reason_and_id_stay_the_same() {
+    let tmp = tempfile::tempdir().unwrap();
+    let pc = Pc::local(&tmp);
+    pc.local_init(&[], 0);
+    pc.create("memo.md", "draft");
+    fs::remove_file(pc.root.join("memo.md")).unwrap();
+    assert!(text(&pc, &["scan", "--lang=en"]).contains("New records"));
+    let ja = pc.run(&["status", "--lang=ja"]);
+    let en = pc.run(&["--lang", "en", "status"]);
+    let ja = &ja["holds"][0];
+    let en = &en["holds"][0];
+    assert_eq!(en["hold_id"], ja["hold_id"]);
+    assert_eq!(en["reason"], "deletion_pending");
+    assert_eq!(en["reason"], ja["reason"]);
+    assert!(ja["next_step"].as_str().unwrap().contains("削除"));
+    let step = en["next_step"].as_str().unwrap();
+    assert!(step.contains("deletion") && step.contains("--delete --preview"));
+    assert!(text(&pc, &["--lang=en", "status"]).contains(step));
+}
+
+#[test]
 fn find_an_overwritten_line_by_term_and_open_the_original_version() {
     let tmp = tempfile::tempdir().unwrap();
     let pc = Pc::local(&tmp);

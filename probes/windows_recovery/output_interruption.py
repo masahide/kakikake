@@ -60,11 +60,11 @@ def instrument(sources):
          + "} else {" + stop("half", half) + "}\n")
     edit("destination", "crypto::create_private_dir(&stage)?;", after=stop("directory"))
     edit("destination", "let mut marker = fs::create(stage, NOTICE)?;", after=stop("notice_open"))
-    edit("destination", "marker.write_checked(&[], EXPLANATION.as_bytes(), false)?;",
+    edit("destination", "marker.write_checked(&[], explanation, false)?;",
          after=stop("notice_written"))
     edit("fs/windows", "handle::rename_new(&dir, leaf)", before=stop("renaming"),
          after="?;" + stop("renamed") + "Ok(())")
-    edit("destination", "fs::IncompleteNotice::checked(&self.path, NOTICE, &notice_id, EXPLANATION.as_bytes())?;",
+    edit("destination", "fs::IncompleteNotice::checked(&self.path, NOTICE, &notice_id, explanation)?;",
          after=stop("notice_checked"))
     edit("fs/windows", "let mut guard = acquire(root, rel, Mode::Output)?;", after=stop("plain_open"))
     edit("fs/windows", "Ok(Self(guard))\n    }\n    pub fn finish(self) -> io::Result<()> {\n"
@@ -170,7 +170,7 @@ class Case:
         cmd = [self.work / ("stops.exe" if stop else "control.exe")]
         if pc and args[:2] not in (("vault", "init"), ("vault", "join")):
             cmd.extend(["--vault", self.root(pc)])
-        env = dict(self.env, KAKIKAKE_HOME=str(self.base / ("home-" + (pc or "check"))))
+        env = dict(self.env, KAKIKAKE_LANG="ja", KAKIKAKE_HOME=str(self.base / ("home-" + (pc or "check"))))
         if stop:
             env["KK_OUTPUT_STOP"] = stop
         proc = subprocess.run([*cmd, *args, "--json"], cwd=self.base, env=env, input=data,

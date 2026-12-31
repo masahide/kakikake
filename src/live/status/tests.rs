@@ -117,7 +117,7 @@ fn only_the_exact_file_version_and_bytes_have_delivery_evidence() {
     assert_eq!(matched["ref"], ID);
     assert_eq!(matched["cloud"]["state"], "sent");
     let changed = compare(&s, "first", b"modified");
-    assert!(!changed.text.contains("送信済み"));
+    assert!(!changed.text.contains("Sent"));
     let changed = json_for(changed, &s, 0);
     no_delivery(&changed);
     assert_eq!(changed["working_copy"]["state"], "unrecorded");
@@ -145,17 +145,24 @@ fn private_edits_and_notices_never_echo_content_or_untrusted_labels() {
         line: 3,
     });
     s.devices.insert(PEER.into(), "unsafe\u{1b}".into());
-    for report in [
-        version(&s, ID).unwrap(),
-        compare(&s, "first", BYTES),
-        overview::snapshot(&s).unwrap(),
+    for (language, line) in [
+        (crate::cli::Language::Ja, "3行目"),
+        (crate::cli::Language::En, "Line 3"),
     ] {
-        let out = format!("{}{}", report.data, report.text);
-        for value in [PATH, "sensitive", "unsafe", "original", "作業室", "自宅"] {
-            assert!(!out.contains(value));
-        }
-        assert!(out.contains(ID));
-        assert!(out.contains("3行目"));
+        language.scope(|| {
+            for report in [
+                version(&s, ID).unwrap(),
+                compare(&s, "first", BYTES),
+                overview::snapshot(&s).unwrap(),
+            ] {
+                let out = format!("{}{}", report.data, report.text);
+                for value in [PATH, "sensitive", "unsafe", "original", "作業室", "自宅"] {
+                    assert!(!out.contains(value));
+                }
+                assert!(out.contains(ID));
+                assert!(out.contains(line));
+            }
+        });
     }
     let reply = json_for(version(&s, ID).unwrap(), &s, 0);
     assert_eq!(reply["cloud"]["state"], "held");
@@ -251,7 +258,7 @@ fn summary_surfaces_review_ids_and_stop_reasons_without_paths_or_raw_errors() {
     let data = json_for(report, &s, 0);
     assert_eq!(data["last_sync_success"], stamp(3000));
     assert_eq!(data["unsent"]["identity_unknown"], 1);
-    assert!(both.contains("保留のため未送信"));
+    assert!(both.contains("Unsent due to holds"));
     assert_eq!(data["coverage"]["last_cloud_check"], stamp(4000));
     assert_eq!(
         data["sync_stop"],
@@ -286,7 +293,7 @@ fn retired_files_are_absent_from_notifications_and_transfer_queues() {
     assert!(matches!(version(&s, ID), Err(Error::NotFound)));
     let report = overview::snapshot(&s).unwrap();
     let both = format!("{}{}", report.data, report.text);
-    for value in [ID, PATH, "4行目"] {
+    for value in [ID, PATH, "Line 4"] {
         assert!(!both.contains(value));
     }
     assert_eq!(
@@ -309,8 +316,8 @@ fn retired_files_are_absent_from_notifications_and_transfer_queues() {
             "git_cache_unverified"
         ])
     );
-    assert!(report.text.contains("配布停止済み"));
-    assert!(report.text.contains("完全削除は未完了"));
+    assert!(report.text.contains("Distribution stopped"));
+    assert!(report.text.contains("Erasure is incomplete"));
 }
 
 #[test]

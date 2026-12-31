@@ -1,11 +1,10 @@
 //! 原本と同期領域の外にだけ新規出力する。上書き指定は設けない。
 use super::{Error, Result, crypto, fs, ledger, model::id, scan};
+use crate::cli::i18n::recovery as msg;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
 pub const NOTICE: &str = ".Kakikake-出力未完了.txt";
-pub const GUIDANCE: &str = "中断時に .Kakikake-出力未完了.txt があれば未完了です。指定先に平文が残る場合があります。元のファイルを残し、新しい場所でやり直してください。\n";
-const EXPLANATION: &str = "このフォルダの出力は完了していません。原本と既存の控えを残し、新しい出力先でもう一度実行してください。\r\n";
 
 pub fn ensure_complete(root: &Path) -> Result<()> {
     match std::fs::symlink_metadata(root.join(NOTICE)) {
@@ -93,15 +92,15 @@ impl Destination {
         let _registry = ledger::guard_output(&self.path)?;
         // 指定先の名前が現れる前に未完了表示を用意する。ここで中断した
         // 一時先には案内以外の平文を一字も書かない。
+        let explanation = msg::incomplete_notice().as_bytes();
         let (directory_id, notice_id) = self.prepare_directory(|stage| {
             let mut marker = fs::create(stage, NOTICE)?;
-            marker.write_checked(&[], EXPLANATION.as_bytes(), false)?;
+            marker.write_checked(&[], explanation, false)?;
             Ok(marker.identity().to_owned())
         })?;
         let _directory = fs::PinnedDir::checked(&self.path, &directory_id)?;
         crypto::check_private_dir(&self.path)?;
-        let notice =
-            fs::IncompleteNotice::checked(&self.path, NOTICE, &notice_id, EXPLANATION.as_bytes())?;
+        let notice = fs::IncompleteNotice::checked(&self.path, NOTICE, &notice_id, explanation)?;
         let mut out = Plaintext {
             root: &self.path,
             files: vec![],

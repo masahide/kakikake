@@ -1,3 +1,4 @@
+mod i18n;
 #[path = "../live/mod.rs"]
 mod live;
 mod output;
@@ -5,6 +6,7 @@ mod output;
 mod tests;
 
 use clap::{Args, Parser, Subcommand, error::ErrorKind};
+use i18n::Language;
 use std::ffi::OsString;
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -19,6 +21,8 @@ pub struct Output {
 struct Cli {
     #[arg(long, global = true)]
     json: bool,
+    #[arg(long, global = true, value_enum)]
+    lang: Option<Language>,
     #[arg(long, global = true)]
     vault: Option<std::path::PathBuf>,
     #[command(subcommand)]
@@ -96,10 +100,10 @@ struct LogFilters {
 }
 
 pub fn run(args: Vec<OsString>) -> Output {
-    dispatch(args, None)
+    dispatch(args, None, Language::detect())
 }
 
-fn dispatch(args: Vec<OsString>, served: Option<live::Served<'_>>) -> Output {
+fn dispatch(args: Vec<OsString>, served: Option<live::Served<'_>>, default: Language) -> Output {
     // clapがサブコマンド前後のグローバル引数を統合する前に重複を拒否する。
     let options = args.iter().take_while(|arg| *arg != "--");
     let json_count = options.clone().filter(|arg| *arg == "--json").count();
@@ -109,36 +113,43 @@ fn dispatch(args: Vec<OsString>, served: Option<live::Served<'_>>) -> Output {
         .count();
     let json = json_count != 0;
     let name = command_name(args.iter().map(|a| a.as_os_str()));
-    if json_count > 1 || vault_count > 1 {
-        return live::Error::Invalid.output(name, json);
-    }
-    let parsed = Cli::try_parse_from(
-        std::iter::once(OsString::from("kakikake")).chain(args.iter().cloned()),
-    );
-    let cli = match parsed {
-        Ok(cli) => cli,
-        Err(e) if e.kind() == ErrorKind::DisplayHelp => return live::help(name, json),
-        // clap の診断には入力した検索語やパスが含まれるので、固定文で返す。
-        Err(_) => return live::Error::Invalid.output(name, json),
+    // clap は --help で解析を打ち切るため、ヘルプや引数エラーの言語も先に決める。
+    let Ok(lang) = Language::option(options) else {
+        return default.scope(|| live::Error::InvalidLanguage.output(name, json));
     };
-    let Some(command) = cli.command else {
-        return live::help(name, cli.json);
-    };
-    if json != cli.json {
-        return live::Error::Invalid.output(name, json);
-    }
-    live::run(cli.vault, command, &args, served, cli.json).unwrap_or_else(|e| e.output(name, json))
+    lang.unwrap_or(default).scope(|| {
+        if json_count > 1 || vault_count > 1 {
+            return live::Error::Invalid.output(name, json);
+        }
+        let parsed = Cli::try_parse_from(
+            std::iter::once(OsString::from("kakikake")).chain(args.iter().cloned()),
+        );
+        let cli = match parsed {
+            Ok(cli) => cli,
+            Err(e) if e.kind() == ErrorKind::DisplayHelp => return live::help(name, json),
+            // clap の診断には入力した検索語やパスが含まれるので、固定文で返す。
+            Err(_) => return live::Error::Invalid.output(name, json),
+        };
+        let Some(command) = cli.command else {
+            return live::help(name, cli.json);
+        };
+        if json != cli.json || lang != cli.lang {
+            return live::Error::Invalid.output(name, json);
+        }
+        live::run(cli.vault, command, &args, served, cli.json)
+            .unwrap_or_else(|e| e.output(name, json))
+    })
 }
 
-// ヘルプとエラーには既知のコマンド名だけを使い、--vault の値を誤認しない。
+// ヘルプとエラーには既知のコマンド名だけを使い、グローバル引数の値を誤認しない。
 fn command_name<'a>(mut args: impl Iterator<Item = &'a std::ffi::OsStr>) -> &'static str {
     while let Some(arg) = args.next() {
         match arg.to_str() {
-            Some("--vault") => {
+            Some("--vault" | "--lang") => {
                 args.next();
             }
             Some("--json") => (),
-            Some(value) if value.starts_with("--vault=") => (),
+            Some(value) if value.starts_with("--vault=") || value.starts_with("--lang=") => (),
             Some("log") => return "log",
             Some("search") => return "search",
             Some("show") => return "show",

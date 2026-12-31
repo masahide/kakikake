@@ -9,6 +9,7 @@ use super::{
     model::{self, id},
     sync,
 };
+use crate::cli::i18n::watch as msg;
 use logs::{Event as Activity, Network, Recorder, Trigger};
 use notify::{Event, EventKind, RecursiveMode, Watcher, event::ModifyKind};
 use serde::{Deserialize, Serialize};
@@ -55,6 +56,9 @@ impl Watch {
 struct Request {
     ticket: String,
     args: Vec<String>,
+    // 起動時の環境ではなく、呼び出し元が選んだ言語で応答する。
+    #[serde(default)]
+    language: cli::Language,
     stdin: Option<String>,
     stop: bool,
 }
@@ -78,6 +82,7 @@ fn send(dir: &Path, args: Vec<String>, input: Option<&str>, stop: bool) -> Resul
     let request = Request {
         ticket: ticket.clone(),
         args,
+        language: cli::i18n::current(),
         stdin: input.map(String::from),
         stop,
     };
@@ -104,18 +109,18 @@ fn answer(json: bool, active: bool) -> Output {
         json,
         json!({"running":active}),
         if active {
-            "自動記録は実行中です。\n"
+            msg::active()
         } else {
-            "自動記録は停止しています。\n"
+            msg::inactive()
         }
         .to_string(),
     )
 }
 
 fn stopped(json: bool, complete: bool) -> Output {
-    let mut message = "自動記録は停止しています。\n".to_string();
+    let mut message = msg::inactive().to_string();
     if !complete {
-        message.push_str("終了時に確認できなかった変更があります。作業フォルダとファイルを確認し、scan を実行してください。\n");
+        message.push_str(msg::incomplete());
     }
     success(
         "watch",
@@ -215,6 +220,7 @@ fn process(
             input: req.stdin.as_deref(),
             gap,
         }),
+        req.language,
     ))
 }
 // None は全件照合。ファイル名は必ず作業フォルダからの相対パスに直す。

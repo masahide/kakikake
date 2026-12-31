@@ -2,6 +2,8 @@
 
 [全体設計](./design.md) ／ [Rustの実装設計](./rust-design.md) ／ [型とER図](./data-model.md) ／ [CLI仕様](./cli-spec.md) ／ [同期](./sync-protocol.md)
 
+[実行できる操作と制限](./live-vault.md) ／ [Windowsでの検証結果](./live-validation.md)。以下は復元や完全削除まで含めた設計で、試作では常駐が停止中でも `scan`・`add`・`sync` を単発で実行できる。
+
 ファイルへの追記が終わった直後、SQLiteに成功を記録する前にPCが止まることがある。再起動して追記をやり直すと、同じ行が二つ残りかねない。そこでファイルを変更する前に予定を記録し、復旧時はその予定と手元のファイルを照合する。
 
 ## 記録の分担

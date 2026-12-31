@@ -1,0 +1,239 @@
+use super::super::Output;
+use serde_json::{Value, json};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Error {
+    Io,
+    Invalid,
+    Cursor,
+    Locked,
+    Withheld,
+    Corrupt,
+    NeedInput,
+    Confirm,
+    InDoubt,
+    NotFound,
+    Path,
+    Stale,
+    Conflict,
+    Exists,
+    Reused,
+    Busy,
+    Offline,
+    Paused,
+    Quota,
+    Auth,
+    Raced,
+    Scope,
+    Limit,
+    Partial,
+    InvalidRoot,
+    NotReady,
+    NoVault,
+}
+pub type Result<T> = std::result::Result<T, Error>;
+
+impl Error {
+    pub fn info(self) -> (u8, &'static str, &'static str) {
+        match self {
+            Self::Io => (
+                1,
+                "io_error",
+                "ファイルか管理領域を確認できません。保存先と権限を確認してください。",
+            ),
+            Self::InDoubt => (
+                1,
+                "io_error",
+                "書き込み結果が未確認です。再度追記せず、status で保留を確認してください。",
+            ),
+            Self::Busy => (
+                1,
+                "io_error",
+                "別の処理が実行中です。少し待ってから再試行してください。",
+            ),
+            Self::Invalid => (
+                2,
+                "invalid_argument",
+                "引数またはパスが正しくありません。--help で指定方法を確認してください。",
+            ),
+            Self::Cursor => (
+                2,
+                "invalid_cursor",
+                "この続きは使えません。最初から取得してください。",
+            ),
+            Self::NoVault => (
+                2,
+                "invalid_argument",
+                "vault init または vault join で準備し、--vault で対象を指定してください。",
+            ),
+            Self::InvalidRoot => (
+                4,
+                "access_denied",
+                "登録時と同じフォルダか確認できません。ファイルの変更と同期を停止しました。",
+            ),
+            Self::NotFound => (3, "ref_not_found", "このPCでは指定の版が見つかりません。"),
+            Self::Path => (3, "path_not_found", "指定のファイルが見つかりません。"),
+            Self::Locked => (
+                4,
+                "vault_locked",
+                "管理領域の保護または暗号化キーを確認できません。",
+            ),
+            Self::Corrupt => (
+                4,
+                "verification_failed",
+                "保存形式、キーまたは暗号文を検証できません。上書きせず停止しました。",
+            ),
+            Self::Withheld => (
+                4,
+                "content_withheld",
+                "認証情報の可能性があるため、表示や送信、追記を止めました。",
+            ),
+            Self::NeedInput => (
+                5,
+                "needs_input",
+                "対象や保存先の指定が必要です。--help で設定手順を確認してください。",
+            ),
+            Self::Scope => (
+                5,
+                "needs_input",
+                "対象を確認してください。既存ファイルの取り込みには --include-existing、GitHubには --private を明示します。",
+            ),
+            Self::Confirm => (
+                5,
+                "confirmation_required",
+                "変更案を確認してください。--preview で新しい確認IDを取得できます。",
+            ),
+            Self::Stale => (
+                6,
+                "stale_ref",
+                "手元の内容か現在の版が変わりました。status で再確認してください。",
+            ),
+            Self::Conflict => (
+                6,
+                "conflict",
+                "競合または判断を保留した変更があります。status で確認してください。",
+            ),
+            Self::Exists => (
+                6,
+                "already_exists",
+                "同じ名前のファイルまたは設定がすでにあります。",
+            ),
+            Self::Reused => (
+                6,
+                "request_id_reused",
+                "同じリクエストIDに異なる入力が指定されました。",
+            ),
+            Self::Offline => (
+                7,
+                "sync_unavailable",
+                "同期先を確認できません。手元の記録を保持し、接続回復後に再試行します。",
+            ),
+            Self::Auth => (
+                7,
+                "auth_expired",
+                "同期先の認証または権限を確認してから再試行してください。",
+            ),
+            Self::Quota => (
+                7,
+                "quota_exceeded",
+                "保存先の容量または割り当てを確認してください。",
+            ),
+            Self::Raced => (
+                7,
+                "sync_unavailable",
+                "同期先の一覧が変わりました。新しい一覧を取得して再試行してください。",
+            ),
+            Self::Paused => (
+                7,
+                "sync_paused",
+                "同期は停止中です。範囲を確認して sync resume で再開してください。",
+            ),
+            Self::Limit => (
+                7,
+                "limit_exceeded",
+                "安全に扱える大きさまたは暗号化回数の上限に達しました。",
+            ),
+            Self::Partial => (
+                8,
+                "partial_result",
+                "一部の記録を確認できませんでした。status で保留を確認してください。",
+            ),
+            Self::NotReady => (
+                5,
+                "needs_input",
+                "初期設定が中断されています。vault retry で同じ設定を再確認してください。",
+            ),
+        }
+    }
+    pub fn output(self, cmd: &str, as_json: bool) -> Output {
+        let (code, key, msg) = self.info();
+        let mut out = success(
+            cmd,
+            as_json,
+            json!({"error":{"code":key,"message":msg}}),
+            String::new(),
+        );
+        out.code = code;
+        if !as_json {
+            out.stderr = format!("{msg}（{key}）\n");
+        }
+        out
+    }
+}
+impl From<std::io::Error> for Error {
+    fn from(e: std::io::Error) -> Self {
+        match e.kind() {
+            std::io::ErrorKind::AlreadyExists => Self::Exists,
+            std::io::ErrorKind::InvalidInput => Self::Invalid,
+            _ => Self::Io,
+        }
+    }
+}
+impl From<rusqlite::Error> for Error {
+    fn from(_: rusqlite::Error) -> Self {
+        Self::Io
+    }
+}
+impl From<serde_json::Error> for Error {
+    fn from(_: serde_json::Error) -> Self {
+        Self::Corrupt
+    }
+}
+impl From<super::crypto::CryptoError> for Error {
+    fn from(e: super::crypto::CryptoError) -> Self {
+        use super::crypto::CryptoError;
+        match e {
+            CryptoError::Invalid => Self::Corrupt,
+            CryptoError::Io => Self::Io,
+            CryptoError::Locked => Self::Locked,
+        }
+    }
+}
+
+pub fn success(command: &str, as_json: bool, data: Value, text: String) -> Output {
+    let stdout = if as_json {
+        let mut base = json!({"command":command,"schema_version":1,"demo":false,"items":[],"coverage":{"scope":"local_vault","last_cloud_check":null,"exclusions":[],"issues":[]}});
+        if let Some(obj) = data.as_object() {
+            base.as_object_mut().unwrap().extend(obj.clone());
+        }
+        format!("{base}\n")
+    } else {
+        text
+    };
+    Output {
+        stdout,
+        stderr: String::new(),
+        code: 0,
+    }
+}
+pub fn safe(s: &str) -> String {
+    s.chars()
+        .map(|c| {
+            if c.is_control() || matches!(c,'\u{2028}'..='\u{202e}'|'\u{2066}'..='\u{2069}') {
+                '�'
+            } else {
+                c
+            }
+        })
+        .collect()
+}

@@ -5,7 +5,10 @@ use std::process::{Command, Output};
 use serde_json::Value;
 
 fn run(args: &[&str], expected: i32) -> Output {
+    // A test without --demo must never open a user's registered work folder.
+    let isolated = tempfile::tempdir().unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_kakikake"))
+        .env("KAKIKAKE_HOME", isolated.path())
         .args(args)
         .output()
         .expect("launch kakikake");
@@ -34,6 +37,20 @@ fn json(args: &[&str], expected: i32) -> Value {
 
 fn text(args: &[&str]) -> String {
     String::from_utf8(run(args, 0).stdout).expect("UTF-8 text")
+}
+
+#[test]
+fn no_vault_or_demo_is_selected_implicitly_in_a_fresh_install() {
+    let no_demo = json(&["log", "yesterday"], 2);
+    assert_eq!(no_demo["demo"], false);
+    assert_eq!(no_demo["items"], serde_json::json!([]));
+    let no_demo = run(&["show", "--", "--demo", "--json"], 2);
+    assert!(no_demo.stdout.is_empty());
+    assert!(
+        String::from_utf8(no_demo.stderr)
+            .unwrap()
+            .contains("invalid_argument")
+    );
 }
 
 #[test]

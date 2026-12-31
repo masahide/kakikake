@@ -1,0 +1,383 @@
+mod apply;
+mod catalog;
+mod transfer;
+use super::{
+    super::Output,
+    Error, Result,
+    crypto::Key,
+    error::success,
+    ledger::{self, Vault},
+    model::*,
+    resolve,
+    storage::{Backend, Head, Remote},
+};
+use catalog::Catalog;
+use serde_json::json;
+use std::{path::Path, time::Duration};
+
+#[derive(clap::Args)]
+pub struct Sync {
+    #[command(subcommand)]
+    action: Option<Action>,
+}
+#[derive(clap::Subcommand)]
+enum Action {
+    Pause,
+    Resume,
+    Resolve(resolve::Options),
+}
+impl Sync {
+    pub fn needs_stdin(&self) -> bool {
+        matches!(&self.action,Some(Action::Resolve(r)) if r.stdin)
+    }
+}
+#[derive(Default)]
+struct Stats {
+    received: usize,
+    sent: usize,
+    applied: usize,
+    conflicts: usize,
+    incomplete: bool,
+}
+
+pub fn command(root: &Path, args: Sync, input: Option<&str>, json: bool) -> Result<Output> {
+    let dir = ledger::directory(root)?;
+    let _lease = ledger::lease(&dir, "sync.lock", Duration::from_secs(10))?;
+    if let Some(Action::Resolve(opts)) = args.action {
+        return resolve::run(root, opts, input, json);
+    }
+    if let Some(action) = args.action {
+        let mut v = Vault::open(root)?;
+        if v.state.initializing.is_some() {
+            return Err(Error::NotReady);
+        }
+        if v.state.settings.remote.is_none() {
+            return Err(Error::NeedInput);
+        }
+        let pause = matches!(action, Action::Pause);
+        if v.state.settings.paused != pause {
+            v.state.settings.paused = pause;
+            v.state.settings.generation += 1;
+            v.state.epoch = id()?;
+            v.save()?;
+        }
+        if pause {
+            return Ok(success(
+                "sync",
+                json,
+                json!({"paused":true}),
+                "同期を停止しました。ローカルでの記録は続けられます。\n".to_string(),
+            ));
+        }
+    }
+    let stats = sync_locked(root, false)?;
+    let msg = format!(
+        "送信 {}件　受信 {}件　反映 {}件　競合 {}件\n",
+        stats.sent, stats.received, stats.applied, stats.conflicts
+    );
+    let mut payload = json!({"sent":stats.sent,"received":stats.received,"applied":stats.applied,"conflicts":stats.conflicts,"paused":false});
+    if stats.incomplete {
+        let (code, key, note) = Error::Partial.info();
+        payload["error"] = json!({"code":key,"message":note});
+        let mut out = success("sync", json, payload, msg);
+        out.code = code;
+        if !json {
+            out.stderr = format!("{note}\n");
+        }
+        return Ok(out);
+    }
+    Ok(success("sync", json, payload, msg))
+}
+pub fn background(root: &Path) -> Result<()> {
+    let dir = ledger::directory(root)?;
+    let _lease = ledger::lease(&dir, "sync.lock", Duration::ZERO)?;
+    sync_locked(root, false).map(|_| ())
+}
+pub fn start(root: &Path) -> Result<()> {
+    let dir = ledger::directory(root)?;
+    let _lease = ledger::lease(&dir, "sync.lock", Duration::ZERO)?;
+    sync_locked(root, true).map(|_| ())
+}
+pub fn verify_join(home: &Path, remote: &Remote, vault: &str, key: &Key) -> Result<()> {
+    let cache = home.join("join").join(vault);
+    ledger::private_tree(&cache)?;
+    let mut backend = remote.open(&cache)?;
+    let head = backend.head()?.ok_or(Error::NotFound)?;
+    let cat = Catalog::decode(vault, key, &head)?;
+    cat.verify(&mut backend, &head, None)
+}
+
+fn sync_locked(root: &Path, initial: bool) -> Result<Stats> {
+    let (remote, dir, key, init, vault, device, incomplete) = {
+        let mut v = Vault::open(root)?;
+        if v.state.settings.paused {
+            return Err(Error::Paused);
+        }
+        let init = v.state.initializing;
+        if initial != init.is_some() {
+            return Err(if initial {
+                Error::Invalid
+            } else {
+                Error::NotReady
+            });
+        }
+        let remote = v.state.settings.remote.clone().ok_or(Error::NeedInput)?;
+        v.recover()?;
+        let stats = v.scan()?;
+        (
+            remote,
+            v.dir,
+            v.shared,
+            init,
+            v.state.vault,
+            v.state.device,
+            stats.incomplete,
+        )
+    };
+    let run = || -> Result<Stats> {
+        let mut backend = remote.open(&dir)?;
+        let mut stats = Stats {
+            incomplete,
+            ..Stats::default()
+        };
+        for _ in 0..4 {
+            let mut cycle = Cycle {
+                backend: &mut backend,
+                key: &key,
+                vault: &vault,
+                device: &device,
+                initial: init,
+            };
+            match cycle.perform(root, &mut stats) {
+                Err(Error::Raced) => continue,
+                Err(e) => return Err(e),
+                Ok(()) => return Ok(stats),
+            }
+        }
+        Err(Error::Raced)
+    };
+    let result = run();
+    if let Err(e) = &result
+        && let Ok(mut v) = Vault::open(root)
+    {
+        v.state.sync.failed = Some((now(), e.info().1.into()));
+        v.save()?;
+    }
+    result
+}
+
+struct Cycle<'a> {
+    backend: &'a mut Backend,
+    key: &'a Key,
+    vault: &'a str,
+    device: &'a str,
+    initial: Option<bool>,
+}
+impl Cycle<'_> {
+    fn perform(&mut self, root: &Path, stats: &mut Stats) -> Result<()> {
+        let mut current = self.backend.head()?;
+        let mut c = if let Some(ref head) = current {
+            let c = Catalog::decode(self.vault, self.key, head)?;
+            if self.initial == Some(false) && !c.devices.contains_key(self.device) {
+                return Err(Error::Exists);
+            }
+            let mut v = Vault::open(root)?;
+            c.verify(self.backend, head, Some(&v.state))?;
+            c.note(&mut v.state, head)?;
+            v.save()?;
+            c
+        } else {
+            if self.initial != Some(false) || Vault::open(root)?.state.sync.revision.is_some() {
+                return Err(Error::Corrupt);
+            }
+            Catalog::empty(self.vault.into())
+        };
+        let mut changed = false;
+        if !c.devices.contains_key(self.device) {
+            let v = Vault::open(root)?;
+            c.devices
+                .insert(self.device.to_string(), v.state.device_name().to_owned());
+            changed = true;
+        }
+        if current.is_none() && matches!(self.backend, Backend::Gcs(_)) {
+            // 予約オブジェクトを作成する前に一覧の初期世代を条件付きで確保する。
+            Vault::open(root)?.reserve_shared(1)?;
+            current = Some(publish(self.backend, &mut c, self.key, None)?);
+            let mut v = Vault::open(root)?;
+            c.note(&mut v.state, current.as_ref().unwrap())?;
+            v.save()?;
+            changed = false;
+        }
+        if let Some(ref head) = current {
+            stats.received += transfer::receive(root, self.backend, &c, head)?;
+        }
+        {
+            let v = Vault::open(root)?;
+            changed |= transfer::collect_receipts(&v, &mut c)?;
+            // 応答を失った配布停止の公開を失効させてから書き込みを再開する。
+            // ここで状態を読むだけでは、以前の条件付き更新がまだ成功し得る。
+            changed |= !v.state.sync.stopping.is_empty();
+            changed |= !v.state.sync.reservations.is_empty();
+        }
+        let sent = transfer::send(root, self.backend, &mut c, current.as_ref())?;
+        if changed || sent != 0 {
+            {
+                let v = Vault::open(root)?;
+                v.check_root()?;
+                for o in c.entries.iter().rev().take(sent) {
+                    let e = v.state.entry(&o.h.id).ok_or(Error::Corrupt)?;
+                    if !transfer::eligible(&v.state, e) {
+                        return Err(Error::Raced);
+                    }
+                }
+            }
+            let next = publish(self.backend, &mut c, self.key, current.as_ref())?;
+            stats.sent += sent;
+            let mut v = Vault::open(root)?;
+            c.note(&mut v.state, &next)?;
+            v.state.sync.stopping.clear();
+            v.save()?;
+        }
+        transfer::cancel_unused(root, self.backend, &c)?;
+        let mut v = Vault::open(root)?;
+        v.recover()?;
+        apply::run(&mut v, stats)?;
+        v.state.initializing = None;
+        v.state.sync.last_success = Some(now());
+        v.state.sync.failed = None;
+        v.save()
+    }
+}
+
+fn publish(backend: &mut Backend, c: &mut Catalog, key: &Key, base: Option<&Head>) -> Result<Head> {
+    c.sequence += 1;
+    c.parent = base.map(|h| h.revision.clone());
+    let data = c.encode(key)?;
+    let revision = backend.publish(c.parent.as_deref(), &data, &c.objects())?;
+    if let Backend::Gcs(g) = backend {
+        let stored = g.read("head", &revision)?;
+        if data != stored {
+            return Err(Error::Corrupt);
+        }
+    }
+    Ok(Head { revision, data })
+}
+
+// 削除の登録を先に条件付きで行う。Git の過去のコミットや端末の原本の物理消去は別問題。
+pub fn purge(
+    root: &Path,
+    reference: &str,
+    preview: bool,
+    confirm: Option<&str>,
+    json: bool,
+) -> Result<Output> {
+    let dir = ledger::directory(root)?;
+    let _lease = ledger::lease(&dir, "sync.lock", Duration::from_secs(4))?;
+    let (remote, file, vault, key) = {
+        let v = Vault::open(root)?;
+        if v.state.settings.paused {
+            return Err(Error::Paused);
+        }
+        let file = v.visible_header(reference)?.file.clone();
+        (
+            v.state.settings.remote.ok_or(Error::NeedInput)?,
+            file,
+            v.state.vault,
+            v.shared,
+        )
+    };
+    let mut b = remote.open(&dir)?;
+    let head = b.head()?.ok_or(Error::NotFound)?;
+    let mut c = Catalog::decode(&vault, &key, &head)?;
+    let mut v = Vault::open(root)?;
+    c.verify(&mut b, &head, Some(&v.state))?;
+    let count = c.entries.iter().filter(|e| e.h.file == file).count();
+    if count == 0 {
+        return Err(Error::NotFound);
+    }
+    // 別のPCが公開した未取得の版を、手元で内容を確認する前に配布停止しない。
+    if c.entries
+        .iter()
+        .any(|o| o.h.file == file && v.state.entry(&o.h.id).is_none())
+    {
+        return Err(if preview {
+            Error::Stale
+        } else {
+            Error::Confirm
+        });
+    }
+    v.recover()?;
+    if v.state.pending(&file) || v.state.sync.stopping.contains(&file) {
+        return Err(Error::InDoubt);
+    }
+    if v.state.waiting(&file)
+        || v.state.candidates.contains_key(&file)
+        || v.state.missing.contains(&file)
+        || v.state.holds.contains_key(&file)
+        || v.state
+            .versions
+            .iter()
+            .any(|e| e.h.file == file && e.sent.is_none())
+    {
+        return Err(Error::Conflict);
+    }
+    // 通知に先行した編集、問題のある置換、未公開の分岐を隠さない。
+    let bound = v.state.bindings.get(&file).ok_or(Error::Stale)?;
+    let heads = v.head_set(&file)?;
+    if heads != bound.bases {
+        return Err(Error::Stale);
+    }
+    if bound.absent {
+        match super::fs::read(root, &bound.path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            _ => return Err(Error::Stale),
+        }
+    } else {
+        v.check_binding(bound)?;
+    }
+    let binding = digest(&serde_json::to_vec(&(
+        &file,
+        &head.revision,
+        heads,
+        bound,
+        &v.state.settings,
+    ))?);
+    if preview {
+        v.reserve_ticket()?;
+        let token = v.preview("purge", &binding)?;
+        return Ok(success(
+            "vault",
+            json,
+            json!({"file_id":file,"versions":count,"confirmation_id":token,"erased":false}),
+            format!(
+                "このファイルの公開済み{count}版の配布を停止します。各PCの原本と保存先の履歴は残ります。\n確認ID  {token}\n"
+            ),
+        ));
+    }
+    v.confirm("purge", &binding, confirm.ok_or(Error::Confirm)?)?;
+    // 送信中も他のファイルは編集可能。応答を受けるまではこのIDだけを凍結。
+    v.state.sync.stopping.insert(file.clone());
+    v.state.epoch = id()?;
+    v.reserve_shared(1)?;
+    drop(v);
+    c.retired.insert(file.clone());
+    c.entries.retain(|o| {
+        if o.h.file == file {
+            c.receipts.remove(&o.h.id);
+            false
+        } else {
+            true
+        }
+    });
+    let result = publish(&mut b, &mut c, &key, Some(&head))?;
+    let mut v = Vault::open(root)?;
+    c.note(&mut v.state, &result)?;
+    v.state.sync.stopping.remove(&file);
+    v.save()?;
+    Ok(success(
+        "vault",
+        json,
+        json!({"file_id":file,"stopped":true,"erased":false}),
+        "配布停止を登録しました。原本や同期先の履歴は残っており、完全消去は未完了です。\n".into(),
+    ))
+}

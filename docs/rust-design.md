@@ -8,7 +8,11 @@
 
 ## モジュールと処理の分担
 
-WindowsのローカルNTFSを対象に、[Rust 2024 Edition](https://doc.rust-lang.org/edition-guide/rust-2024/index.html) と[安定版ツールチェーン](../rust-toolchain.toml)を使う。[一つのCargoパッケージ](../Cargo.toml)の [`lib.rs`](../src/lib.rs) が履歴・閲覧方針・読み取りを公開し、[`main.rs`](../src/main.rs) が [`kakikake.exe` のデモ](./read-demo.md)を起動する。デモの入力は固定した架空の記録で、メモリ上の読み取り処理は実行時のPCやユーザーのファイルに依存しない。常駐用の起動経路や永続化など、次の配置には今後の計画も含む。[`probes/`](../probes/) はPythonによる検証用だ。
+WindowsのローカルNTFSを対象に、[Rust 2024 Edition](https://doc.rust-lang.org/edition-guide/rust-2024/index.html) と[安定版ツールチェーン](../rust-toolchain.toml)を使う。[一つのCargoパッケージ](../Cargo.toml)の [`lib.rs`](../src/lib.rs) が履歴・閲覧方針・読み取りを公開する。[`main.rs`](../src/main.rs) が [`cli`](../src/cli/mod.rs) から [実ファイル版](./live-vault.md) と [読み取りデモ](./read-demo.md) を切り替える。デモは固定した架空の記録を使う。
+
+今の試作では [`live/watch.rs`](../src/live/watch.rs) が監視と定期照合、[`live/ipc.rs`](../src/live/ipc.rs) が本人用の名前付きパイプを担当する。常駐停止中は呼び出したプロセス内で同じ [台帳](../src/live/ledger.rs) と [書き込み処理](../src/live/writer.rs) を使う。ファイル操作を含む更新はVaultごとの排他ファイルで直列化する。[同期処理](../src/live/sync.rs) は別の排他を持ち、受信、配布、[原本への反映](../src/live/sync/apply.rs) を分ける。保存先固有の処理は [Git](../src/live/storage/git.rs) と [GCS](../src/live/storage/gcs.rs) に置く。
+
+以下の表と起動の流れは今後の分割案も含む。[`probes/`](../probes/) はPythonによる検証用だ。
 
 | `src/` 内の担当 | 引き受ける処理 | 境界 |
 | --- | --- | --- |
@@ -204,7 +208,7 @@ publish(&GcsBackend, git_head);
 rtk proxy rustdoc --edition=2024 --test docs/rust-design.md
 ```
 
-`rtk proxy` はこの環境のラッパーなので、RTKを使わない場合は省ける。設計例に加え、Cargoでは[履歴の組み合わせ](../tests/history_contract.rs)と[CLIを毎回起動して原文までたどる試験](../tests/cli_read.rs)も実行する。試作の進捗は[作業票](./current-iteration.md#進行記録)に残す。以下は[実装の順序](./implementation.md#実装の分割)に沿った確認項目だ。
+`rtk proxy` はこの環境のラッパーなので、RTKを使わない場合は省ける。設計例に加え、Cargoでは[履歴の組み合わせ](../tests/history_contract.rs)と[CLIを毎回起動して原文までたどる試験](../tests/cli_read.rs)、[実ファイルの常駐・追記・同期試験](../tests/live.rs)も実行する。試作の進捗は[作業票](./current-iteration.md#進行記録)に残す。以下は[実装の順序](./implementation.md#実装の分割)に沿った確認項目だ。
 
 | 段階 | Rust版で確認すること | 参照する検証 |
 | --- | --- | --- |

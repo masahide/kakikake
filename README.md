@@ -22,7 +22,27 @@ Kakikake は普段の作業で残ったファイルから、中断した仕事�
 
 同期先はGoogle Cloud Storageか[GitHubの非公開リポジトリ](./docs/github-storage.md)を選びます。GitHubではKakikakeがGitコマンドを実行します。過去のコミットには暗号文が残るため、完全削除の確認が必要な場合はGitHubを選ばないでください。
 
-## 現在の開発状況
+## 実ファイルで試す
+
+**Windows のローカル NTFS で、常駐記録、追記、暗号化同期を使える試作版です。** まずは新しいフォルダで試してください。登録済みのフォルダを複数使う場合は、操作ごとに `--vault` で選べます。
+
+```powershell
+rtk proxy cargo build --release --locked
+$kk = (Resolve-Path .\target\release\kakikake.exe).Path
+$notes = Join-Path $HOME ("Kakikake-" + [guid]::NewGuid().ToString("N"))
+& $kk vault init $notes --device "自宅" --default "調査.md"
+& $kk --vault $notes watch start
+& $kk --vault $notes add "商品名の長さを調べた"
+& $kk --vault $notes add "次は値段が見えるか確かめる"
+& $kk --vault $notes log
+& $kk --vault $notes watch stop
+```
+
+この例では同期先を設定しないので、履歴はこのPCだけに残ります。常駐中はエディタからの保存も記録します。一度も保存していない入力や、短時間で上書きされたすべての途中状態は残せません。
+
+**複数のPCで使う場合は最初の `vault init` で同期先を指定します。** [実ファイル版の使い方](./docs/live-vault.md)に、GitHub の専用非公開リポジトリ、ローカルの bare Git、Google Cloud Storage の設定と2台目の参加手順をまとめました。作業フォルダには通常の原本が残ります。同期用キーの控えは別に保管してください。
+
+## デモで試す
 
 **答えを知らずに試すには、[昨日の続きを探す課題](./docs/practice.md)を開いてください。** このページの例とは別の記録を用意しました。仕事の名前を思い出せない朝を想定し、原文をたどって次の一手を選べます。
 
@@ -38,9 +58,9 @@ rtk proxy cargo run --locked -- --demo show r2 --lines 2-2
 
 [保存した内容がどこまで届いたか](./docs/read-demo.md#いまの内容はどこまで届いたか)は `status` で確認できます。前の版が送信済みでも、新しい変更は未記録かもしれません。記録、クラウドへの送信、別のPCでの受信を分けて確かめられます。
 
-デモは実際のファイルの記録・変更やクラウドとの通信を行いません。上で説明した常駐記録や暗号化同期は今後の開発項目です。
+デモは実際のファイルの記録・変更やクラウドとの通信を行いません。
 
-[Pythonによる技術検証](./docs/verification.md)ではWindows PC 1台に2台分の環境を作り、架空のメモを往復させました。自動テスト94件がすべて成功しました。Rustでの往復、実際の2台での同期、仕事を再開しやすくなるかはこれから確かめます。
+[Pythonによる技術検証](./docs/verification.md)に続き、[Rust版の検証](./docs/live-validation.md)では、Windows PC 1台に複数の作業環境を作り、架空のメモを往復させました。物理的に別のPC間の動作と、仕事を再開しやすくなるかは引き続き検証します。
 
 ## Rustの開発環境
 
@@ -55,7 +75,7 @@ rtk proxy cargo test --locked
 
 `rtk proxy` はこの環境のラッパーです。RTKを使わない場合は省けます。Windowsでrustupを導入した直後に `cargo` が見つからないときは、PowerShellを開き直すか、上の `cargo` を `"$HOME\.cargo\bin\cargo.exe"` に置き換えて実行してください。
 
-[ライブラリ](./src/lib.rs)と[デモCLI](./src/main.rs)のビルドとテストには、Python、実際のメモ、クラウドの認証情報は不要です。[Pythonの検証手順](./docs/verification.md#再実行する)は別にあります。
+[ライブラリ](./src/lib.rs)と[CLI](./src/main.rs)のテストでは、実際のメモやクラウドの認証情報を使いません。Windows での全件実行には Git for Windows、ローカル NTFS の一時領域、名前付きパイプとループバック通信が必要です。[Pythonの検証手順](./docs/verification.md#再実行する)は別にあります。
 
 ## 設計書
 
@@ -63,7 +83,8 @@ rtk proxy cargo test --locked
 
 | 確かめたいこと | 読む箇所 |
 | --- | --- |
-| どのように開発を進めるか | [外ループ・内ループと担当](./docs/development-loop.md)・[今回の問いと作業票](./docs/current-iteration.md) |
+| 何を誰が判断するか | [開発ループと担当](./docs/development-loop.md)・[今回の判断と未確認点](./docs/current-iteration.md)・[外ループの監視と是正](./docs/outer-observer.md) |
+| セッション間で依頼を渡す | [1タスク1ファイルの手順とひな形](./tasks/README.md)・[引き継ぎの実例](./tasks/outer/001-inner-lead-handover.md) |
 | Rustでどう実装するか | [モジュールと処理の分担](./docs/rust-design.md#モジュールと処理の分担)・[型で守る条件](./docs/rust-design.md#現在の内容と送信結果を結び付ける)・[設計例のテスト](./docs/rust-design.md#設計例のテスト) |
 | どの処理が何を担当するか | [全体構成](./docs/design.md#1台のpcの構成)・[履歴の型](./docs/data-model.md#履歴と読み取りのクラス図)・[同期先の実装](./docs/data-model.md#同期のクラス図) |
 | 何をどこに保存するか | [SQLiteのER図](./docs/data-model.md#ローカルの保存先)・[同期先のデータ構成](./docs/data-model.md#同期先のデータ構成) |

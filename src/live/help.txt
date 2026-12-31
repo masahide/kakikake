@@ -1,0 +1,37 @@
+Kakikake  作業フォルダの変更を記録し、前の版を開く
+
+Windows のローカル NTFS を使います。作業ファイルは通常のファイルです。
+管理領域と送信内容を暗号化します。復元用キーの控えは別の安全な場所に保管してください。
+
+最初の設定
+  kakikake vault init <フォルダ> --device <PC名> [--default <相対パス>]
+  kakikake vault init <フォルダ> --device <PC名> --git <GitHub URL> --private --key-file <新しい控え>
+  kakikake vault join <フォルダ> --device <PC名> --git <同じURL> --private --key-file <控え>
+  GitHub は空の専用リポジトリを非公開で用意し、公開範囲を確認して --private を付けます。
+  --private は利用者による確認です。過去のコミットは残ります。
+  ローカルのベアリポジトリは絶対パスを指定します。GCS は --gcs gs://bucket/prefix です。
+  最初からあるファイルも対象にする場合は --include-existing を付けます。
+  除外は --exclude <相対パス> で指定します。控えは作業フォルダの外に置きます。
+
+対象が複数あるときは --vault <フォルダ> を指定します。すべての操作に --json を付けられます。
+  kakikake watch start | watch status | watch stop
+  kakikake watch [--interval-ms 15000] [--sync-interval-secs 30]  前景で実行
+  kakikake scan                   今すぐ保存内容を記録
+  kakikake log [today|yesterday|YYYY-MM-DD] [--path <フォルダ>] [--file <ID>]
+  kakikake search <語> [--history] [--path <フォルダ>]
+  kakikake show <ID> [--lines 2-5 | --compare current]
+  kakikake add --new <相対パス> <本文>
+  kakikake add --to <ID> --stdin [--request-id <ID>]
+  kakikake add --to <ID> --stdin --preview
+  kakikake add --to <ID> --stdin --confirm <確認ID> --request-id <ID>
+  kakikake status [<ID> | --path <相対パス>]
+  kakikake sync [pause | resume]
+  kakikake sync resolve <保留ID> (--use <版ID> | --stdin | --keep-local | --same | --separate | --delete)
+  kakikake sync resolve <保留ID> --as <空いている相対パス>   同名で未反映の版を別名で保存
+  kakikake sync resolve <保留ID> --cancel   ファイルがない未完了の書き込みを取り消す
+  kakikake vault scope [--default <相対パス>] [--exclude <相対パス>] [--include <相対パス>]
+  kakikake vault scope --send-current <版ID>  除外していた現在の版だけを送信対象に戻す
+  kakikake vault retry            中断した初期設定を再確認
+  kakikake vault purge --file <版ID>   配布停止の登録。完全消去は未完了
+  保留解決・範囲変更・配布停止は --preview の後、同じ条件で --confirm <確認ID> を使います。
+  画像とPDFで検査できるのは名前と一部の平文だけです。画像中の文字や圧縮された本文は読めません。

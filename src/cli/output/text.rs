@@ -24,6 +24,7 @@ pub(super) fn reason_name(code: &str) -> &'static str {
         "not_downloaded" => "このPCに未取得",
         "ref_not_found" => "指定の版をこのPCで確認できません",
         "sync_unverified" => "同期を再確認できませんでした",
+        "sync_paused" => "同期を停止しています",
         _ => "未確認",
     }
 }
@@ -51,16 +52,19 @@ pub(super) fn render(reply: &Reply<'_>) -> Output {
         }
     }
     let text = &mut out.stdout;
-    text.push_str(banner);
+    if reply.demo {
+        text.push_str(banner);
+    }
     if let Some(period) = &reply.range {
         writeln!(text, "対象日  {}", &period.from[..10]).unwrap();
     }
     if let Some(time) = &reply.coverage.last_cloud_check {
         writeln!(
             text,
-            "クラウドの最終確認  {} {}",
+            "クラウドの最終確認  {} {}{}",
             &time[..10],
-            &time[11..16]
+            &time[11..16],
+            offset(reply.demo, time)
         )
         .unwrap();
     }
@@ -91,7 +95,14 @@ pub(super) fn render(reply: &Reply<'_>) -> Output {
         let total: usize = hours.iter().map(|h| h.count).sum();
         writeln!(text, "\nこのPCで確認できた変更  {total}件").unwrap();
         for hour in hours {
-            write!(text, "{}時台  {}件", &hour.hour[11..13], hour.count).unwrap();
+            write!(
+                text,
+                "{}時台{}  {}件",
+                &hour.hour[11..13],
+                offset(reply.demo, &hour.hour),
+                hour.count
+            )
+            .unwrap();
             for sample in &hour.samples {
                 write!(text, "   {}  {}", sample.id, safe(sample.path)).unwrap();
             }
@@ -113,7 +124,7 @@ pub(super) fn render(reply: &Reply<'_>) -> Output {
         writeln!(text, "\n検索結果  {}件（新しい順）", reply.items.len()).unwrap();
     }
     for row in &reply.items {
-        render_row(text, row);
+        render_row(text, row, reply.demo);
     }
     if let Some(token) = &reply.next_cursor {
         let more = if reply.command == "log" {
@@ -130,7 +141,15 @@ pub(super) fn render(reply: &Reply<'_>) -> Output {
     out
 }
 
-fn render_row(text: &mut String, row: &Row<'_>) {
+fn offset(demo: bool, time: &str) -> String {
+    if demo {
+        String::new()
+    } else {
+        format!(" (UTC{})", &time[19..])
+    }
+}
+
+fn render_row(text: &mut String, row: &Row<'_>, demo: bool) {
     let (time, basis) = match &row.saved_at {
         Some(stamp) => (stamp, "保存時刻"),
         None => (&row.recorded_at, "記録時刻"),
@@ -139,6 +158,7 @@ fn render_row(text: &mut String, row: &Row<'_>) {
         "created" => "作成",
         "appended" => "追記",
         "modified" => "変更",
+        "merged" => "統合",
         "deleted" => "削除",
         "restored" => "復元",
         _ => "",
@@ -150,9 +170,10 @@ fn render_row(text: &mut String, row: &Row<'_>) {
     };
     writeln!(
         text,
-        "{} {}  {basis}  {}  {}  {}  {change}{kind}",
+        "{} {}{}  {basis}  {}  {}  {}  {change}{kind}",
         &time[..10],
         &time[11..19],
+        offset(demo, time),
         safe(row.device),
         row.id,
         safe(row.path)
@@ -263,6 +284,7 @@ fn render_row(text: &mut String, row: &Row<'_>) {
 
 fn render_location(text: &mut String, location: &Availability<'_>) {
     let state = match location.state {
+        "local" if location.local_path.is_none() => "このPCの台帳に保存済み",
         "local" => "取得済み",
         "not_downloaded" => "未取得",
         "history_pruned" => "整理済み",

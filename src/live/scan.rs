@@ -1,0 +1,403 @@
+//! 通知はヒントに限る。読めた実体と全バイトで判断し、不明な置換は別に保全する。
+use super::{Error, Result, fs, ledger::Vault, model::*};
+use regex::Regex;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::LazyLock,
+};
+
+#[derive(Eq, PartialEq)]
+pub enum Format {
+    Text,
+    Image,
+    Pdf,
+}
+pub fn format(path: &str) -> Option<Format> {
+    let leaf = path.rsplit('/').next()?;
+    if leaf.starts_with(['~', '.'])
+        || leaf.ends_with('~')
+        || path.split('/').any(|p| p.starts_with('.'))
+    {
+        return None;
+    }
+    Some(
+        match leaf.rsplit_once('.')?.1.to_ascii_lowercase().as_str() {
+            "txt" | "md" | "markdown" | "mdown" | "org" | "rst" | "adoc" | "text" | "csv"
+            | "tsv" | "log" | "json" | "yaml" | "yml" => Format::Text,
+            "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "tiff" | "tif" => Format::Image,
+            "pdf" => Format::Pdf,
+            _ => return None,
+        },
+    )
+}
+pub fn supported(path: &str) -> bool {
+    format(path).is_some()
+}
+
+// 既知の形式のみを端末内で調べる。本文・一致した断片は判定の戻り値に含めない。
+pub fn detect_text(text: &str) -> Option<Detection> {
+    static RULES: LazyLock<Vec<(&str, Regex)>> = LazyLock::new(|| {
+        [
+        ("test",r"(?i)TEST_WITHHOLD|KAKIKAKE_TEST_SECRET"),
+        ("private_key",r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----"),
+        ("token",r"(?:gh[pousr]_|github_pat_|glpat-|sk-(?:proj-)?|xox[baprs]-|AIza|AKIA|ASIA)[a-zA-Z0-9._-]{12,}"),
+        ("credential",r#"(?i)(?:\b(?:api[._ -]?key|client[._ -]?secret|secret[._ -]?access[._ -]?key|(?:access[._ -]?|refresh[._ -]?|auth[._ -]?)?token|password|passwd|secret|authorization)|パスワード|APIキー)["']?\s*[:=]\s*["']?[^\s"']+"#),
+        ("bearer",r"(?i)\bbearer\s+[a-z0-9_./+=-]{8,}"),
+        ("url",r"(?i)[a-z]+://[^/@:\s]+:[^/@\s]+@"),
+    ].into_iter().map(|(k,v)|(k,Regex::new(v).unwrap())).collect()
+    });
+    RULES
+        .iter()
+        .filter_map(|(k, r)| r.find(text).map(|m| (*k, m.start())))
+        .min_by_key(|(_, i)| *i)
+        .map(|(kind, pos)| Detection {
+            category: kind.to_string(),
+            line: 1 + text.as_bytes()[..pos]
+                .iter()
+                .filter(|v| **v == b'\n')
+                .count(),
+        })
+}
+pub fn detect(path: &str, b: &[u8]) -> Option<Detection> {
+    if let Some(mut d) = detect_text(path) {
+        d.line = 0;
+        return Some(d);
+    }
+    if b.starts_with(b"KKR1") || b.starts_with(b"KKD1") || b.starts_with(b"KKU1") {
+        return Some(Detection {
+            category: "vault_key".into(),
+            line: 0,
+        });
+    }
+    match format(path) {
+        Some(Format::Text) => match std::str::from_utf8(b) {
+            Ok(s) if !s.contains('\0') => detect_text(s),
+            _ => Some(Detection {
+                category: "encoding".into(),
+                line: 0,
+            }),
+        },
+        // 拡張子を変えたテキストと、画像・PDF内の既知の平文マーカーも保留する。
+        // 圧縮データの展開や画像中の文字の認識はここでは行わない。
+        Some(Format::Image | Format::Pdf) => {
+            static MARKER: LazyLock<regex::bytes::Regex> = LazyLock::new(|| {
+                regex::bytes::Regex::new(
+                    r"(?i-u)TEST_WITHHOLD|KAKIKAKE_TEST_SECRET|-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|KKR1.{96}|(?:gh[pousr]_|github_pat_|glpat-|sk-(?:proj-)?|xox[baprs]-|AIza|AKIA|ASIA)[a-z0-9._-]{12,}"
+                ).unwrap()
+            });
+            match std::str::from_utf8(b) {
+                Ok(text) => detect_text(text),
+                Err(_) if MARKER.is_match(b) => Some(Detection {
+                    category: "binary_marker".into(),
+                    line: 0,
+                }),
+                Err(_) => None,
+            }
+        }
+        None => Some(Detection {
+            category: "format".into(),
+            line: 0,
+        }),
+    }
+}
+pub fn check_text(path: &str, b: &[u8]) -> Result<()> {
+    if format(path) != Some(Format::Text)
+        || b.len() > fs::MAX_BYTES
+        || b.contains(&0)
+        || std::str::from_utf8(b).is_err()
+    {
+        return Err(Error::Invalid);
+    }
+    if detect(path, b).is_some() {
+        return Err(Error::Withheld);
+    }
+    Ok(())
+}
+
+#[derive(Default)]
+pub struct Stats {
+    pub captured: usize,
+    pub held: usize,
+    pub incomplete: bool,
+}
+
+impl Vault {
+    pub fn scan(&mut self) -> Result<Stats> {
+        self.check_root()?;
+        self.capture(fs::list(&self.root)?, true)
+    }
+
+    // 通知で絞り込めるのは既知の原本の更新だけ。新規、移動、削除、
+    // 置換の保留中や前回の読み取り失敗があるときは全体を再確認する。
+    pub fn modified(&mut self, paths: Vec<String>) -> Result<Stats> {
+        if self.state.incomplete
+            || !self.state.candidates.is_empty()
+            || paths
+                .iter()
+                .any(|p| self.state.binding_by_path(p).is_none())
+        {
+            return self.scan();
+        }
+        self.check_root()?;
+        self.capture(
+            fs::Listing {
+                paths,
+                incomplete: false,
+            },
+            false,
+        )
+    }
+
+    fn capture(&mut self, listing: fs::Listing, full: bool) -> Result<Stats> {
+        let mut stats = Stats {
+            incomplete: listing.incomplete,
+            ..Stats::default()
+        };
+        let mut by_path = BTreeMap::new();
+        let mut identities = BTreeMap::new();
+        for (file, b) in &self.state.bindings {
+            by_path.insert(b.path.to_lowercase(), file.clone());
+            identities.insert(fs::file_number(&b.identity).to_owned(), file.clone());
+        }
+        // 置換済みの候補や中断した作成物を別名で見つけても、未確認のまま
+        // 「新規ファイル」として配布しない。除外や配布停止の後も索引に残す。
+        for (file, items) in &self.state.candidates {
+            for item in items {
+                identities.insert(fs::file_number(&item.identity).to_owned(), file.clone());
+                by_path
+                    .entry(item.path.to_lowercase())
+                    .or_insert_with(|| file.clone());
+            }
+        }
+        let mut pending = BTreeSet::new();
+        for w in self
+            .state
+            .writes
+            .values()
+            .filter(|w| matches!(w.step, Step::Writing | Step::Blocked | Step::Prepared))
+        {
+            pending.insert(w.h.path.to_lowercase());
+            for id in [&w.identity, &w.observed_identity].into_iter().flatten() {
+                identities.insert(fs::file_number(id).to_owned(), w.h.file.clone());
+            }
+        }
+        let mut seen = BTreeSet::new();
+        let mut collisions = BTreeSet::new();
+        let mut changed = false;
+        let mut batch = Vec::new();
+        let mut used = 0;
+        for path in listing.paths.into_iter().filter(|p| supported(p)) {
+            let norm = path.to_lowercase();
+            if pending.contains(&norm) {
+                continue;
+            }
+            let snapshot = match fs::read(&self.root, &path) {
+                Ok(s) => s,
+                Err(_) => {
+                    stats.incomplete = true;
+                    continue;
+                }
+            };
+            let by_name = by_path.get(&norm);
+            let by_identity = identities.get(fs::file_number(&snapshot.identity));
+            if let (Some(a), Some(b)) = (by_name, by_identity)
+                && a != b
+            {
+                collisions.extend([a.clone(), b.clone()]);
+                continue;
+            }
+            let file = match by_name.or(by_identity) {
+                Some(id) => id.clone(),
+                None => id()?,
+            };
+            if self.state.sync.retired.contains(&file)
+                || self.state.sync.stopping.contains(&file)
+                || self.state.pending(&file)
+            {
+                continue;
+            }
+            if !seen.insert(file.clone()) {
+                collisions.insert(file);
+                continue;
+            }
+            if self.state.missing.remove(&file) {
+                changed = true;
+            }
+            let bound = self.state.bindings.get(&file);
+            let replaced = bound.is_some_and(|b| b.identity != snapshot.identity || b.absent)
+                || self.state.candidates.contains_key(&file);
+            let hash = digest(&snapshot.bytes);
+            let withdrawn = self
+                .state
+                .withdrawn
+                .remove(fs::file_number(&snapshot.identity));
+            changed |= withdrawn;
+            let mut private = withdrawn || !self.state.in_scope(&path);
+            let key = if replaced {
+                let old = self.state.candidates.entry(file.clone()).or_default();
+                if old.last().is_some_and(|x| {
+                    x.identity == snapshot.identity && x.digest == hash && x.path == path
+                }) {
+                    continue;
+                }
+                let key = id()?;
+                old.push(Candidate {
+                    private,
+                    id: key.clone(),
+                    path,
+                    identity: snapshot.identity,
+                    digest: hash,
+                    at: now(),
+                });
+                stats.held += 1;
+                key
+            } else {
+                let parents = bound.map(|b| b.bases.clone()).unwrap_or_default();
+                if let Some(base) = parents.first() {
+                    let prev = self.state.entry(base).ok_or(Error::Corrupt)?;
+                    if prev.h.change != Change::Deleted
+                        && prev.h.path == path
+                        && prev.h.digest == hash
+                        && self.bytes(&prev.h)? == snapshot.bytes
+                    {
+                        continue;
+                    }
+                }
+                // 親だけでなく、同じファイルの旧稿へ戻した場合も保護を引き継ぐ。
+                let mut detection = detect(&path, &snapshot.bytes);
+                if bound.is_some()
+                    && let Some(prior) = self.state.protections(&file).remove(&hash)
+                {
+                    private |= prior.private;
+                    detection = detection.or(prior.detection);
+                }
+                let key = id()?;
+                let h = Header {
+                    id: key.clone(),
+                    file: file.clone(),
+                    path: path.clone(),
+                    at: now(),
+                    author: self.state.device.clone(),
+                    change: if bound.is_none() {
+                        Change::Created
+                    } else {
+                        Change::Modified
+                    },
+                    parents: direct(&parents),
+                    size: snapshot.bytes.len(),
+                    digest: hash,
+                };
+                if detection.is_some() {
+                    stats.held += 1;
+                }
+                self.state.push(Entry {
+                    h,
+                    detection,
+                    private,
+                    received: None,
+                    sent: None,
+                })?;
+                self.state.bindings.insert(
+                    file,
+                    Binding {
+                        path,
+                        identity: snapshot.identity,
+                        bases: vec![key.clone()],
+                        absent: false,
+                    },
+                );
+                stats.captured += 1;
+                key
+            };
+            used += snapshot.bytes.len();
+            batch.push((key, snapshot.bytes));
+            changed = true;
+            if used >= fs::MAX_BYTES || batch.len() >= 256 {
+                self.check_root()?;
+                self.commit_batch(&batch)?;
+                batch.clear();
+                changed = false;
+                used = 0;
+            }
+        }
+        self.check_root()?;
+        if full && !stats.incomplete {
+            let old_len = self.state.holds.len();
+            self.state
+                .holds
+                .retain(|file, why| why != "identity_conflict" || collisions.contains(file));
+            changed |= old_len != self.state.holds.len();
+        }
+        for file in &collisions {
+            if self
+                .state
+                .holds
+                .get(file)
+                .is_none_or(|why| why != "identity_conflict")
+            {
+                self.state
+                    .holds
+                    .insert(file.clone(), "identity_conflict".into());
+                changed = true;
+                stats.held += 1;
+            }
+        }
+        // 列挙に一度でも失敗した回は、見えなかったファイルを消失扱いしない。
+        if full && !stats.incomplete {
+            for (file, b) in &self.state.bindings {
+                if !seen.contains(file)
+                    && !b.absent
+                    && !collisions.contains(file)
+                    && !self.state.sync.stopping.contains(file)
+                    && !self.state.pending(file)
+                    && !self.state.sync.retired.contains(file)
+                    && !self.state.candidates.contains_key(file)
+                {
+                    changed |= self.state.missing.insert(file.clone());
+                }
+            }
+        }
+        if self.state.incomplete != stats.incomplete {
+            self.state.incomplete = stats.incomplete;
+            changed = true;
+        }
+        if changed {
+            self.commit_batch(&batch)?;
+        }
+        Ok(stats)
+    }
+    fn commit_batch(&mut self, batch: &[(String, Vec<u8>)]) -> Result<()> {
+        self.commit(
+            &batch
+                .iter()
+                .map(|(id, b)| (id.as_str(), b.as_slice()))
+                .collect::<Vec<_>>(),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn detect_before_output_or_sync() {
+        for s in [
+            "TEST_WITHHOLD",
+            "password: sample",
+            "Authorization: Bearer <example>",
+            "-----BEGIN PRIVATE KEY-----",
+            "\"api_key\": \"example\"",
+            "パスワード=サンプル",
+        ] {
+            assert_eq!(detect_text(&format!("正常\n{s}")).unwrap().line, 2);
+        }
+        assert!(detect("TEST_WITHHOLD/a.png", b"").is_some());
+        assert!(detect("memo.md", b"hello").is_none());
+        assert!(detect("note.jpg", b"TEST_WITHHOLD").is_some());
+        assert!(detect("note.pdf", b"\xffTEST_WITHHOLD").is_some());
+        assert!(detect("note.png", b"KKR1\0").is_some());
+        assert!(detect("note.png", b"\x89PNG\r\n").is_none());
+        assert!(detect("note.md", &[0xff]).is_some());
+        assert!(check_text("image.png", b"a").is_err());
+    }
+}

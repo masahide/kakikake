@@ -1,3 +1,5 @@
+#[path = "../live/mod.rs"]
+mod live;
 mod output;
 mod pages;
 #[cfg(test)]
@@ -8,6 +10,7 @@ use clap::{Args, Parser, Subcommand, error::ErrorKind};
 use kakikake::query::{Compare, Day, LogQuery, QueryError, Show};
 use std::ffi::OsString;
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Output {
     pub stdout: String,
     pub stderr: String,
@@ -22,6 +25,8 @@ struct Cli {
     demo: Option<Scenario>,
     #[arg(long, global = true)]
     json: bool,
+    #[arg(long, global = true)]
+    vault: Option<std::path::PathBuf>,
     #[command(subcommand)]
     command: Option<Command>,
 }
@@ -47,6 +52,11 @@ fn scenario(s: &str) -> Result<Scenario, &'static str> {
 
 #[derive(Subcommand)]
 enum Command {
+    Vault(live::Setup),
+    Scan,
+    Watch(live::Watch),
+    Add(live::Add),
+    Sync(live::Sync),
     Log {
         #[command(flatten)]
         filters: LogFilters,
@@ -75,7 +85,7 @@ enum Command {
     },
 }
 
-#[derive(Args, Hash)]
+#[derive(Args, Hash, serde::Serialize)]
 struct SearchFilters {
     #[arg(required = true)]
     terms: Vec<String>,
@@ -89,7 +99,7 @@ struct SearchFilters {
     limit: usize,
 }
 
-#[derive(Args, Hash)]
+#[derive(Args, Hash, serde::Serialize)]
 struct LogFilters {
     #[arg(conflicts_with = "last_active_day")]
     day: Option<String>,
@@ -135,6 +145,9 @@ impl LogFilters {
 }
 
 pub fn run(args: Vec<OsString>) -> Output {
+    dispatch(args, None)
+}
+fn dispatch(args: Vec<OsString>, served: Option<(&std::path::Path, Option<&str>)>) -> Output {
     // clapがサブコマンド前後のグローバル引数を統合する前に重複を拒否する。
     let mut options = args.iter().take_while(|arg| *arg != "--");
     let demo_count = options
@@ -142,6 +155,10 @@ pub fn run(args: Vec<OsString>) -> Output {
         .filter(|arg| *arg == "--demo" || arg.as_encoded_bytes().starts_with(b"--demo="))
         .count();
     let json_count = options.clone().filter(|arg| *arg == "--json").count();
+    let vault_count = options
+        .clone()
+        .filter(|arg| *arg == "--vault" || arg.as_encoded_bytes().starts_with(b"--vault="))
+        .count();
     let (demo, json) = (demo_count != 0, json_count != 0);
     // clapの診断には原入力が含まれる。失敗時も許可した名前と固定文だけを返す。
     let name = options
@@ -150,23 +167,40 @@ pub fn run(args: Vec<OsString>) -> Output {
             Some("search") => Some("search"),
             Some("show") => Some("show"),
             Some("status") => Some("status"),
+            Some("vault") => Some("vault"),
+            Some("watch") => Some("watch"),
+            Some("add") => Some("add"),
+            Some("sync") => Some("sync"),
+            Some("scan") => Some("scan"),
             _ => None,
         })
         .unwrap_or("unknown");
-    if demo_count > 1 || json_count > 1 {
+    if demo_count > 1 || json_count > 1 || vault_count > 1 || (demo && vault_count > 0) {
         return output::failure(name, demo, json, QueryError::InvalidArgument);
     }
-    let parsed = Cli::try_parse_from(std::iter::once(OsString::from("kakikake")).chain(args));
+    let parsed = Cli::try_parse_from(
+        std::iter::once(OsString::from("kakikake")).chain(args.iter().cloned()),
+    );
     let cli = match parsed {
         Ok(cli) => cli,
+        Err(e) if e.kind() == ErrorKind::DisplayHelp && !demo => return live::help(name, json),
         Err(e) if e.kind() == ErrorKind::DisplayHelp => return output::help(demo, json),
+        Err(_) if !demo => return live::Error::Invalid.output(name, json),
         Err(_) => return output::failure(name, demo, json, QueryError::InvalidArgument),
     };
     let Some(command) = cli.command else {
-        return output::help(demo, cli.json);
+        return if demo {
+            output::help(true, cli.json)
+        } else {
+            live::help(name, cli.json)
+        };
     };
     let Some(scenario) = cli.demo else {
-        return output::failure(name, false, json, QueryError::InvalidArgument);
+        if json != cli.json {
+            return live::Error::Invalid.output(name, json);
+        }
+        return live::run(cli.vault, command, &args, served, cli.json)
+            .unwrap_or_else(|e| e.output(name, json));
     };
     command
         .execute(scenario, cli.json)
@@ -177,6 +211,11 @@ pub fn run(args: Vec<OsString>) -> Output {
 impl Command {
     fn execute(self, scenario: Scenario, json: bool) -> Result<Output, QueryError> {
         match self {
+            Command::Vault(_)
+            | Command::Watch(_)
+            | Command::Scan
+            | Command::Sync(_)
+            | Command::Add(_) => Err(QueryError::InvalidArgument),
             Command::Status { reference, path } => {
                 let fixture = demo::fixture(scenario, path.as_deref());
                 Ok(match (reference, path) {

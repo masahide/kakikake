@@ -23,9 +23,7 @@ fn help_and_errors_never_echo_arguments_or_give_away_the_target() {
     assert!(help.stdout.contains("--demo log yesterday"));
     assert!(!help.stdout.contains("r2"));
     assert!(!help.stdout.contains("くるみパン"));
-    let no_demo = json_output(&["log", "yesterday", "--json"], 2);
-    assert_eq!(no_demo["demo"], false);
-    assert_eq!(no_demo["items"], json!([]));
+
     let raw = "非公開\u{1b}[31m";
     let invalid = json_output(&["--demo", "show", "r2", "--lines", raw, "--json"], 2);
     assert_eq!(invalid["command"], "show");
@@ -209,11 +207,6 @@ fn duplicate_json_always_returns_one_json_error() {
 
 #[test]
 fn option_terminator_also_ends_global_flag_detection_on_errors() {
-    let no_demo = execute(&["show", "--", "--demo", "--json"]);
-    assert_eq!(no_demo.code, 2);
-    assert!(no_demo.stdout.is_empty());
-    assert!(no_demo.stderr.contains("invalid_argument"));
-
     let literal = json_output(
         &["--demo=missing", "--json", "show", "--", "--demo", "--json"],
         3,

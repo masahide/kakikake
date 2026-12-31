@@ -37,6 +37,44 @@ impl Drop for Watch<'_> {
     }
 }
 
+#[test]
+fn upgrade_filters_by_executable_and_refuses_a_replaced_session() {
+    let tmp = tempfile::tempdir().unwrap();
+    let pc = Pc::local(&tmp);
+    pc.local_init(&[], 0);
+    let exe = env!("CARGO_BIN_EXE_kakikake");
+    let list = ["watch", "upgrade-list", exe];
+    assert_eq!(pc.detached(&list, 0)["items"], serde_json::json!([]));
+    let first = Watch::start(&pc);
+    let other = tmp.path().join("other");
+    fs::write(&other, "other").unwrap();
+    assert_eq!(
+        pc.detached(&["watch", "upgrade-list", other.to_str().unwrap()], 0)["items"],
+        serde_json::json!([])
+    );
+    assert_eq!(
+        pc.detached(&list, 0)["items"],
+        serde_json::json!([{"interval_ms":250,"sync_interval_secs":1}])
+    );
+    let plan = pc.command().args(list).output().unwrap();
+    assert!(plan.status.success());
+    let lines = String::from_utf8(plan.stdout).unwrap();
+    assert!(lines.is_ascii());
+    let proof = lines.split(':').next().unwrap();
+    assert_eq!(proof.len(), 64);
+    drop(first);
+    let _second = Watch::start(&pc);
+    pc.fails(&["watch", "upgrade-stop", proof], "", 6, "stale_ref");
+    assert_eq!(pc.run(&["watch", "status"])["running"], true);
+    let updated = pc.command().args(list).output().unwrap();
+    let line = String::from_utf8(updated.stdout).unwrap();
+    assert_eq!(
+        pc.run(&["watch", "upgrade-stop", line.split(':').next().unwrap()])["final_scan_complete"],
+        true
+    );
+    assert_eq!(pc.detached(&list, 0)["items"], serde_json::json!([]));
+}
+
 fn eventually(mut predicate: impl FnMut() -> bool) {
     let start = Instant::now();
     while !predicate() {

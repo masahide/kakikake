@@ -1,6 +1,7 @@
 //! ファイル通知をまとめ、通知が届かないときも全体を照合する。送受信は別スレッド。
 mod launch;
 mod logs;
+mod upgrade;
 use super::{
     super::{self as cli, Output},
     error::{Error, Result, success},
@@ -42,6 +43,14 @@ enum Action {
     Status,
     Logs(logs::Options),
     Run,
+    #[command(hide = true)]
+    UpgradeList {
+        executable: PathBuf,
+    },
+    #[command(hide = true)]
+    UpgradeStop {
+        fingerprint: String,
+    },
 }
 
 impl Watch {
@@ -56,8 +65,20 @@ impl Watch {
     pub(super) fn control_only(&self) -> bool {
         matches!(
             self.action,
-            Some(Action::Status | Action::Stop | Action::Logs(_))
+            Some(Action::Status | Action::Stop | Action::UpgradeStop { .. } | Action::Logs(_))
         )
+    }
+}
+
+pub(super) fn upgrade_list(opts: &Watch, top_level: bool, json: bool) -> Option<Result<Output>> {
+    if let Some(Action::UpgradeList { executable }) = &opts.action {
+        Some(if top_level {
+            upgrade::list(executable, json)
+        } else {
+            Err(Error::Invalid)
+        })
+    } else {
+        None
     }
 }
 #[derive(Serialize, Deserialize)]
@@ -150,9 +171,14 @@ pub fn run(root: &Path, opts: Watch, json: bool) -> Result<Output> {
     if matches!(opts.action, Some(Action::Status)) {
         return Ok(answer(json, held(&dir, "watch.lock")?));
     }
-    if matches!(opts.action, Some(Action::Stop)) {
+    if matches!(opts.action, Some(Action::Stop | Action::UpgradeStop { .. })) {
         // 起動要求から子の owner.lock 取得までの隙間も含めて開始と停止を直列化。
         let _control = ledger::lease(&dir, "control.lock", Duration::ZERO)?;
+        if let Some(Action::UpgradeStop { fingerprint }) = &opts.action
+            && (!running(&dir)? || upgrade::fingerprint(&session(&dir)?) != *fingerprint)
+        {
+            return Err(Error::Stale);
+        }
         if !held(&dir, "watch.lock")? {
             // フォアグラウンドで初回スキャン中なら owner.lock の取得が Busy になり、停止成功とは答えない。
             let _idle = ledger::lease(&dir, "owner.lock", Duration::ZERO)?;
@@ -164,7 +190,11 @@ pub fn run(root: &Path, opts: Watch, json: bool) -> Result<Output> {
         }
         let _idle = ledger::lease(&dir, "owner.lock", Duration::from_secs(300))?;
         let data: serde_json::Value = serde_json::from_str(&reply.stdout)?;
-        return Ok(stopped(json, data["final_scan_complete"] == true));
+        let complete = data["final_scan_complete"] == true;
+        if !complete && matches!(opts.action, Some(Action::UpgradeStop { .. })) {
+            return Err(Error::Partial);
+        }
+        return Ok(stopped(json, complete));
     }
     if matches!(opts.action, Some(Action::Start)) {
         let _control = ledger::lease(&dir, "control.lock", Duration::ZERO)?;

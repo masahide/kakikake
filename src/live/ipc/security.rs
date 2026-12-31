@@ -102,7 +102,7 @@ impl User {
         }
     }
 
-    pub(super) fn verify_server(&self, pipe: &OwnedHandle) -> io::Result<()> {
+    pub(super) fn verify_server(&self, pipe: &OwnedHandle) -> io::Result<OwnedHandle> {
         let mut data = [0usize; 64];
         let sd = data.as_mut_ptr().cast();
         let mut owner = null_mut();
@@ -130,8 +130,8 @@ impl User {
             if EqualSid(self.sid(), user.sid()) == 0 {
                 return Err(denied.into());
             }
+            Ok(process)
         }
-        Ok(())
     }
 }
 

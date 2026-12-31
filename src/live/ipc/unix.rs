@@ -119,6 +119,46 @@ impl Write for Frame<'_> {
     }
 }
 
+pub fn server_exe(name: &str) -> io::Result<std::path::PathBuf> {
+    let socket = Name::new(name)?.connect(Instant::now() + IO_LIMIT)?;
+    verify_peer(&socket, geteuid().as_raw())?;
+    #[cfg(target_os = "linux")]
+    {
+        let pid = rustix::net::sockopt::socket_peercred(&socket)?
+            .pid
+            .as_raw_pid();
+        std::fs::read_link(format!("/proc/{pid}/exe"))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::{fd::AsRawFd, unix::ffi::OsStringExt};
+        let mut pid: libc::pid_t = 0;
+        let mut len = size_of_val(&pid) as libc::socklen_t;
+        let mut path = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+        // SAFETY: the connected socket stays open. Both output buffers are
+        // writable for the exact sizes passed to the kernel.
+        unsafe {
+            if libc::getsockopt(
+                socket.as_raw_fd(),
+                libc::SOL_LOCAL,
+                libc::LOCAL_PEERPID,
+                (&raw mut pid).cast(),
+                &mut len,
+            ) != 0
+                || pid <= 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+            let n = libc::proc_pidpath(pid, path.as_mut_ptr().cast(), path.len() as u32);
+            if n <= 0 {
+                return Err(io::Error::last_os_error());
+            }
+            path.truncate(n as usize);
+        }
+        Ok(std::ffi::OsString::from_vec(path).into())
+    }
+}
+
 pub fn call(name: &str, req: &[u8]) -> io::Result<Vec<u8>> {
     exchange(
         &Name::new(name)?,

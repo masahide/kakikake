@@ -581,9 +581,40 @@ param(
                 $beforeUpgrade = Get-Fingerprint $earlier
                 $oldBin = Get-Fingerprint $bin
                 $failSwitch = Get-Variant $offline '            Set-CommandPath' '            throw "switch failed"'
-                Invoke-Trial 'restore prior command after switch error' $false 1 -Variant $failSwitch -Message 'switch failed'
-                Assert-Trial ((Get-Fingerprint $bin) -ceq $oldBin) 'original command restored'
-                Invoke-Trial 'upgrade without another download' $true 0
+                $watchFolders = @("$root\watch one $([char]0x65e5)", "$root\watch two", "$root\idle")
+                $homeBeforeUpgrade = $env:KAKIKAKE_HOME
+                $env:KAKIKAKE_HOME = "$root\upgrade-history"
+                try {
+                    foreach ($folder in $watchFolders) {
+                        $null = & "$bin\kakikake.exe" vault init $folder --device Trial --json
+                        Assert-Trial ($LASTEXITCODE -eq 0) 'register upgrade folder'
+                    }
+                    foreach ($folder in $watchFolders[0..1]) {
+                        $null = & "$bin\kakikake.exe" --vault $folder watch start --interval-ms 750 --sync-interval-secs 45 --json
+                        Assert-Trial ($LASTEXITCODE -eq 0) 'start earlier watcher'
+                    }
+                    function Assert-RecordingSet {
+                        foreach ($folder in $watchFolders) {
+                            $status = & "$bin\kakikake.exe" --vault $folder watch status --json | ConvertFrom-Json
+                            Assert-Trial ($LASTEXITCODE -eq 0 -and $status.running -eq ($folder -ne $watchFolders[2])) 'only previous watchers run'
+                        }
+                    }
+                    Invoke-Trial 'restore prior command after switch error' $false 1 -Variant $failSwitch -Message 'switch failed'
+                    Assert-Trial ((Get-Fingerprint $bin) -ceq $oldBin) 'original command restored'
+                    Assert-RecordingSet
+                    Invoke-Trial 'upgrade without another download' $true 0
+                    Assert-RecordingSet
+                    $result = & "$bin\kakikake.exe" watch upgrade-list "$bin\kakikake.exe" --json | ConvertFrom-Json
+                    Assert-Trial ($LASTEXITCODE -eq 0 -and $result.items.Count -eq 2) 'both watchers use new command'
+                    foreach ($item in $result.items) {
+                        Assert-Trial ($item.interval_ms -eq 750 -and $item.sync_interval_secs -eq 45) 'watch options retained'
+                    }
+                } finally {
+                    foreach ($folder in $watchFolders) {
+                        $null = & "$bin\kakikake.exe" --vault $folder watch stop --json
+                    }
+                    $env:KAKIKAKE_HOME = $homeBeforeUpgrade
+                }
                 Assert-Trial ((Get-Fingerprint $earlier) -ceq $beforeUpgrade) 'old installation retained'
                 $env:KAKIKAKE_UNINSTALL_VERSION = $previousTag
                 try { Invoke-Trial 'remove inactive earlier version' $true 0 -Uninstall }

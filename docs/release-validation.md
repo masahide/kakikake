@@ -10,7 +10,7 @@ Windows は [M4](./live-windows-watch-validation.md) の同期先なしの架空
 
 1. 各OSでの機能と保存の保護は [M3の独立QA](../tasks/inner/017-m3-qa.md) と [Windows M4の独立QA](../tasks/inner/019-windows-watch-qa.md) を参照する。M4のシンボリックリンクは作成権限がなく保留。
 2. 配布用の梱包、導入、初回の操作と撤去は下記の固定候補で再確認する。既存の内容の保護、スクリプト単独での挙動、手元のアーカイブからの確認を含める。
-3. 公開された実際のURLから、認証なしで取得できるかは公開後に別に確認する。
+3. 公開された実際のURLからの取得と実行は、[公開後の確認](#公開後の確認)を参照する。
 
 ## 原版と配布用ファイル
 
@@ -76,6 +76,24 @@ Ubuntu・Mac では、取得前の固定アーカイブを渡す方法で、導�
 - 本体の内容と配布物を対象に、鍵・トークンの書式、接続先・個別の試験名、個人のホーム等の識別情報、追加のバイナリや管理ファイルを点検した。検出候補には架空の例、拒否試験用の文字列、SDK の版、置き換えたビルドパス、本体への参照があった。実際の認証情報・個別の試験先・本人のメモに該当するものは見つからなかった。未知の形式や全ての文字列の意味の自動判定はできない。
 - 本体の参照は `main` のみ。タグ、既存のリリース、Issue・PR、コメント、マイルストーン、デプロイ、Actions のワークフロー・実行・成果物・キャッシュ、パッケージ、環境、フック、フォークは点検時に0件。Wiki、Pages、Discussions は無効。Projects の関連付けは現在の読み取り範囲外、ルールセットの照会は契約上の制限があった。権限を追加せず、設定を変更しない。
 - [GitHubの公開範囲変更の注意点](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/setting-repository-visibility)を確認。公開後に作成された外部の複製を一括で回収することはできない。[Projects の可視性](https://docs.github.com/en/issues/planning-and-tracking-with-projects/managing-your-project/managing-visibility-of-your-projects)は個別に管理される。公開操作は本体のみに限り、非公開の同期試験先には行わない。
+
+## 公開後の確認
+
+2026-12-31 04:42 UTC に [v0.1.0-preview.1](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.1) を試用版として掲載した。タグの対象は [7b97795](https://github.com/masahide/kakikake/commit/7b977955c4576255111e326c0ffaefbbacbe9212)。この版の [README](https://github.com/masahide/kakikake/blob/v0.1.0-preview.1/README.md#初めての方へ) と[導入・撤去の手順](https://github.com/masahide/kakikake/blob/v0.1.0-preview.1/docs/first-use.md)から始められる。タグの時点では公開前の記録までを収め、実際の取得結果はこの後続記録に分けた。
+
+- PM の承認後に既存履歴を維持し、本体の `main` へ通常のプッシュで43ファイルを反映。公開直前の履歴は9コミット、86ツリー、370種類のファイル内容で、バイナリなし。送信先と公開対象を確認し、本体だけを公開にした。非公開の同期試験先への操作は行っていない。
+- GitHub Releases の下書きと公開後の両方で、本体、対象コミット、試用版の指定、掲載文、8点の名前・サイズ・内容を照合した。公開後にタグが同じコミットを指すことを確認した。
+- GitHub のログインを使わずに本体、試用版、初回案内のページを開き、タグから取得した README、初回案内、配布確認、Windows・Unix の同梱案内、導入・撤去の4スクリプト、照合用コードの計10ファイルがコミットと一致した。公開された配布8点（合計16,191,431バイト）も全て公開前とバイト単位で一致。別に[読み取り専用の照合](#取得した8点を実行せずに確かめる)でも終了0を確認した。
+
+| 環境 | 実際の公開URLを使った結果 |
+| --- | --- |
+| Windows x64、Windows PowerShell 5.1 と PowerShell 7.7 | 両方で M4 の導入・再実行、デモ、撤去・再撤去が成功。導入先のファイル数が4で、実行物の SHA-256 が原版と一致することを確認 |
+| WSL Ubuntu 24.04 x86_64、bash | Linux 側の新しい場所で M3 の導入・再実行、ヘルプ、デモ、撤去・再撤去が成功 |
+| Apple Silicon Mac、zsh | M3 の導入・再実行、ヘルプ、デモ、撤去・再撤去が成功。指定された端末で実施し、エージェントの転送は使わず接続終了 |
+
+導入・撤去スクリプトは案内の URL から取得し、実行直前に公開前の SHA-256 と一致することを追加で確認した。Windows は `Invoke-RestMethod` で取得し、照合した文字列を `Invoke-Expression` に渡した。Ubuntu・Mac は `curl` の出力を試験用に保存して照合し、`sh` に渡した。Unix の再実行では照合した同じスクリプトを使った。導入先は各試験で新たに用意した専用の `KAKIKAKE_INSTALL_DIR`。利用者が普段使う導入先を変更していない。
+
+すべての環境で `--demo show r2 --lines 2-2` の「スマホで値段が見えない。商品名を短くしてみよう」が読めた。指定した管理先は作られず、2回目の撤去は対象なしで完了した。試験用の各導入先・一時ファイルを片付けた。前節までの機能試験と、公開後の取得・デモを分け、実データでの試用や端末の設定変更は行っていない。
 
 ## 再確認のための資料
 

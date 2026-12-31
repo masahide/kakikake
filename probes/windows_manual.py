@@ -1,21 +1,14 @@
 """配布用の実行ファイルで、開発用の手順を2種類の文字コードで試す。"""
 import argparse
-import hashlib
 import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
-import zipfile
 
-
-def require(value, label):
-    if not value:
-        raise RuntimeError(label)
-
-
-def sha(data):
-    return hashlib.sha256(data).hexdigest()
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from release_assets import digest, require, windows_executable
 
 
 def run(exe, guide, codepage, watch_guide):
@@ -70,11 +63,8 @@ def main():
     args = parser.parse_args()
     require(os.name == "nt", "Windows required")
     data = args.archive.read_bytes()
-    require(sha(data) == args.sha256, "配布用ZIPの照合")
-    from io import BytesIO
-    with zipfile.ZipFile(BytesIO(data)) as z:
-        require(sorted(z.namelist()) == ["README-ja.md", "THIRD-PARTY-NOTICES.txt", "kakikake.exe"], "ZIPの構成")
-        exe = z.read("kakikake.exe")
+    require(digest(data) == args.sha256.lower(), "配布用ZIPの照合")
+    exe = windows_executable(data)
     trials = Path(__file__).resolve().parents[1] / "docs/development/trials"
     for topic in ("windows-watch", "windows-maintenance"):
         guide = (trials / (topic + ".md")).read_bytes()

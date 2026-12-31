@@ -5,9 +5,12 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import time
-import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from release_assets import windows_executable
 
 
 def check(ok, stage):
@@ -130,7 +133,7 @@ def run(base, exe, seconds):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("binary", type=Path, help="Windows 試用 ZIP または各OSの実行ファイル")
+    parser.add_argument("binary", type=Path, help="Windows 配布用 ZIP または各 OS の実行ファイル")
     parser.add_argument("--seconds", type=int, required=True, help="B の停止秒数")
     args = parser.parse_args()
     if not 0 <= args.seconds <= 86400:
@@ -141,9 +144,9 @@ def main():
         if exe.suffix.lower() == ".zip":
             if os.name != "nt":
                 parser.error("Unix では展開した実行ファイルを指定")
-            with zipfile.ZipFile(exe) as archive:
-                exe = base / "kakikake.exe"
-                exe.write_bytes(archive.read("kakikake.exe"))
+            binary = windows_executable(exe.read_bytes())
+            exe = base / "kakikake.exe"
+            exe.write_bytes(binary)
         print("exe SHA-256", hashlib.sha256(exe.read_bytes()).hexdigest(), flush=True)
         run(base, exe, args.seconds)
 

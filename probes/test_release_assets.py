@@ -129,6 +129,14 @@ class ReleaseTests(unittest.TestCase):
             with self.subTest(script=script), self.assertRaisesRegex(ValueError, "check " + script):
                 self.verify(digest)
 
+    def test_windows_probes_require_the_full_package(self):
+        binary = sample_binaries()["windows-x64.zip"]
+        name = next(n for n in self.assets if n.endswith(".zip"))
+        self.assertEqual(release.windows_executable(self.assets[name]), binary)
+        incomplete = {"kakikake.exe": binary, "README-ja.md": b"readme"}
+        with self.assertRaisesRegex(ValueError, "archive layout"):
+            release.windows_executable(release.pack(incomplete, True))
+
     def test_archive_links(self):
         buf = BytesIO()
         with zipfile.ZipFile(buf, "w") as archive:

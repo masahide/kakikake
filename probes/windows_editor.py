@@ -7,8 +7,6 @@ Exit 3 means the editor was refused, 1 means a failed check or inconclusive run.
 import argparse
 import ctypes
 from ctypes import wintypes
-import hashlib
-import io
 import json
 import os
 from pathlib import Path
@@ -18,10 +16,10 @@ import subprocess
 import sys
 import tempfile
 import time
-import zipfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+from release_assets import digest, windows_executable
 from windows_save_contention import check, open_writer
 
 
@@ -29,17 +27,10 @@ def emit(**fields):
     print(json.dumps(fields), flush=True)
 
 
-def digest(data):
-    return hashlib.sha256(data).hexdigest()
-
-
 def unpack(args, exe):
     raw = args.archive.read_bytes()
     check(digest(raw) == args.sha256.lower(), "archive SHA-256")
-    with zipfile.ZipFile(io.BytesIO(raw)) as package:
-        check(package.namelist().count(exe.name) == 1, "missing or duplicate executable")
-        check(package.getinfo(exe.name).file_size <= 128 << 20, "executable size")
-        data = package.read(exe.name)
+    data = windows_executable(raw)
     check(digest(data) == args.exe_sha256.lower(), "executable SHA-256")
     with exe.open("xb") as out:
         out.write(data)
@@ -61,7 +52,7 @@ def cleanup(root, target):
         func(path)
 
     check(root.parent == target and root.resolve(strict=True) == root and
-          root.name.startswith("editor018-"), "unexpected fixture path")
+          root.name.startswith("editor-"), "unexpected fixture path")
     shutil.rmtree(root, onexc=readonly_object)
 
 
@@ -213,7 +204,24 @@ def split(f, writer, before, after, mode):
     return partial
 
 
-def settle(f, before, after, replaced, saved):
+def replacement_reason(f, mode, operation):
+    # Only an observed interruption during a concurrent read can explain an
+    # automatic hold in this fixture. A manual rule always takes precedence.
+    if mode == "off":
+        return "manual" if operation == "replace_hold" else None
+    scans = [e for e in f.cli("watch", "logs", "-n", "100")["items"] if e["event"] == "scan"]
+    for i, event in enumerate(scans):
+        if event["held"] or event["recorded"]:
+            gap = mode in ("reader", "reader_pending") and i > 0 and scans[i - 1]["incomplete"]
+            reason = "manual" if operation == "replace_hold" else ("observation_gap" if gap else None)
+            check(event["replacement_blocked"] == ([reason] if reason else []), "replacement reason")
+            check((event["held"], event["recorded"]) == ((1, 0) if reason else (0, 1)),
+                  "replacement outcome")
+            return reason
+    return "waiting"
+
+
+def settle(f, before, after, mode, operation, saved):
     # log and status observe the ledger. No repair scan or watch stop can
     # make this check pass by recording the final save on demand.
     deadline = time.monotonic() + 20
@@ -221,19 +229,22 @@ def settle(f, before, after, replaced, saved):
         refs, incomplete = f.history(partial=True)
         check(before.keys() <= refs, "lost earlier version")
         added = refs - before.keys()
-        check(len(added) <= int(saved and not replaced), "extra version")
         holds = f.cli("status")["holds"]
-        if not incomplete and bool(added) == (saved and not replaced) and bool(holds) == replaced:
-            break
+        reason = replacement_reason(f, mode, operation) if saved and operation != "split" else None
+        check(len(added) <= int(saved), "extra version")
+        if not incomplete and reason != "waiting":
+            check(not (reason and added), "held replacement entered history")
+            if bool(added) == (saved and not reason) and bool(holds) == bool(reason):
+                break
         check(time.monotonic() < deadline, "final save or identity hold missing")
         time.sleep(0.12)
-    if replaced:
+    if reason:
         check(len(holds) == 1 and holds[0]["reason"] == "identity_unknown", "replacement hold")
     records = dict(before)
     if added:
         records[added.pop()] = after
     f.verify(records)
-    return records, holds
+    return records, holds, reason
 
 
 def prepare(f, path, pending):
@@ -265,11 +276,16 @@ def measure(f, mode, operation):
     pending = mode in ("pending", "reader_pending")
     path = f.notes / "a/b/c/d/e/f/g/note.md"
     old, before, unsent, tip = prepare(f, path, pending)
+    replace = operation in ("replace", "replace_hold")
+    if operation == "replace_hold":
+        rule = ["replacement", "hold", "--path", path.relative_to(f.notes).as_posix()]
+        token = f.cli(*rule, "--preview")["confirmation_id"]
+        check(f.cli(*rule, "--confirm", token)["hold"], "replacement hold not set")
     after = b"new draft\n" + (b"b" * 1023 + b"\n") * 4096
     check(path.read_bytes() == old, "unexpected initial file")
     original = path.stat().st_ino
     staged = f.base / "edited.tmp"
-    if operation == "replace":
+    if replace:
         staged.write_bytes(after)
         replacement = staged.stat().st_ino
         check(original != replacement, "missing replacement identity")
@@ -281,10 +297,10 @@ def measure(f, mode, operation):
         if mode in ("reader", "reader_pending"):
             f.start()
             window = read_window(f.process, len(old))
-        elif pending and operation == "replace":
+        elif pending and replace:
             f.start()
         try:
-            if operation == "replace":
+            if replace:
                 os.replace(staged, path)
             else:
                 writer = open_writer(path)
@@ -292,7 +308,7 @@ def measure(f, mode, operation):
             if error.winerror not in (5, 32, 33):
                 raise
             refused = error.winerror
-        if operation != "replace" and not refused:
+        if not replace and not refused:
             with writer:
                 if mode in ("pending", "writer"):
                     f.start()
@@ -303,13 +319,13 @@ def measure(f, mode, operation):
             time.sleep(1.2)
         else:
             time.sleep(0.25)
-        replaced = operation == "replace" and not refused
+        replaced = replace and not refused
         expected = old if refused else after
         identity = replacement if replaced else original
         check(path.read_bytes() == expected and path.stat().st_ino == identity, "original changed")
-        if operation == "replace" and refused:
+        if replace and refused:
             check(staged.read_bytes() == after, "refused replacement lost")
-        records, holds = settle(f, before, after, replaced, not refused)
+        records, holds, reason = settle(f, before, after, mode, operation, not refused)
         if pending:
             check(f.tip() == tip and f.cli("status")["sync_stop"]["reason"] == "sync_paused",
                   "paused destination changed")
@@ -323,20 +339,25 @@ def measure(f, mode, operation):
         f.verify(records)
     if pending:
         check(f.tip() == tip, "paused Git changed at shutdown")
-        if replaced:
+        if holds:
             bodies = f.bodies()
             check(bodies, "missing original Git object")
             check(f.cli("sync", "resume")["sent"] == 0, "held file published")
             check(f.bodies() == bodies, "held edit changed destination bodies")
             check(f.cli("status")["holds"] == holds, "hold lost after resume")
             f.verify(records)
+        elif replaced:
+            check(f.cli("sync", "resume")["sent"] == len(local), "pending edits not sent")
+            check(f.tip() != tip, "resumed Git unchanged")
+            f.verify(records)
+        expected_state = "sent" if replaced and not holds else "pending"
         for ref in local:
-            check(f.cli("status", ref)["cloud"]["state"] == "pending", "pending edit lost")
+            check(f.cli("status", ref)["cloud"]["state"] == expected_state, "wrong delivery status")
     check(path.read_bytes() == expected and path.stat().st_ino == identity, "final bytes or identity")
     emit(mode=mode, operation=operation, window=window, winerror=refused,
-         partial_queries=partial, versions=len(records), held=bool(holds),
+         partial_queries=partial, versions=len(records), held=bool(holds), reason=reason,
          stopped=True if f.process is not None else None,
-         pending_preserved=True if pending else None)
+         delivery=expected_state if pending else None)
     return refused, window
 
 
@@ -351,7 +372,7 @@ def main():
     check(os.name == "nt" and sys.version_info >= (3, 12), "Windows with Python 3.12+ only")
     target = (HERE.parent / "target").resolve(strict=True)
     check(target.parent == HERE.parent and target.name == "target", "unexpected target")
-    root = Path(tempfile.mkdtemp(prefix="editor018-", dir=target))
+    root = Path(tempfile.mkdtemp(prefix="editor-", dir=target))
     exe = root / "kakikake.exe"
     f = None
     attempts = refusals = missed = 0
@@ -360,7 +381,8 @@ def main():
         for mode in modes:
             if args.case not in ("all", mode):
                 continue
-            for operation in (("split",) if mode == "writer" else ("split", "replace")):
+            operations = ("split",) if mode == "writer" else ("split", "replace", "replace_hold")
+            for operation in operations:
                 base = root / str(attempts)
                 base.mkdir()
                 f = Fixture(exe, base)

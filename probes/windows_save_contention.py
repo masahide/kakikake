@@ -13,9 +13,12 @@ import math
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import time
-import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from release_assets import windows_executable
 
 
 def check(ok, label):
@@ -163,12 +166,12 @@ def main():
                         help="fail immediately if the editor cannot open the file on its first try")
     args = parser.parse_args()
     check(os.name == "nt", "Windows only")
-    check(hashlib.sha256(args.archive.read_bytes()).hexdigest() == args.sha256, "archive hash")
+    raw = args.archive.read_bytes()
+    check(hashlib.sha256(raw).hexdigest() == args.sha256.lower(), "archive hash")
     with tempfile.TemporaryDirectory(prefix="kk-save-") as name:
         base = Path(name).resolve(strict=True)
         exe = base / "kakikake.exe"
-        with zipfile.ZipFile(args.archive) as package:
-            exe.write_bytes(package.read(exe.name))
+        exe.write_bytes(windows_executable(raw))
         sha = hashlib.sha256(exe.read_bytes()).hexdigest()
         print("exe SHA-256", sha, flush=True)
         for i, mode in enumerate(("held", "off", "default", "default", "off", "off", "default", "short")):

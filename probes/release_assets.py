@@ -41,6 +41,7 @@ def unpack(contents, names, windows):
             require(z.namelist() == list(names), "unexpected Windows archive layout")
             require(not z.comment, "unexpected ZIP metadata")
             for i in z.infolist():
+                require(i.file_size <= 16 * 1024**2, "ZIP entry exceeds installer limit")
                 require(i.orig_filename == i.filename and i.external_attr == 0x20
                         and not i.extra and not i.comment, "unexpected ZIP metadata")
             return {name: z.read(name) for name in names}
@@ -82,6 +83,13 @@ def check_binary(data, suffix):
     else:
         require(len(data) >= 20 and architecture(data) + ".tar.gz" == suffix,
                 "wrong Unix executable architecture")
+
+
+def windows_executable(contents):
+    """Read the same three-file archive in every Windows CLI test."""
+    binary = unpack(contents, ["kakikake.exe", "README-ja.md", NOTICES], True)["kakikake.exe"]
+    check_binary(binary, "windows-x64.zip")
+    return binary
 
 
 def pack(files, windows):

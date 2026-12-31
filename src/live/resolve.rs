@@ -50,6 +50,56 @@ pub struct Options {
     pub confirm: Option<String>,
 }
 
+#[derive(Clone, Copy)]
+enum Resolution<'a> {
+    Cancel,
+    As(&'a str),
+    Same,
+    Separate,
+    KeepLocal,
+    Delete,
+    Merge,
+    Use(&'a str),
+}
+
+impl Resolution<'_> {
+    // JSON 応答と確認トークンの計算で使う操作名。
+    fn name(self) -> &'static str {
+        match self {
+            Self::Cancel => "cancel",
+            Self::As(_) => "as",
+            Self::Same => "same",
+            Self::Separate => "separate",
+            Self::KeepLocal => "keep_local",
+            Self::Delete => "delete",
+            Self::Merge => "merge",
+            Self::Use(_) => "use",
+        }
+    }
+}
+
+impl Options {
+    fn resolution(&self) -> Option<Resolution<'_>> {
+        Some(if self.cancel {
+            Resolution::Cancel
+        } else if let Some(path) = &self.as_path {
+            Resolution::As(path)
+        } else if self.same {
+            Resolution::Same
+        } else if self.separate {
+            Resolution::Separate
+        } else if self.keep_local {
+            Resolution::KeepLocal
+        } else if self.delete {
+            Resolution::Delete
+        } else if self.stdin {
+            Resolution::Merge
+        } else {
+            Resolution::Use(self.use_ref.as_deref()?)
+        })
+    }
+}
+
 fn require_absent(root: &Path, path: &str) -> Result<()> {
     match fs::read(root, path) {
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
@@ -145,19 +195,12 @@ pub(super) fn prepare_candidate(
 pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Result<Output> {
     let mut v = Vault::open(root)?;
     let quarantine = args.rescue.is_some() || args.release.is_some() || args.defer || args.discard;
-    let ordinary = args.same
-        || args.separate
-        || args.keep_local
-        || args.delete
-        || args.use_ref.is_some()
-        || args.stdin
-        || args.as_path.is_some()
-        || args.cancel;
-    if quarantine || (!ordinary && v.state.quarantined(&args.file)) {
+    let kind = args.resolution();
+    if quarantine || (kind.is_none() && v.state.quarantined(&args.file)) {
         return super::quarantine::run(&mut v, args, json);
     }
     v.recover()?;
-    let f = args.file;
+    let f = args.file.clone();
     if !valid_id(&f) || v.state.sync.retired.contains(&f) {
         return Err(Error::NotFound);
     }
@@ -180,13 +223,15 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
         return Err(Error::Conflict);
     }
     let candidates = v.state.candidates.get(&f).cloned().unwrap_or_default();
-    let path = if let Some(ref alias) = args.as_path {
+    let path = if let Some(Resolution::As(alias)) = kind {
         let path = fs::relative(alias)?;
         if !scan::supported(&path) || !v.state.in_scope(&path) {
             return Err(Error::Invalid);
         }
         path
-    } else if (args.same || args.separate) && !candidates.is_empty() {
+    } else if matches!(kind, Some(Resolution::Same | Resolution::Separate))
+        && !candidates.is_empty()
+    {
         candidates.last().ok_or(Error::NotFound)?.path.clone()
     } else if let Some(b) = &before {
         b.path.clone()
@@ -201,7 +246,8 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => return Err(e.into()),
     };
-    if scan::detect_text(&path).is_some() && !args.cancel {
+    let cancel = matches!(kind, Some(Resolution::Cancel));
+    if scan::detect_text(&path).is_some() && !cancel {
         return Err(Error::Withheld);
     }
     let snapshot = current
@@ -213,28 +259,11 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
         .filter(|w| w.h.file == f)
         .cloned()
         .collect::<Vec<_>>();
-    let kind = if args.cancel {
-        "cancel"
-    } else if args.as_path.is_some() {
-        "as"
-    } else if args.same {
-        "same"
-    } else if args.separate {
-        "separate"
-    } else if args.keep_local {
-        "keep_local"
-    } else if args.delete {
-        "delete"
-    } else if args.stdin {
-        "merge"
-    } else if args.use_ref.is_some() {
-        "use"
-    } else {
-        return Err(Error::NeedInput);
-    };
+    let kind = kind.ok_or(Error::NeedInput)?;
+    let name = kind.name();
     let action = digest(&serde_json::to_vec(&(
         &f,
-        kind,
+        name,
         &heads,
         &before,
         &path,
@@ -248,7 +277,7 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
     let mut protected = v.state.protections(&f);
     let mut private = !v.state.in_scope(&path);
     let data = match kind {
-        "cancel" => {
+        Resolution::Cancel => {
             if active.is_empty() && candidates.is_empty()
                 || !candidates.is_empty() && (!active.is_empty() || before.is_none())
                 || active.iter().any(|w| w.step == Step::Writing)
@@ -258,7 +287,7 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
             check_cancel(root, &path, &candidates)?;
             None
         }
-        "as" => {
+        Resolution::As(_) => {
             if before.is_some()
                 || !active.is_empty()
                 || !candidates.is_empty()
@@ -293,7 +322,7 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
             }
             Some(b)
         }
-        "same" | "separate" => {
+        Resolution::Same | Resolution::Separate => {
             let Some(last) = candidates.last() else {
                 return Err(Error::NotFound);
             };
@@ -321,7 +350,7 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
             private |= protected.get(&last.digest).is_some_and(|p| p.private);
             None
         }
-        "delete" => {
+        Resolution::Delete => {
             if current.is_some()
                 || before.is_none()
                 || !active.is_empty()
@@ -332,7 +361,7 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
             }
             None
         }
-        "keep_local" => {
+        Resolution::KeepLocal => {
             if !candidates.is_empty() || active.iter().any(|w| w.step == Step::Writing) {
                 return Err(Error::InDoubt);
             }
@@ -354,7 +383,7 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
                 });
             Some(s.bytes.clone())
         }
-        _ => {
+        Resolution::Merge | Resolution::Use(_) => {
             if v.state.pending(&f) || !candidates.is_empty() {
                 return Err(Error::InDoubt);
             }
@@ -378,8 +407,8 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
             {
                 return Err(Error::Exists);
             }
-            let bytes = if let Some(id) = &args.use_ref {
-                if !heads.contains(id) {
+            let bytes = if let Resolution::Use(id) = kind {
+                if !heads.iter().any(|head| head == id) {
                     return Err(Error::Stale);
                 }
                 let chosen = v.visible_header(id)?;
@@ -413,7 +442,7 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
             .iter()
             .filter(|h| v.visible_header(h).is_ok())
             .collect::<Vec<_>>();
-        let display = (!args.cancel
+        let display = (!cancel
             && current.as_ref().is_none_or(|s| {
                 scan::detect(&path, &s.bytes).is_none()
                     && !protected
@@ -421,9 +450,9 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
                         .is_some_and(|p| p.detection.is_some())
             }))
         .then(|| safe(&path));
-        let notice = if args.cancel && !candidates.is_empty() {
+        let notice = if cancel && !candidates.is_empty() {
             msg::cancel_candidate()
-        } else if private && !args.cancel {
+        } else if private && !cancel {
             msg::private()
         } else {
             ""
@@ -431,10 +460,10 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
         return Ok(success(
             "sync",
             json,
-            json!({"confirmation_id":token,"resolution":kind,"path":display,"file_id":f,"heads":ids,"candidates":candidates.len(),"writes":active.len(),"private":private}),
+            json!({"confirmation_id":token,"resolution":name,"path":display,"file_id":f,"heads":ids,"candidates":candidates.len(),"writes":active.len(),"private":private}),
             msg::resolution(
                 display.as_deref().unwrap_or(&f),
-                kind,
+                name,
                 ids.len(),
                 candidates.len(),
                 active.len(),
@@ -444,7 +473,10 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
         ));
     }
     // 確認から履歴データベースの確定まで、選択した実体を開いたままにする。
-    let _pinned = if args.same || args.separate || args.keep_local {
+    let _pinned = if matches!(
+        kind,
+        Resolution::Same | Resolution::Separate | Resolution::KeepLocal
+    ) {
         Some(pin_current(
             root,
             &path,
@@ -458,43 +490,43 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
         &action,
         args.confirm.as_deref().ok_or(Error::Confirm)?,
     )?;
-    if args.cancel {
-        check_cancel(root, &path, &candidates)?;
-        for c in &candidates {
-            v.state
-                .withdrawn
-                .insert(fs::file_number(&c.identity).to_owned());
-        }
-        v.state.candidates.remove(&f);
-        for w in active {
-            for id in [&w.identity, &w.observed_identity].into_iter().flatten() {
-                v.state.withdrawn.insert(fs::file_number(id).to_owned());
-            }
-            v.state.writes.get_mut(&w.request).ok_or(Error::Stale)?.step = Step::Cancelled;
-        }
-        if before.is_some() {
-            v.state.missing.insert(f.clone());
-        }
-        v.save()?;
-        return Ok(success(
-            "sync",
-            json,
-            json!({"resolved":true,"cancelled":true,"file_id":f,"deletion_pending":before.is_some()}),
-            if !candidates.is_empty() {
-                msg::candidate_cleared().into()
-            } else {
-                msg::write_cancelled().into()
-            },
-        ));
-    }
     let mut result_file = f.clone();
     let result_id = match kind {
-        "same" | "separate" => {
+        Resolution::Cancel => {
+            check_cancel(root, &path, &candidates)?;
+            for c in &candidates {
+                v.state
+                    .withdrawn
+                    .insert(fs::file_number(&c.identity).to_owned());
+            }
+            v.state.candidates.remove(&f);
+            for w in active {
+                for id in [&w.identity, &w.observed_identity].into_iter().flatten() {
+                    v.state.withdrawn.insert(fs::file_number(id).to_owned());
+                }
+                v.state.writes.get_mut(&w.request).ok_or(Error::Stale)?.step = Step::Cancelled;
+            }
+            if before.is_some() {
+                v.state.missing.insert(f.clone());
+            }
+            v.save()?;
+            return Ok(success(
+                "sync",
+                json,
+                json!({"resolved":true,"cancelled":true,"file_id":f,"deletion_pending":before.is_some()}),
+                if !candidates.is_empty() {
+                    msg::candidate_cleared().into()
+                } else {
+                    msg::write_cancelled().into()
+                },
+            ));
+        }
+        Resolution::Same | Resolution::Separate => {
             let mut b = before.ok_or(Error::Stale)?;
             if !same_path(&b.path, &path) {
                 require_absent(root, &b.path)?;
             }
-            if args.separate {
+            if matches!(kind, Resolution::Separate) {
                 result_file = id()?;
                 v.state.bindings.remove(&f);
                 v.state.holds.insert(f.clone(), "path_occupied".into());
@@ -517,7 +549,7 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
             v.save()?;
             key
         }
-        "delete" => {
+        Resolution::Delete => {
             require_absent(root, &path)?;
             if heads.iter().all(|id| {
                 v.state
@@ -561,7 +593,7 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
                 key
             }
         }
-        _ => {
+        Resolution::As(_) | Resolution::KeepLocal | Resolution::Merge | Resolution::Use(_) => {
             let data = data.ok_or(Error::Invalid)?;
             let key = id()?;
             let h = Header {
@@ -575,7 +607,7 @@ pub fn run(root: &Path, args: Options, input: Option<&str>, json: bool) -> Resul
                 change: Change::Merged,
                 parents: direct(&heads),
             };
-            if args.keep_local {
+            if matches!(kind, Resolution::KeepLocal) {
                 let s = current.ok_or(Error::Stale)?;
                 for blocked in active {
                     v.state

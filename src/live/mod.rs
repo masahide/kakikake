@@ -136,26 +136,17 @@ pub(super) fn run(
         Command::Scan => {
             v.recover()?;
             let stats = v.scan_checked(gap)?;
-            let mut out = success(
-                "scan",
-                json,
-                json!({"recorded":stats.captured,"held":stats.held,"incomplete":stats.incomplete}),
-                msg::scan(stats.captured, stats.held),
-            );
+            let data =
+                json!({"recorded":stats.captured,"held":stats.held,"incomplete":stats.incomplete});
+            let text = msg::scan(stats.captured, stats.held);
             if stats.incomplete {
-                let mut problem = Error::Partial.output("scan", json);
-                if json {
-                    let mut partial: serde_json::Value = serde_json::from_str(&out.stdout)?;
-                    let error: serde_json::Value = serde_json::from_str(&problem.stdout)?;
-                    partial["error"] = error["error"].clone();
-                    partial["coverage"]["issues"] = json!([{"code":"unreadable"}]);
-                    problem.stdout = format!("{partial}\n");
-                } else {
-                    problem.stdout = std::mem::take(&mut out.stdout);
-                }
-                return Ok(problem);
+                return Ok(
+                    Error::Partial.output_with("scan", json, data, text, |reply| {
+                        reply["coverage"]["issues"] = json!([{"code":"unreadable"}]);
+                    }),
+                );
             }
-            Ok(out)
+            Ok(success("scan", json, data, text))
         }
         Command::Add(a) => {
             v.recover()?;
@@ -175,13 +166,21 @@ pub(super) fn run(
                             .filter(|id| v.visible_header(id).is_ok())
                             .collect(),
                     };
-                    let mut out = e.output("add", json);
                     if json {
-                        let mut data: serde_json::Value = serde_json::from_str(&out.stdout)?;
-                        data["error"]["base_ref"] = json!(base);
-                        data["error"]["current_refs"] = json!(refs);
-                        out.stdout = format!("{data}\n");
-                    } else if !refs.is_empty() {
+                        let out = e.output_with(
+                            "add",
+                            true,
+                            serde_json::Value::Null,
+                            String::new(),
+                            |reply| {
+                                reply["error"]["base_ref"] = json!(base);
+                                reply["error"]["current_refs"] = json!(refs);
+                            },
+                        );
+                        return Ok(out);
+                    }
+                    let mut out = e.output("add", false);
+                    if !refs.is_empty() {
                         out.stderr.push_str(&msg::candidates(refs.join(" ")));
                     }
                     Ok(out)

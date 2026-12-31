@@ -133,6 +133,8 @@ fn preview_replay_and_stale_checks_keep_bom_crlf_and_original_bytes() {
     assert_eq!(again["replayed"], true);
     pc.fails(&args, "その他", 6, "request_id_reused");
     let stale = pc.cli(&["add", "--to", &base, "古いバージョンに追記"], "", 6);
+    assert_eq!(stale["error"]["code"], "stale_ref");
+    assert_eq!(stale["error"]["base_ref"], base);
     assert_eq!(stale["error"]["current_refs"][0], change["ref"]);
     assert_eq!(
         fs::read(&path).unwrap(),
@@ -251,7 +253,16 @@ fn locked_files_cause_partial_results_without_losing_other_results() {
     let path = pc.root.join("busy.md");
     fs::write(&path, "途中").unwrap();
     let exclusive = super::support::hold_file(&path, false);
-    pc.fails(&["scan"], "", 8, "partial_result");
+    let partial = pc.cli(&["scan"], "", 8);
+    assert_eq!(partial["error"]["code"], "partial_result");
+    assert_eq!(partial["recorded"], 0);
+    assert_eq!(partial["held"], 0);
+    assert_eq!(partial["incomplete"], true);
+    assert_eq!(partial["coverage"]["scope"], "local_vault");
+    assert_eq!(
+        partial["coverage"]["issues"],
+        serde_json::json!([{"code":"unreadable"}])
+    );
     let visible = pc.cli(&["search", "本文"], "", 8);
     assert_eq!(visible["items"][0]["ref"], first);
     drop(exclusive);

@@ -131,6 +131,52 @@ pub struct Stats {
     pub replacement_blocked: BTreeSet<Blocked>,
 }
 
+struct ScanIndex {
+    by_path: BTreeMap<String, String>,
+    identities: BTreeMap<String, String>,
+    pending: BTreeSet<String>,
+}
+
+impl ScanIndex {
+    fn new(state: &State) -> Self {
+        let mut by_path = BTreeMap::new();
+        let mut identities = BTreeMap::new();
+        for (file, b) in &state.bindings {
+            by_path.insert(b.path.to_lowercase(), file.clone());
+            identities.insert(fs::file_number(&b.identity).to_owned(), file.clone());
+        }
+        for (path, file) in &state.sync.quarantine_aliases {
+            by_path.insert(path.clone(), file.clone());
+        }
+        // 置換済みの候補や中断した作成物を別名で見つけても、未確認のまま
+        // 「新規ファイル」として配布しない。除外や配布停止の後も索引に残す。
+        for (file, items) in &state.candidates {
+            for item in items {
+                identities.insert(fs::file_number(&item.identity).to_owned(), file.clone());
+                by_path
+                    .entry(item.path.to_lowercase())
+                    .or_insert_with(|| file.clone());
+            }
+        }
+        let mut pending = BTreeSet::new();
+        for w in state.pending_writes() {
+            if state.sync.retired.contains(&w.h.file) {
+                by_path.insert(w.h.path.to_lowercase(), w.h.file.clone());
+            } else {
+                pending.insert(w.h.path.to_lowercase());
+            }
+            for id in [&w.identity, &w.observed_identity].into_iter().flatten() {
+                identities.insert(fs::file_number(id).to_owned(), w.h.file.clone());
+            }
+        }
+        Self {
+            by_path,
+            identities,
+            pending,
+        }
+    }
+}
+
 impl Vault {
     pub fn scan(&mut self) -> Result<Stats> {
         self.scan_checked(&AtomicBool::new(false))
@@ -192,36 +238,11 @@ impl Vault {
             incomplete: listing.incomplete,
             ..Stats::default()
         };
-        let mut by_path = BTreeMap::new();
-        let mut identities = BTreeMap::new();
-        for (file, b) in &self.state.bindings {
-            by_path.insert(b.path.to_lowercase(), file.clone());
-            identities.insert(fs::file_number(&b.identity).to_owned(), file.clone());
-        }
-        for (path, file) in &self.state.sync.quarantine_aliases {
-            by_path.insert(path.clone(), file.clone());
-        }
-        // 置換済みの候補や中断した作成物を別名で見つけても、未確認のまま
-        // 「新規ファイル」として配布しない。除外や配布停止の後も索引に残す。
-        for (file, items) in &self.state.candidates {
-            for item in items {
-                identities.insert(fs::file_number(&item.identity).to_owned(), file.clone());
-                by_path
-                    .entry(item.path.to_lowercase())
-                    .or_insert_with(|| file.clone());
-            }
-        }
-        let mut pending = BTreeSet::new();
-        for w in self.state.pending_writes() {
-            if self.state.sync.retired.contains(&w.h.file) {
-                by_path.insert(w.h.path.to_lowercase(), w.h.file.clone());
-            } else {
-                pending.insert(w.h.path.to_lowercase());
-            }
-            for id in [&w.identity, &w.observed_identity].into_iter().flatten() {
-                identities.insert(fs::file_number(id).to_owned(), w.h.file.clone());
-            }
-        }
+        let ScanIndex {
+            by_path,
+            identities,
+            pending,
+        } = ScanIndex::new(&self.state);
         let mut seen = BTreeSet::new();
         let mut collisions = BTreeSet::new();
         let mut names = BTreeSet::new();

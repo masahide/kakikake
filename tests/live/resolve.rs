@@ -98,6 +98,7 @@ fn either_candidate_choice_rejects_a_replacement_after_preview() {
         pc.run(&["scan"]);
         let file = hold(&pc, "identity_unknown");
         let offer = pc.run(&["sync", "resolve", &file, choice, "--preview"]);
+        assert_eq!(offer["resolution"], choice.trim_start_matches("--"));
         fs::rename(&path, pc.root.join("候補.tmp")).unwrap();
         fs::write(&path, "同じ本文").unwrap();
         pc.fails(

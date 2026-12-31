@@ -93,6 +93,17 @@ impl Error {
         }
     }
     pub fn output(self, cmd: &str, as_json: bool) -> Output {
+        self.output_with(cmd, as_json, Value::Null, String::new(), |_| {})
+    }
+
+    pub(super) fn output_with(
+        self,
+        cmd: &str,
+        as_json: bool,
+        data: Value,
+        text: String,
+        amend: impl FnOnce(&mut Value),
+    ) -> Output {
         let (code, key, message) = self.info();
         let mut error = json!({"code":key,"message":message});
         if self == Self::ManagementPathTooLong {
@@ -108,12 +119,18 @@ impl Error {
             error["reason"] = json!("shared_catalog_changed");
             error["next"] = json!(["sync", "vault prune --shared --preview"]);
         }
-        let mut out = success(cmd, as_json, json!({"error":error}), String::new());
-        out.code = code;
-        if !as_json {
-            out.stderr = msg::diagnostic(message, key);
+        Output {
+            stdout: stdout(cmd, as_json, data, text, |reply| {
+                reply["error"] = error;
+                amend(reply);
+            }),
+            stderr: if as_json {
+                String::new()
+            } else {
+                msg::diagnostic(message, key)
+            },
+            code,
         }
-        out
     }
 }
 impl From<std::io::Error> for Error {
@@ -146,18 +163,27 @@ impl From<super::crypto::CryptoError> for Error {
     }
 }
 
+fn stdout(
+    command: &str,
+    as_json: bool,
+    data: Value,
+    text: String,
+    amend: impl FnOnce(&mut Value),
+) -> String {
+    if !as_json {
+        return text;
+    }
+    let mut base = json!({"command":command,"schema_version":1,"items":[],"coverage":{"scope":"local_vault","last_cloud_check":null,"exclusions":[],"issues":[]}});
+    if let Value::Object(fields) = data {
+        base.as_object_mut().unwrap().extend(fields);
+    }
+    amend(&mut base);
+    format!("{base}\n")
+}
+
 pub fn success(command: &str, as_json: bool, data: Value, text: String) -> Output {
-    let stdout = if as_json {
-        let mut base = json!({"command":command,"schema_version":1,"items":[],"coverage":{"scope":"local_vault","last_cloud_check":null,"exclusions":[],"issues":[]}});
-        if let Some(obj) = data.as_object() {
-            base.as_object_mut().unwrap().extend(obj.clone());
-        }
-        format!("{base}\n")
-    } else {
-        text
-    };
     Output {
-        stdout,
+        stdout: stdout(command, as_json, data, text, |_| {}),
         stderr: String::new(),
         code: 0,
     }

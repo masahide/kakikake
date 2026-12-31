@@ -239,7 +239,7 @@ fn offline_edits_survive_a_stopped_distribution_and_are_rescued_but_not_resent()
     assert!(quarantine(&b, &q1));
     fs::write(&copy, bytes).unwrap();
     assert_eq!(b.confirm(&release)["resolved"], true);
-    assert_eq!(b.run(&["status"])["management_format"], 3);
+    assert_eq!(b.run(&["status"])["management_format"], 4);
     assert!(!quarantine(&b, &q1) && quarantine(&b, &q2));
     assert_eq!(
         b.confirm(&["sync", "resolve", &q2, "--discard"])["erased"],

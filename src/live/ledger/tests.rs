@@ -227,17 +227,21 @@ fn failed_state_update_rolls_back_insertions_and_removals_together_with_state() 
 }
 
 #[test]
-fn bindings_require_parent_ids_and_the_recorded_replacement_policy() {
+fn state_requires_parent_ids_replacement_policy_and_registration_status() {
     isolated(|root| {
         let v = Vault::open(root).unwrap();
-        let mut state = serde_json::to_value(&v.state).unwrap();
+        let state = serde_json::to_value(&v.state).unwrap();
         let mut missing = state.clone();
         for binding in missing["bindings"].as_object_mut().unwrap().values_mut() {
             binding.as_object_mut().unwrap().remove("parent_id");
         }
         assert!(serde_json::from_value::<State>(missing).is_err());
-        state.as_object_mut().unwrap().remove("replacement_holds");
-        assert!(serde_json::from_value::<State>(state).is_err());
+        assert_eq!(state.get("op_registration"), Some(&serde_json::Value::Null));
+        for field in ["replacement_holds", "op_registration"] {
+            let mut missing = state.clone();
+            missing.as_object_mut().unwrap().remove(field).unwrap();
+            assert!(serde_json::from_value::<State>(missing).is_err());
+        }
     });
 }
 

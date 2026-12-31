@@ -27,6 +27,7 @@ pub struct Options {
 
 // 初回同期が終わるまで端末内の台帳に保持。実行ファイルは永続化しない。
 #[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Registration {
     account: String,
     vault: String,
@@ -193,7 +194,6 @@ impl Options {
         // 外部の JSON やエラーメッセージをそのまま利用者に返さない。
         #[derive(Deserialize)]
         struct Created<'a> {
-            #[serde(alias = "uuid")]
             id: &'a str,
         }
         let item: Created<'_> = serde_json::from_slice(&reply).map_err(|_| Error::OpUncertain)?;

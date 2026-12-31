@@ -131,7 +131,7 @@ classDiagram
 
 作業フォルダは本人が選んだものをそのまま使う。KakikakeのDBと、更新を記録するWALファイル、Gitのキャッシュは作業フォルダの外の本人専用領域に置く。バックアップもフォルダ同期の対象から外す。DBはPCとVaultの組ごとに一つ作る。別PCへDBをコピーしてPC IDを引き継がない。
 
-現在のテーブル定義は [`ledger.rs`](../../src/live/ledger.rs) にある。暗号化して格納する [`State`](../../src/live/model.rs) は初期化時から形式3を使う。GCS の送信予約はパックごとに保存し、履歴本文は引き続きバージョンごとに保存する。
+現在のテーブル定義は [`ledger.rs`](../../src/live/ledger.rs) にある。暗号化して格納する [`State`](../../src/live/model.rs) は形式4を使う。1Password への登録が保留中のときは `op_registration` に再開に必要な情報を保存し、それ以外は `null` を保存する。GCS の送信予約はパックごとに保存し、履歴本文は引き続きバージョンごとに保存する。
 
 次の二つのER図は[試作用の SQLite スキーマ](https://github.com/masahide/kakikake/blob/997d43c6a361a7d0a31907313afb0825baab6982/probes/ledger.sql)の9テーブルを示す。`PK` は主キー、`FK` は外部キー、`UK` は一意な値を表す。図にある `files` はどちらも同じテーブルを指す。
 

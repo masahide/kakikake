@@ -53,7 +53,7 @@ fn preview_is_bound_to_retention_and_preserves_newest_attachment_and_protected_f
     let token = plan["confirmation_id"].as_str().unwrap();
     assert_eq!(plan["items"].as_array().unwrap().len(), 1);
     assert_eq!(plan["items"][0]["ref"], first);
-    assert_eq!(pc.run(&["status"])["management_format"], 3);
+    assert_eq!(pc.run(&["status"])["management_format"], 4);
     assert!(!plan.to_string().contains(&protected));
     pc.fails(
         &[LOCAL, &["--attachment-days", "0", "--confirm", token]].concat(),
@@ -70,7 +70,7 @@ fn preview_is_bound_to_retention_and_preserves_newest_attachment_and_protected_f
         "confirmation_required",
     );
     assert_eq!(pc.confirm(LOCAL)["pruned"], 2);
-    assert_eq!(pc.run(&["status"])["management_format"], 3);
+    assert_eq!(pc.run(&["status"])["management_format"], 4);
     assert_pruned(&pc, &first);
     assert_pruned(&pc, &second);
     pc.assert_text("一.md", &current, "一行目\n二行目\n三行目");

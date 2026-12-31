@@ -365,7 +365,7 @@ fn empty_and_single_version_catalogs_use_the_same_required_pack_table() {
     let (mut state, mut c) = fixture();
     let key = Key::generate().unwrap();
     state.reindex().unwrap();
-    for format in [1, 2, State::FORMAT + 1] {
+    for format in (0..=State::FORMAT + 1).filter(|&f| f != State::FORMAT) {
         state.format = format;
         assert_eq!(state.reindex(), Err(Error::Corrupt));
     }

@@ -44,6 +44,7 @@ struct Store {
     reject_create: bool,
     rejected: Option<Zeroizing<Vec<u8>>>,
     lose_reply: bool,
+    missing_id: bool,
     mismatch: bool,
 }
 
@@ -61,7 +62,9 @@ impl Store {
                 .repeat(26);
             self.docs
                 .insert(id.clone(), Zeroizing::new(request.to_vec()));
-            if !self.lose_reply {
+            if self.missing_id {
+                write!(socket, "{}", json!({"uuid":id})).unwrap();
+            } else if !self.lose_reply {
                 write!(socket, "{}", json!({"id":id})).unwrap();
             }
         } else if request.len() == 26 {
@@ -354,6 +357,18 @@ fn lost_upload_reply_can_be_checked_without_creating_a_second_document() {
     assert_eq!(document(&a.confirm(&check)), id);
     op.calls(&["get"]);
     assert!(f.key.is_file());
+}
+
+#[test]
+fn create_reply_without_id_cannot_confirm_or_publish() {
+    let f = Fixture::new();
+    let op = Op::new();
+    let a = f.pc("端末A");
+    op.store.lock().unwrap().missing_id = true;
+    let failure = op.register(&f, &a, None, 7);
+    assert_eq!(failure["error"]["code"], "op_unconfirmed");
+    op.calls(&["create"]);
+    assert!(f.git(&["for-each-ref"]).is_empty());
 }
 
 #[test]

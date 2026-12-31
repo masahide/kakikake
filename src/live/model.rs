@@ -171,7 +171,8 @@ pub struct State {
     pub vault: String,
     pub initializing: Option<bool>, // true は既存の保管先に参加、false は初回の作成
     // 1Password への保存を確かめるまで、同じ同期キーで初期化を再開する。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    // 登録がないときも null を保存する。項目の欠落を「登録なし」と解釈しない。
+    #[serde(deserialize_with = "Deserialize::deserialize")]
     pub op_registration: Option<super::op::Registration>,
     pub root: String,
     pub root_id: String,
@@ -205,7 +206,7 @@ pub struct Protection {
 }
 
 impl State {
-    pub const FORMAT: u32 = 3;
+    pub const FORMAT: u32 = 4;
 
     /// この端末でまだ隔離の処理を待っているファイルIDだけを返す。
     pub fn quarantines(&self) -> BTreeSet<&str> {

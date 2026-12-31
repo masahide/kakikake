@@ -3,7 +3,7 @@
 - 状態 完了
 - 担当 Kakikake｜配布資材の点検
 - 依頼元 内ループ責任者
-- 関連 [外026](../outer/026-public-release.md) ／ [M3](../../docs/live-maintenance-validation.md) ／ [M4](../../docs/live-windows-watch-validation.md)
+- 関連 [外026](../outer/026-public-release.md) ／ [M3](../../docs/development/live-maintenance-validation.md) ／ [M4](../../docs/development/live-windows-watch-validation.md)
 
 ## 目的と範囲
 
@@ -33,7 +33,7 @@ GitHub Releases のバイナリ3種を出す前に、同じ固定アーカイブ
 | WSL Ubuntu M3 | `x86_64-unknown-linux-gnu` | 88 | 16 |
 | macOS M3 | `aarch64-apple-darwin` | 87 | 16 |
 
-- [M3](../../docs/live-maintenance-validation.md)と[M4](../../docs/live-windows-watch-validation.md)の入力一覧・各アーカイブ・各実行物を記録済みの SHA-256 と照合。`target/inner-review-m3`・`target/inner-review-m4` の対象は `target/kakikake-m3`・`target/kakikake-m4` の同名ファイルと一致。共通の Cargo.lock は `74b772a8ebfbac9bada7af74f966db703c4a62ebc6c1c9663c87c3a951234783`。
+- [M3](../../docs/development/live-maintenance-validation.md)と[M4](../../docs/development/live-windows-watch-validation.md)の入力一覧・各アーカイブ・各実行物を記録済みの SHA-256 と照合。`target/inner-review-m3`・`target/inner-review-m4` の対象は `target/kakikake-m3`・`target/kakikake-m4` の同名ファイルと一致。共通の Cargo.lock は `74b772a8ebfbac9bada7af74f966db703c4a62ebc6c1c9663c87c3a951234783`。
 - 固定版ごとの Cargo.toml と Cargo.lock を使い、Windows上の `cargo tree --frozen --target` で `--edges normal,build` と `--edges normal,no-proc-macro` を比較。3対象の和集合は通常100件、ビルド時のみ16件。ロックされた対象外の28件は除外。最終リンク時の採用関数やUnixホスト上のビルド依存を直接記録した結果ではない。
 - 全116件の配布ファイルがロックの SHA-256 と一致。うちローカル未収載の inotify 0.11.5、inotify-sys 0.1.8、mio 1.2.6、objc2-core-foundation と objc2-core-services 各0.3.2 は公式 `static.crates.io` から専用領域に取得した。単独の表示ファイル231件、ソースや同梱資料中の表示2,200箇所を抽出。ネイティブ資材は libsqlite3-sys 0.41.0 の SQLite 3.55.0、aws-lc-sys 0.48.0 の AWS-LC 5.16.0 とその内包資材を含む。webpki-roots 1.0.12、Windowsの jiff-tzdb 0.1.10（2026f）も収録。
 - 全実行物の Rust 識別子は `4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25` で手元の Rust 1.101.0 と一致。公式 `COPYRIGHT-library.html` の全文、同版のライセンス文書、rust-src にある compiler-builtins、libm、libunwind、addr2line、object 等の表示を含む91件を収録。公式資料には他の対象の情報も含む。

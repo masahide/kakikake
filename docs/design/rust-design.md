@@ -8,11 +8,11 @@
 
 ## モジュールと処理の分担
 
-WindowsのローカルNTFSを対象に、[Rust 2024 Edition](https://doc.rust-lang.org/edition-guide/rust-2024/index.html) と[安定版ツールチェーン](../rust-toolchain.toml)を使う。[一つのCargoパッケージ](../Cargo.toml)の [`lib.rs`](../src/lib.rs) が履歴・閲覧方針・読み取りを公開する。[`main.rs`](../src/main.rs) が [`cli`](../src/cli/mod.rs) から [実ファイルの記録・同期・閲覧](./live-vault.md) を呼び出す。CLI の結合試験では一時フォルダのファイルを登録し、保存・上書きした内容と履歴を照合する。
+WindowsのローカルNTFSを対象に、[Rust 2024 Edition](https://doc.rust-lang.org/edition-guide/rust-2024/index.html) と[安定版ツールチェーン](../../rust-toolchain.toml)を使う。[一つのCargoパッケージ](../../Cargo.toml)の [`lib.rs`](../../src/lib.rs) が履歴・閲覧方針・読み取りを公開する。[`main.rs`](../../src/main.rs) が [`cli`](../../src/cli/mod.rs) から [実ファイルの記録・同期・閲覧](../guide/live-vault.md) を呼び出す。CLI の結合試験では一時フォルダのファイルを登録し、保存・上書きした内容と履歴を照合する。
 
-今の試作では [`live/watch.rs`](../src/live/watch.rs) が監視と定期照合、[`live/ipc.rs`](../src/live/ipc.rs) が本人用の名前付きパイプを担当する。常駐停止中は呼び出したプロセス内で同じ [台帳](../src/live/ledger.rs) と [書き込み処理](../src/live/writer.rs) を使う。ファイル操作を含む更新はVaultごとの排他ファイルで直列化する。[同期処理](../src/live/sync.rs) は別の排他を持ち、受信、配布、[原本への反映](../src/live/sync/apply.rs) を分ける。保存先固有の処理は [Git](../src/live/storage/git.rs) と [GCS](../src/live/storage/gcs.rs) に置く。
+今の試作では [`live/watch.rs`](../../src/live/watch.rs) が監視と定期照合、[`live/ipc.rs`](../../src/live/ipc.rs) が本人用の名前付きパイプを担当する。常駐停止中は呼び出したプロセス内で同じ [台帳](../../src/live/ledger.rs) と [書き込み処理](../../src/live/writer.rs) を使う。ファイル操作を含む更新はVaultごとの排他ファイルで直列化する。[同期処理](../../src/live/sync.rs) は別の排他を持ち、受信、配布、[原本への反映](../../src/live/sync/apply.rs) を分ける。保存先固有の処理は [Git](../../src/live/storage/git.rs) と [GCS](../../src/live/storage/gcs.rs) に置く。
 
-以下の表と起動の流れは今後の分割案も含む。[`probes/`](../probes/) はPythonによる検証用だ。
+以下の表と起動の流れは今後の分割案も含む。[`probes/`](../../probes/) はPythonによる検証用だ。
 
 | `src/` 内の担当 | 引き受ける処理 | 境界 |
 | --- | --- | --- |
@@ -159,7 +159,7 @@ assert_eq!(recover(Cancelled), Action::Stop);
 
 ## SQLiteとWindowsの境界
 
-- **SQLite**　[`rusqlite`](https://docs.rs/rusqlite/latest/rusqlite/struct.Connection.html) を使い、更新用と読み取り用の接続を分ける。初期化時にローカルの [WAL](https://www.sqlite.org/wal.html) を設定し、[外部キー](https://www.sqlite.org/foreignkeys.html#fk_enable)と [`synchronous=FULL`](https://www.sqlite.org/pragma.html#pragma_synchronous) を接続ごとに設定して読み戻す。`prepared` と `writing` の確定は別々のコミットにする。コミットの成否が不明なら再照合するまで先へ進まない。[検証用SQL](../probes/ledger.sql)を基に[製品で必要な記録](./data-model.md#製品で追加する記録)を加え、製品のマイグレーションは独立して管理する。
+- **SQLite**　[`rusqlite`](https://docs.rs/rusqlite/latest/rusqlite/struct.Connection.html) を使い、更新用と読み取り用の接続を分ける。初期化時にローカルの [WAL](https://www.sqlite.org/wal.html) を設定し、[外部キー](https://www.sqlite.org/foreignkeys.html#fk_enable)と [`synchronous=FULL`](https://www.sqlite.org/pragma.html#pragma_synchronous) を接続ごとに設定して読み戻す。`prepared` と `writing` の確定は別々のコミットにする。コミットの成否が不明なら再照合するまで先へ進まない。[検証用SQL](../../probes/ledger.sql)を基に[製品で必要な記録](./data-model.md#製品で追加する記録)を加え、製品のマイグレーションは独立して管理する。
 - **ファイル**　親を起点から順に開き、移動を許さないハンドルを保持する。既存ファイルは [`OpenOptionsExt::share_mode(0)`](https://doc.rust-lang.org/std/os/windows/fs/trait.OpenOptionsExt.html#tymethod.share_mode) で読み書き用に開く。作成と切り詰めは指定しない。[再解析ポイント、ハードリンク、パスと実体の検査](./implementation.md#windowsでの排他とパスの確認)を通し、[`sync_all()`](https://doc.rust-lang.org/std/fs/struct.File.html#method.sync_all) の結果を確認する。`Drop` は解放を担い、保存の成功を決めない。新規作成には `create_new(true)` を使う。
 - **監視**　[変更通知](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-readdirectorychangesw)は読み直すきっかけにする。起動、休止からの復帰、通知欠落、定期スキャンで補う。列挙の失敗を削除と判定しない。置き換えの由来が不明なら候補を暗号化して保留し、`identity_unknown` の頻度とエディタ側の保存失敗を測る。
 - **キーと原文**　[DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) で保護する端末専用キーとVaultキーを分ける。乱数は [`getrandom`](https://docs.rs/getrandom/latest/getrandom/)、暗号化は [RustCryptoの `Aes256Gcm`](https://docs.rs/aes-gcm/latest/aes_gcm/) を使う。[認証する付加データの順序、nonce、キー更新](./sync-protocol.md#原文と一覧の検証)は保存形式に含めて検証する。キーや本文をログに残さない。
@@ -202,19 +202,19 @@ publish(&GcsBackend, git_head);
 
 ## 設計例のテスト
 
-[開発環境](../README.md#rustの開発環境)でリポジトリ直下から `cargo test --locked` を実行すると、[`src/lib.rs`](../src/lib.rs) がテスト時にこの文書を取り込む。照合と復旧の2例を実行し、使用済みの値や別の保存先の期待値を渡す2例はコンパイルに失敗することを確認する。この文書だけを [`rustdoc`](https://doc.rust-lang.org/rustdoc/command-line-arguments.html#--test-run-code-examples-as-tests) で検証する場合は次のコマンドを使う。
+[開発環境](../../README.md#rustの開発環境)でリポジトリ直下から `cargo test --locked` を実行すると、[`src/lib.rs`](../../src/lib.rs) がテスト時にこの文書を取り込む。照合と復旧の2例を実行し、使用済みの値や別の保存先の期待値を渡す2例はコンパイルに失敗することを確認する。この文書だけを [`rustdoc`](https://doc.rust-lang.org/rustdoc/command-line-arguments.html#--test-run-code-examples-as-tests) で検証する場合は次のコマンドを使う。
 
 ```powershell
-rustdoc --edition=2024 --test docs/rust-design.md
+rustdoc --edition=2024 --test docs/design/rust-design.md
 ```
 
-設計例に加え、Cargoでは[履歴の組み合わせ](../tests/history_contract.rs)と[CLIの起動試験](../tests/cli_read.rs)、[ファイルの原文までたどる試験](../tests/live/read.rs)、[実ファイルの常駐・追記・同期試験](../tests/live.rs)も実行する。[試作の検証記録](./current-iteration.md#進行記録)も参照。以下は[実装の順序](./implementation.md#実装の分割)に沿った確認項目だ。
+設計例に加え、Cargoでは[履歴の組み合わせ](../../tests/history_contract.rs)と[CLIの起動試験](../../tests/cli_read.rs)、[ファイルの原文までたどる試験](../../tests/live/read.rs)、[実ファイルの常駐・追記・同期試験](../../tests/live.rs)も実行する。[試作の検証記録](../development/current-iteration.md#進行記録)も参照。以下は[実装の順序](./implementation.md#実装の分割)に沿った確認項目だ。
 
 | 段階 | Rust版で確認すること | 参照する検証 |
 | --- | --- | --- |
-| 1　履歴と読み取り | 1,026件を20件ずつたどり、遅着を混ぜず52ページ目の `r2` を通常表示とJSONの両方から開く。非表示への変更で古いカーソルが失効する | [履歴と検索](../probes/test_model.py)・[表示例](./cli-spec.md#jsonと終了コード) |
-| 2　ローカル保存 | 別プロセスの保存と置換、[6か所での強制終了](./verification.md#保存と停止)、同じ依頼の再送、容量不足、接続ごとの外部キー、二重起動を試す | [ローカル試験](../probes/test_local.py)・[監視](../probes/windows_checks.ps1) |
-| 3　同期 | メモリ、GCSエミュレーター、ローカルのベアリポジトリで、競合・応答喪失・削除との競合を試す。別の2台で `r2` を読み、`r4` を返す | [共通試験](../probes/test_sync.py)・[GCS](../probes/test_emulator.py)・[Git](../probes/test_git_storage.py) |
-| 4　復元と日常利用 | 空のPCへの復元、隔離の救出、検出値の非表示、エクスポートと消去確認を実機で試す | [バックアップ](../probes/test_archive.py)・[受け入れ条件](./cli-spec.md#受け入れ条件) |
+| 1　履歴と読み取り | 1,026件を20件ずつたどり、遅着を混ぜず52ページ目の `r2` を通常表示とJSONの両方から開く。非表示への変更で古いカーソルが失効する | [履歴と検索](../../probes/test_model.py)・[表示例](./cli-spec.md#jsonと終了コード) |
+| 2　ローカル保存 | 別プロセスの保存と置換、[6か所での強制終了](../development/verification.md#保存と停止)、同じ依頼の再送、容量不足、接続ごとの外部キー、二重起動を試す | [ローカル試験](../../probes/test_local.py)・[監視](../../probes/windows_checks.ps1) |
+| 3　同期 | メモリ、GCSエミュレーター、ローカルのベアリポジトリで、競合・応答喪失・削除との競合を試す。別の2台で `r2` を読み、`r4` を返す | [共通試験](../../probes/test_sync.py)・[GCS](../../probes/test_emulator.py)・[Git](../../probes/test_git_storage.py) |
+| 4　復元と日常利用 | 空のPCへの復元、隔離の救出、検出値の非表示、エクスポートと消去確認を実機で試す | [バックアップ](../../probes/test_archive.py)・[受け入れ条件](./cli-spec.md#受け入れ条件) |
 
 最初の実装は `history` と `policy` のテストから始める。時刻、ID生成、スキャナー、ファイル操作、同期先を試験時に差し替え、架空のデータで再現する。Pythonの検証結果と製品仕様の範囲が違う場合は、[CLI仕様](./cli-spec.md)と[製品で追加する記録](./data-model.md#製品で追加する記録)を優先する。

@@ -4,11 +4,11 @@
 - 優先度 評価
 - 担当 外ループPM
 - 依頼元 本人の依頼
-- 関連 [今回の委任と優先順位](../../docs/current-iteration.md#今回の委任と優先順位) ／ [起票と引き継ぎ](../README.md)
+- 関連 [今回の委任と優先順位](../../docs/development/current-iteration.md#今回の委任と優先順位) ／ [起票と引き継ぎ](../README.md)
 
 ## 目的と範囲
 
-[既存のメモや履歴でできること](../../docs/memory-product-comparison.md)を踏まえ、同じ場面でいつもの道具と試用版を比較する。
+[既存のメモや履歴でできること](../../docs/development/memory-product-comparison.md)を踏まえ、同じ場面でいつもの道具と試用版を比較する。
 
 ## 完了条件
 

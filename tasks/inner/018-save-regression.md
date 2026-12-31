@@ -3,7 +3,7 @@
 - 状態 完了
 - 担当 Kakikake｜Rust実装（内ループ）
 - 依頼元 内ループ責任者
-- 関連 [外023](../outer/023-save-interference.md) ／ [M3の保存競合](../../docs/live-maintenance-validation.md#windowsで保存が重なるとき) ／ [内017](017-m3-qa.md)
+- 関連 [外023](../outer/023-save-interference.md) ／ [M3の保存競合](../../docs/development/live-maintenance-validation.md#windowsで保存が重なるとき) ／ [内017](017-m3-qa.md)
 
 ## 目的と範囲
 

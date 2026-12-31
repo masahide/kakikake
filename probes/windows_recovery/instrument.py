@@ -40,6 +40,7 @@ def snapshot(source, bundle):
     """Read only build inputs. Never recurse through the project or target."""
     root = local_directory(source)
     guarded(root / "docs", directory=True)
+    guarded(root / "docs/design", directory=True)
     if bundle is not None:
         listing = guarded(root / "files.sha256").read_bytes()
         require(sha(listing) == bundle, "bundle manifest changed")
@@ -49,7 +50,7 @@ def snapshot(source, bundle):
             if not name.startswith("tests/"):
                 require(name not in expected, "duplicate input")
                 expected[name] = digest
-    paths = ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "docs/rust-design.md"]
+    paths = ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "docs/design/rust-design.md"]
     stack = [root / "src"]
     while stack:
         for path in guarded(stack.pop(), directory=True).iterdir():

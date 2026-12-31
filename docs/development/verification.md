@@ -1,8 +1,8 @@
 # 実装前の技術検証
 
-2026年12月30日、Windowsで[ローカルの記録と復旧](./implementation.md)と[同期手順](./sync-protocol.md)を試した。自動テストは94件すべて成功した。[全体設計](./design.md)に沿ってWindows向けの実装を始められる。日常のファイルを預ける判断は[実機試験](#実装の完了条件)の後に行う。
+2026年12月30日、Windowsで[ローカルの記録と復旧](../design/implementation.md)と[同期手順](../design/sync-protocol.md)を試した。自動テストは94件すべて成功した。[全体設計](../design/design.md)に沿ってWindows向けの実装を始められる。日常のファイルを預ける判断は[実機試験](#実装の完了条件)の後に行う。
 
-94件は [`probes/`](../probes/) のPythonテストの結果だ。Rustの[設計例](./rust-design.md#設計例のテスト)、[履歴の読み取り試験](../tests/live/read.rs)、[実ファイルと常駐プロセスの検証](./live-validation.md)は別に扱う。日常の中断から仕事に戻れた割合や、所要時間がどれだけ短くなるかは測っていない。
+94件は [`probes/`](../../probes/) のPythonテストの結果だ。Rustの[設計例](../design/rust-design.md#設計例のテスト)、[履歴の読み取り試験](../../tests/live/read.rs)、[実ファイルと常駐プロセスの検証](./live-validation.md)は別に扱う。日常の中断から仕事に戻れた割合や、所要時間がどれだけ短くなるかは測っていない。
 
 ## 実行した範囲
 
@@ -12,24 +12,24 @@
 
 | テスト | 件数 | 確認したこと |
 | --- | ---: | --- |
-| [バージョン履歴と検索](../probes/test_model.py) | 10 | 同内容の3分岐を6通りの順で受信、非表示、通常削除、履歴検索、日付、ページ、整理候補の境界 |
-| [WindowsとSQLite](../probes/test_local.py) | 26 | 別プロセスの書き込み、強制終了、再試行、照合、確認後の更新、容量不足、復元と取り消し、隔離 |
-| [メモリ上の同期](../probes/test_sync.py) | 20 | 2台分の往復、同時編集、未公開の変更、削除との競合、応答喪失、破損時の停止 |
-| [HTTPエミュレーター](../probes/test_emulator.py) | 17 | 同じ同期手順のうち16件と、オブジェクトの世代を直接指定する試験 |
-| [バックアップ](../probes/test_archive.py) | 3 | キーの相違、破損、非表示の除外、別フォルダへの復元、上書き拒否 |
-| [Gitリポジトリ](../probes/test_git_storage.py) | 18 | 専用ブランチの作成、暗号化した往復、同時編集、送信拒否、削除、履歴整理、容量、1,026件の一括送信 |
+| [バージョン履歴と検索](../../probes/test_model.py) | 10 | 同内容の3分岐を6通りの順で受信、非表示、通常削除、履歴検索、日付、ページ、整理候補の境界 |
+| [WindowsとSQLite](../../probes/test_local.py) | 26 | 別プロセスの書き込み、強制終了、再試行、照合、確認後の更新、容量不足、復元と取り消し、隔離 |
+| [メモリ上の同期](../../probes/test_sync.py) | 20 | 2台分の往復、同時編集、未公開の変更、削除との競合、応答喪失、破損時の停止 |
+| [HTTPエミュレーター](../../probes/test_emulator.py) | 17 | 同じ同期手順のうち16件と、オブジェクトの世代を直接指定する試験 |
+| [バックアップ](../../probes/test_archive.py) | 3 | キーの相違、破損、非表示の除外、別フォルダへの復元、上書き拒否 |
+| [Gitリポジトリ](../../probes/test_git_storage.py) | 18 | 専用ブランチの作成、暗号化した往復、同時編集、送信拒否、削除、履歴整理、容量、1,026件の一括送信 |
 
 ### 設計図とテストの対応
 
 | 図 | 確認した条件 | 該当するテストの例 |
 | --- | --- | --- |
-| [同じ結果を持つ2台](./implementation.md#現在のバージョンを決める) | 両方のIDを次の親に残す | [test_equal_edits_stay_in_history](../probes/test_git_storage.py) |
-| [非表示の親](./data-model.md#非表示の親を含む履歴) | 認証情報を含む途中のバージョンを送らずに後続を配布できる | [test_private_intermediate_does_not_cross](../probes/test_sync.py) |
-| [書き込みの状態遷移](./implementation.md#書き込みの状態遷移) | 強制終了した場所によって確定と保留を分ける | [test_retry_after_crash と test_incomplete_write_fails_closed](../probes/test_local.py) |
-| [スキャンと表示](./implementation.md#原文を表示できる条件) | 再判定で非表示になったら古いカーソルを拒否する | [test_revoke_after_first_page](../probes/test_model.py) |
-| [GCSへの送信](./sync-protocol.md#送信の確定) | 本文の保存後に削除が先に確定したら再配布を止める | [test_purge_wins_between_upload_and_commit](../probes/test_sync.py) |
-| [Gitでの同時送信](./github-storage.md#2台が同じ時点から送信した場合) | 先頭が変わった場合に両方の編集を残す | [test_stale_push_preserves_both_edits](../probes/test_git_storage.py) |
-| [完全削除と隔離](./sync-protocol.md#完全削除と復帰したpc) | 未記録の編集を退避できなければ原本を残す | [test_quarantine_failure_keeps_original](../probes/test_local.py) |
+| [同じ結果を持つ2台](../design/implementation.md#現在のバージョンを決める) | 両方のIDを次の親に残す | [test_equal_edits_stay_in_history](../../probes/test_git_storage.py) |
+| [非表示の親](../design/data-model.md#非表示の親を含む履歴) | 認証情報を含む途中のバージョンを送らずに後続を配布できる | [test_private_intermediate_does_not_cross](../../probes/test_sync.py) |
+| [書き込みの状態遷移](../design/implementation.md#書き込みの状態遷移) | 強制終了した場所によって確定と保留を分ける | [test_retry_after_crash と test_incomplete_write_fails_closed](../../probes/test_local.py) |
+| [スキャンと表示](../design/implementation.md#原文を表示できる条件) | 再判定で非表示になったら古いカーソルを拒否する | [test_revoke_after_first_page](../../probes/test_model.py) |
+| [GCSへの送信](../design/sync-protocol.md#送信の確定) | 本文の保存後に削除が先に確定したら再配布を止める | [test_purge_wins_between_upload_and_commit](../../probes/test_sync.py) |
+| [Gitでの同時送信](../design/github-storage.md#2台が同じ時点から送信した場合) | 先頭が変わった場合に両方の編集を残す | [test_stale_push_preserves_both_edits](../../probes/test_git_storage.py) |
+| [完全削除と隔離](../design/sync-protocol.md#完全削除と復帰したpc) | 未記録の編集を退避できなければ原本を残す | [test_quarantine_failure_keeps_original](../../probes/test_local.py) |
 
 ### メモが一往復するまで
 
@@ -42,9 +42,9 @@
 
 ### Rustの設計例で確認した範囲
 
-WindowsでRust 1.101.0（`x86_64-pc-windows-msvc`）を使い、[設計書のテスト](./rust-design.md#設計例のテスト)を4件実行した。照合結果と再起動時の判断の2件が通った。確定用の値を再使用する例は `E0382`、Gitの先頭をGCSの更新条件に使う例は `E0308` で意図どおりコンパイルに失敗した。どちらも誤った操作を直すとコンパイルできた。
+WindowsでRust 1.101.0（`x86_64-pc-windows-msvc`）を使い、[設計書のテスト](../design/rust-design.md#設計例のテスト)を4件実行した。照合結果と再起動時の判断の2件が通った。確定用の値を再使用する例は `E0382`、Gitの先頭をGCSの更新条件に使う例は `E0308` で意図どおりコンパイルに失敗した。どちらも誤った操作を直すとコンパイルできた。
 
-別に一時ファイルを使い、Rustで既存のメモを [`share_mode(0)`](./rust-design.md#sqliteとwindowsの境界) で開いた。別プロセスからの直接保存と置き換えは拒否され、閉じると両方とも成功した。保持したハンドルで追記、`sync_all`、全バイトの読み戻しができ、既存のパスへの `create_new` は失敗した。この確認には親ディレクトリの固定、SQLiteとの連携、実際のエディタ、電源断は含まない。
+別に一時ファイルを使い、Rustで既存のメモを [`share_mode(0)`](../design/rust-design.md#sqliteとwindowsの境界) で開いた。別プロセスからの直接保存と置き換えは拒否され、閉じると両方とも成功した。保持したハンドルで追記、`sync_all`、全バイトの読み戻しができ、既存のパスへの `create_new` は失敗した。この確認には親ディレクトリの固定、SQLiteとの連携、実際のエディタ、電源断は含まない。
 
 ## 失敗から決めたこと
 
@@ -53,13 +53,13 @@ WindowsでRust 1.101.0（`x86_64-pc-windows-msvc`）を使い、[設計書のテ
 | 実験 | 観測結果 | 設計への反映 |
 | --- | --- | --- |
 | 最終照合後に別の保存を挟んでファイルを置換 | 先の編集が作業ファイルから消え、バックアップにだけ残った | 照合後に開き直して置換する手順を使わない |
-| [排他ハンドル](../probes/windows_io.py)を保持し、別プロセスが直接保存と置換を実行 | 両方とも拒否。ハンドルを閉じると同じ操作が成功 | 同じハンドルで照合・書き込み・読み戻し。エディタ側の保存失敗に注意 |
+| [排他ハンドル](../../probes/windows_io.py)を保持し、別プロセスが直接保存と置換を実行 | 両方とも拒否。ハンドルを閉じると同じ操作が成功 | 同じハンドルで照合・書き込み・読み戻し。エディタ側の保存失敗に注意 |
 | サイズと更新時刻をそろえて本文だけ変更 | `unrecorded`。追記を拒否 | 変更前のバイト列と実体を照合 |
 | 同じ内容の別ファイルに置換、複数の置換を連続実行 | 同一性を保留し、古い確認を拒否。承認後は同内容の再記録を省き、異なる候補を順に保全 | 確認が必要な候補は通常の送信待ちから分離 |
 | DBのページ数に上限を設けて書き込み | SQLiteが `SQLITE_FULL` を返し、原文は変わらなかった | 操作記録を永続化できるまでファイル変更禁止 |
 | 隔離の保存中にI/Oエラーを挿入 | 原本は残り、読み取りと再配布を停止。再試行できた | 退避の検証と本人の判断を消去の前提とする |
 
-[書き込みの状態遷移](./implementation.md#書き込みの状態遷移)に沿って、[操作記録](../probes/ledger.sql)と[復旧処理](../probes/local_store.py)を確認した。別プロセスを `os._exit` で強制終了し、終了処理を通さずにDBを開き直した。各回で整合性と外部キーを確認した。
+[書き込みの状態遷移](../design/implementation.md#書き込みの状態遷移)に沿って、[操作記録](../../probes/ledger.sql)と[復旧処理](../../probes/local_store.py)を確認した。別プロセスを `os._exit` で強制終了し、終了処理を通さずにDBを開き直した。各回で整合性と外部キーを確認した。
 
 | 強制終了の位置 | 再開時の状態 | 再試行の結果 |
 | --- | --- | --- |
@@ -74,7 +74,7 @@ WindowsでRust 1.101.0（`x86_64-pc-windows-msvc`）を使い、[設計書のテ
 
 ### 監視だけでは見分けられない保存
 
-[Windowsの試験](../probes/windows_checks.ps1)を5回繰り返した。一時ファイルで置き換える操作と、元を削除してから同名に移す操作で、毎回次の同じ通知列になった。
+[Windowsの試験](../../probes/windows_checks.ps1)を5回繰り返した。一時ファイルで置き換える操作と、元を削除してから同名に移す操作で、毎回次の同じ通知列になった。
 
 ```text
 Created draft.tmp
@@ -83,13 +83,13 @@ Deleted memo.md
 Renamed draft.tmp -> memo.md
 ```
 
-また、短い間隔で2回保存してから読むと、変更通知は複数返っても読めた原文は最後の内容だけだった。[FileSystemWatcherの注意事項](https://learn.microsoft.com/en-us/dotnet/api/system.io.filesystemwatcher)も踏まえ、通知の件数をバージョン数に使わない。試験の通知列は環境で変わり得る。履歴の連続性は[別に確認する](./implementation.md#置き換えを確認する)。
+また、短い間隔で2回保存してから読むと、変更通知は複数返っても読めた原文は最後の内容だけだった。[FileSystemWatcherの注意事項](https://learn.microsoft.com/en-us/dotnet/api/system.io.filesystemwatcher)も踏まえ、通知の件数をバージョン数に使わない。試験の通知列は環境で変わり得る。履歴の連続性は[別に確認する](../design/implementation.md#置き換えを確認する)。
 
 ### 暗号化と送受信
 
-[暗号化](../probes/model.py)にはライブラリのAES-GCMを使った。誤ったキー、保存場所の相違、破損、同じIDでの原文の差し替えを拒否できた。WindowsのDPAPIでランダムなキーを保護し、このPCの同じユーザーで取り出せた。端末の紛失、別アカウント、キーの更新は未検証だ。
+[暗号化](../../probes/model.py)にはライブラリのAES-GCMを使った。誤ったキー、保存場所の相違、破損、同じIDでの原文の差し替えを拒否できた。WindowsのDPAPIでランダムなキーを保護し、このPCの同じユーザーで取り出せた。端末の紛失、別アカウント、キーの更新は未検証だ。
 
-[同期処理](../probes/sync.py)と[保存先への接続](../probes/objects.py)をメモリ上の保存先とHTTPエミュレーターで試した。
+[同期処理](../../probes/sync.py)と[保存先への接続](../../probes/objects.py)をメモリ上の保存先とHTTPエミュレーターで試した。
 
 | 試した条件 | 観測結果 |
 | --- | --- |
@@ -101,7 +101,7 @@ Renamed draft.tmp -> memo.md
 
 ### GitHub用のGit接続
 
-[Git接続の試験](../probes/git_storage.py)にはGit for Windowsの実コマンドを使った。書き込み先は一時フォルダのベアリポジトリ。GitHubの[公開サンプル](https://github.com/octocat/Hello-World)で自動テストとは別にHTTPS経由で `ls-remote` と `fetch --depth=1` を実行し、先頭コミットIDの一致を確認した。GitHubへはpushしていない。
+[Git接続の試験](../../probes/git_storage.py)にはGit for Windowsの実コマンドを使った。書き込み先は一時フォルダのベアリポジトリ。GitHubの[公開サンプル](https://github.com/octocat/Hello-World)で自動テストとは別にHTTPS経由で `ls-remote` と `fetch --depth=1` を実行し、先頭コミットIDの一致を確認した。GitHubへはpushしていない。
 
 | 試した操作 | 一時リポジトリでの結果 |
 | --- | --- |
@@ -112,7 +112,7 @@ Renamed draft.tmp -> memo.md
 | 送信直前の変更 | 同期対象から外した原文、認証情報を検出したバージョン、誤ったキーを拒否した |
 | 完全削除と整理 | 最新ツリーから暗号文を除いた後も古いコミットから取得できた。完全削除後に新規参加したPCの浅い取得には含まれなかった |
 
-実機では非公開リポジトリでのHTTPS・SSH認証、認証切れ、ブランチ保護、実際のサイズと頻度の制限、別PCのオフライン編集を確認する。ほかの試験に合格しても、[Git履歴から消去できたとは確認できない](./github-storage.md#削除と容量)。
+実機では非公開リポジトリでのHTTPS・SSH認証、認証切れ、ブランチ保護、実際のサイズと頻度の制限、別PCのオフライン編集を確認する。ほかの試験に合格しても、[Git履歴から消去できたとは確認できない](../design/github-storage.md#削除と容量)。
 
 ### 読み取りと処理量
 
@@ -124,9 +124,9 @@ Renamed draft.tmp -> memo.md
 
 | 測定項目 | 結果 |
 | --- | --- |
-| [Gitへの一括送信](../probes/test_git_storage.py) | 1回の `fast-import` と1回のpushで公開。1,001ファイルの原文と履歴の参照が残り、受信側で `r2` と `v25` を確認できた |
+| [Gitへの一括送信](../../probes/test_git_storage.py) | 1回の `fast-import` と1回のpushで公開。1,001ファイルの原文と履歴の参照が残り、受信側で `r2` と `v25` を確認できた |
 | Gitでの受信確認 | メモの26件分を1回のpushで返した。同じ確認を繰り返しても追加のpushはなかった |
-| [メモリ上のオブジェクトストレージへの一括送信](../probes/scale.py) | 初期化を除いて保存は計2,053回。場所の確保が1,026回、本文の保存が1,026回、一覧の更新が1回 |
+| [メモリ上のオブジェクトストレージへの一括送信](../../probes/scale.py) | 初期化を除いて保存は計2,053回。場所の確保が1,026回、本文の保存が1,026回、一覧の更新が1回 |
 | 読み取りと一覧のサイズ | 読み取りは1,028回。公開前の本文の読み戻しは各原文につき1回。暗号化した一覧は144,162バイト |
 
 実際の画像サイズ、大きな実ファイルの転送時間、ネットワーク、料金、書き込み頻度の制限は測っていない。
@@ -135,7 +135,7 @@ Renamed draft.tmp -> memo.md
 
 使用環境は Windows 11、NTFS、PowerShell 7.7、Python 3.14.2、SQLite 3.50.4、cryptography 50.0.2、Go 1.27.3、Git 2.55.0.windows.3。Gitの実行ファイルをPATHに通す。Pythonの依存関係とエミュレーターは仮想環境に入れる。以下はリポジトリ直下から実行するPowerShellの例。
 
-初回は[ライブラリ](../probes/requirements.txt)とエミュレーターを用意する。すでに用意した環境では次の実行手順から始める。
+初回は[ライブラリ](../../probes/requirements.txt)とエミュレーターを用意する。すでに用意した環境では次の実行手順から始める。
 
 ```powershell
 python -m venv .venv
@@ -151,11 +151,11 @@ pwsh -NoProfile -File probes/windows_checks.ps1
 
 - 全件確認にはハードリンクを作れる一時領域と、ローカルのループバック通信が必要。エミュレーターはテスト中だけメモリ上で起動・終了する。テストがスキップされていないかも確認する。
 - Gitだけを確認する場合は `.\.venv\Scripts\python.exe -B -m unittest discover -s probes -p test_git_storage.py -v` を使う。GitHubアカウントとGCSエミュレーターは不要。
-- [検証用のSQLite定義](../probes/ledger.sql)はテスト用DBを作成する。製品のDBに適用するマイグレーションではない。検証用IDやキーに永続性を期待しない。実際の作業フォルダに向けて実行しない。
+- [検証用のSQLite定義](../../probes/ledger.sql)はテスト用DBを作成する。製品のDBに適用するマイグレーションではない。検証用IDやキーに永続性を期待しない。実際の作業フォルダに向けて実行しない。
 
 ## 実装の完了条件
 
-[CLIの受け入れ条件](./cli-spec.md#受け入れ条件)と照合すると、次の試験が残る。これらを製品実装時の完了条件として扱う。
+[CLIの受け入れ条件](../design/cli-spec.md#受け入れ条件)と照合すると、次の試験が残る。これらを製品実装時の完了条件として扱う。
 
 | 範囲 | 今回通った部分 | 製品で通す試験 |
 | --- | --- | --- |
@@ -163,7 +163,7 @@ pwsh -NoProfile -File probes/windows_checks.ps1
 | 日付と保存直後 | 時刻の境界、同じサイズ・更新時刻の別内容、通知の重複 | 常駐監視で連続保存、休止、再開、時差の変更、監視の欠落を通す。よく使うエディタごとに保留頻度と保存失敗を記録 |
 | 追記と受信 | 確認後の変更、応答喪失、同時書き込み、部分書き込み、通常の復元と取り消し | 実際のアプリとの競合、書き込み中のOS停止と再起動、容量不足からの再開、保留時の手動救出を空の試験環境で確認 |
 | 同期と競合 | 送信確認、受信確認、同内容の合流、異なる編集の保持、同時公開 | 物理的に別の2台とテスト用の保存先で両方向に往復。対象外、認証切れ、通信再開、容量不足、添付未取得、片方を残す操作、通常削除保留も確認 |
-| 認証情報 | 非表示、差分の遮断、再スキャン時のカーソル失効、暗号文の検証 | [検出試験](./secret-access.md#試作で確かめること)を実スキャナー、標準出力、標準エラー、ログ、全キャッシュ、再送で通す |
+| 認証情報 | 非表示、差分の遮断、再スキャン時のカーソル失効、暗号文の検証 | [検出試験](../design/secret-access.md#試作で確かめること)を実スキャナー、標準出力、標準エラー、ログ、全キャッシュ、再送で通す |
 | 完全削除と整理 | 削除の前後での再配布拒否、隔離失敗時の原本保護、日数の境界 | オフラインPCと古いバックアップ、未確定の保存場所、旧世代、復元用保持期間、全端末の消去を確認。整理後の原文も復元する |
 | 故障、バックアップ、エクスポート | キー違い、破損、別フォルダへのテキストと画像用バイト列の復元 | 新しいPCでキーの控えから復元し、階層、添付、欠落一覧、未送信分、キーの更新と紛失、Vaultなしで読めるエクスポートを確認 |
 

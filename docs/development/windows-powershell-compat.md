@@ -1,10 +1,10 @@
 # Windows PowerShell 5.1 の導入と撤去の修正
 
-[導入と起動確認](../README.md#初めての方へ) ／ [取り除く](./first-use.md#取り除く) ／ [判断と試験記録](../tasks/outer/030-windows-powershell-compat.md) ／ [旧版の配布記録](./release-validation.md)
+[導入と起動確認](../../README.md#初めての方へ) ／ [取り除く](../guide/first-use.md#取り除く) ／ [判断と試験記録](../../tasks/outer/030-windows-powershell-compat.md) ／ [旧版の配布記録](./release-validation.md)
 
 ## 適用範囲
 
-Windows の導入・撤去スクリプトを [v0.1.0-preview.2](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.2) に更新した。以前に `OSArchitecture` のエラーで止まった場合は、[初回手順](./first-use.md)の導入の1行からやり直せる。実行ポリシーやプロファイルを変更する必要はない。取得元を確認できない場合や、端末側の設定で処理が拒否された場合は中止する。
+Windows の導入・撤去スクリプトを [v0.1.0-preview.2](https://github.com/masahide/kakikake/releases/tag/v0.1.0-preview.2) に更新した。以前に `OSArchitecture` のエラーで止まった場合は、[初回手順](../guide/first-use.md)の導入の1行からやり直せる。実行ポリシーやプロファイルを変更する必要はない。取得元を確認できない場合や、端末側の設定で処理が拒否された場合は中止する。
 
 | 対象 | 今回の扱い |
 | --- | --- |
@@ -14,19 +14,19 @@ Windows の導入・撤去スクリプトを [v0.1.0-preview.2](https://github.c
 | ほかの版・手動展開・利用者のファイル | 自動撤去の対象外。メモの原本、記録、鍵、設定は残す |
 | Mac・Ubuntu | 従来版の M3 と導入・撤去スクリプトを維持。変更・再導入なし |
 
-[Windows 用の保存例](./live-watch-windows.md)は PowerShell 7 とローカル NTFS の新しいフォルダを使い、同期先を指定せずに実施した。導入・内蔵デモ・撤去は64ビット版 Windows PowerShell 5.1 でも確認した。試用範囲の拡大や実行物の再ビルドは行っていない。
+[Windows 用の保存例](../guide/live-watch-windows.md)は PowerShell 7 とローカル NTFS の新しいフォルダを使い、同期先を指定せずに実施した。導入・内蔵デモ・撤去は64ビット版 Windows PowerShell 5.1 でも確認した。試用範囲の拡大や実行物の再ビルドは行っていない。
 
 ## どこで止まったか
 
 公開済みの [旧版の導入](https://github.com/masahide/kakikake/blob/v0.1.0-preview.1/install.ps1#L8)と[旧版の撤去](https://github.com/masahide/kakikake/blob/v0.1.0-preview.1/uninstall.ps1#L8) は、対象のファイルを開く前に `[Runtime.InteropServices.RuntimeInformation]::OSArchitecture` を評価していた。参照した型のプロパティを読めないと、[厳格モード](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/set-strictmode?view=powershell-5.1)の下で `PropertyNotFoundStrict` が発生し得る。
 
 - 本人から報告されたのは Windows PowerShell 5.1 での導入失敗。別の5.1では `X64` が返った。本人のセッションでどの型を参照したか、なぜ読めなかったかは未特定。本人が撤去や7でも失敗したという報告はない。
-- [旧版の独立確認](../tasks/inner/034-powershell-repro-qa.md)では、プロファイルを読み込まない新規の5.1・7では両方が機種判定を通過。各試験用プロセスで短い型名が同じ、当該プロパティのない型を先に定義すると、旧スクリプトを変更せずに導入・撤去とも同じエラーを再現した。標準型の値は `X64` のままだった。
-- 上記の型は条件を模擬するために用意したもの。以前の[通常条件での合格](../tasks/inner/029-windows-release-recheck.md)と、今回のプロパティ欠落条件での差し戻しを両方残す。本人のプロファイルや個人の設定は調べていない。
+- [旧版の独立確認](../../tasks/inner/034-powershell-repro-qa.md)では、プロファイルを読み込まない新規の5.1・7では両方が機種判定を通過。各試験用プロセスで短い型名が同じ、当該プロパティのない型を先に定義すると、旧スクリプトを変更せずに導入・撤去とも同じエラーを再現した。標準型の値は `X64` のままだった。
+- 上記の型は条件を模擬するために用意したもの。以前の[通常条件での合格](../../tasks/inner/029-windows-release-recheck.md)と、今回のプロパティ欠落条件での差し戻しを両方残す。本人のプロファイルや個人の設定は調べていない。
 
 ## 機種判定とスクリプトの互換性
 
-[導入](../install.ps1)と[撤去](../uninstall.ps1)は Windows、64ビットのプロセス、PowerShell のバージョンを確認してから、Windows の [IsWow64Process2](https://learn.microsoft.com/en-us/windows/win32/api/wow64apiset/nf-wow64apiset-iswow64process2) を呼ぶ。呼び出しが成功し、プロセス側が非エミュレーションを示す0で、ホスト側が [AMD64 の 0x8664](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#machine-types) の場合だけ続行する。API が利用できない場合も停止する。Arm 版 Windows 上の x64 アプリからも x64 と見える場合がある [GetNativeSystemInfo](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getnativesysteminfo) や、ポインタの幅だけでホストの機種を決めない。
+[導入](../../install.ps1)と[撤去](../../uninstall.ps1)は Windows、64ビットのプロセス、PowerShell のバージョンを確認してから、Windows の [IsWow64Process2](https://learn.microsoft.com/en-us/windows/win32/api/wow64apiset/nf-wow64apiset-iswow64process2) を呼ぶ。呼び出しが成功し、プロセス側が非エミュレーションを示す0で、ホスト側が [AMD64 の 0x8664](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#machine-types) の場合だけ続行する。API が利用できない場合も停止する。Arm 版 Windows 上の x64 アプリからも x64 と見える場合がある [GetNativeSystemInfo](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getnativesysteminfo) や、ポインタの幅だけでホストの機種を決めない。
 
 [Microsoft が示すこの API の対応範囲](https://learn.microsoft.com/en-us/windows/win32/api/wow64apiset/nf-wow64apiset-iswow64process2#requirements)はクライアントでは Windows 10 バージョン 1709 以降。過去の Windows 全版での動作は検証していない。端末での型の追加や API の呼び出しが許されない場合は、保護設定を変えずに停止する。
 
@@ -42,9 +42,9 @@ Windows の導入・撤去スクリプトを [v0.1.0-preview.2](https://github.c
 
 一覧には上記スクリプト2本を載せる。実行物は旧版の `kakikake-v0.1.0-preview.1-windows-x64.zip` を取得し、従来と同じ `c3714eab7c2e1705422d321dab496d3dbec0b1580e2d799f906ecb4a9c734ca7` と照合する。両スクリプトで本体の版を指定する行から末尾まで、旧版とバイト単位で同一。
 
-- [実装と回帰](../tasks/inner/033-powershell-compat.md)では Windows PowerShell 5.1 の198件、PowerShell 7 の200件が通過した。実際の32ビット版の5.1では両操作を拒否した。Arm 版 Windows、エミュレーション、照会失敗などは戻り値を模擬した。Arm 実機では確認していない。
+- [実装と回帰](../../tasks/inner/033-powershell-compat.md)では Windows PowerShell 5.1 の198件、PowerShell 7 の200件が通過した。実際の32ビット版の5.1では両操作を拒否した。Arm 版 Windows、エミュレーション、照会失敗などは戻り値を模擬した。Arm 実機では確認していない。
 - 責任者は上記プロパティがない型を用意した5.1・7の新規プロセスに、固定候補の本文を直接渡した。公開済みの M4 ZIP の取得・導入、旧版の撤去がエラーで止まった後の4点の保全、再導入時の印の一致、デモの指定行、修正版での撤去・再撤去を確認。試験前後の実行ポリシーと PATH は同一だった。5.1 の試験準備でポリシーの照会用モジュールを自動で読み込めず、その試験用プロセスでは標準モジュールを明示して再確認した。
-- [公開前の独立QA](../tasks/inner/035-powershell-candidate-qa.md)は、短縮した1行と手元の応答で5.1・7とも各83試行が期待どおりだった。通常時も、旧版が失敗した直後の同じプロセスでも、修正版は導入・デモ・撤去に成功した。旧版で導入した4点は修正版で再確認・撤去できた。使用中、破損した ZIP、追加・変更したファイル、複製や管理先との重複を正しく拒否した。7の予備試験で試験側が空の導入先を指定した場合も停止した。案内は導入先変数を未設定とする前提で両シェルの条件をそろえた。
+- [公開前の独立QA](../../tasks/inner/035-powershell-candidate-qa.md)は、短縮した1行と手元の応答で5.1・7とも各83試行が期待どおりだった。通常時も、旧版が失敗した直後の同じプロセスでも、修正版は導入・デモ・撤去に成功した。旧版で導入した4点は修正版で再確認・撤去できた。使用中、破損した ZIP、追加・変更したファイル、複製や管理先との重複を正しく拒否した。7の予備試験で試験側が空の導入先を指定した場合も停止した。案内は導入先変数を未設定とする前提で両シェルの条件をそろえた。
 
 以上から、固定した Windows 用3点を従来と同じ試用範囲で配布可能と技術判定した。公開先の実物による確認は別に記録する。
 
@@ -58,7 +58,7 @@ Windows の導入・撤去スクリプトを [v0.1.0-preview.2](https://github.c
 
 ### 掲載した1行そのものの独立確認
 
-[内036の独立QA](../tasks/inner/036-powershell-public-qa.md)では、公開済みのスクリプト、説明とコマンドを実行前に照合した。新規の各試験先で、案内の短縮した2行とデモの1行をそのまま実行した。通信先・応答・コマンドを代替していない。
+[内036の独立QA](../../tasks/inner/036-powershell-public-qa.md)では、公開済みのスクリプト、説明とコマンドを実行前に照合した。新規の各試験先で、案内の短縮した2行とデモの1行をそのまま実行した。通信先・応答・コマンドを代替していない。
 
 | 実際のシェル | 通常の Windows x64 | 旧版のプロパティ参照エラーを再現したプロセス |
 | --- | --- | --- |
@@ -71,7 +71,7 @@ Windows の導入・撤去スクリプトを [v0.1.0-preview.2](https://github.c
 
 ## 梱包と再照合
 
-[梱包処理](../probes/release_assets.py)では Windows の更新分3点と初回8点を分けた。新しいスクリプトを旧版の8点に混ぜた完全版の生成は拒否する。初回8点の照合に使うコマンドは[当時の記録](./release-validation.md#取得した8点を実行せずに確かめる)にある。更新分3点だけを入れた専用フォルダを `download` とすると、次の2行目で取得物を実行せずに照合できる。生成は配布担当だけが行う。
+[梱包処理](../../probes/release_assets.py)では Windows の更新分3点と初回8点を分けた。新しいスクリプトを旧版の8点に混ぜた完全版の生成は拒否する。初回8点の照合に使うコマンドは[当時の記録](./release-validation.md#取得した8点を実行せずに確かめる)にある。更新分3点だけを入れた専用フォルダを `download` とすると、次の2行目で取得物を実行せずに照合できる。生成は配布担当だけが行う。
 
 ```sh
 python -I -B probes/release_assets.py --windows-scripts

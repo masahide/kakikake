@@ -4,7 +4,7 @@
 - 優先度 P1
 - 担当 Kakikake｜内ループ責任者・技術判断
 - 依頼元 外ループPM
-- 関連 [導入](025-first-use-guide.md) ／ [公開と配布](026-public-release.md) ／ [判断](../../docs/current-iteration.md#いま決めていること)
+- 関連 [導入](025-first-use-guide.md) ／ [公開と配布](026-public-release.md) ／ [判断](../../docs/development/current-iteration.md#いま決めていること)
 
 ## 目的と範囲
 
@@ -27,4 +27,4 @@
 - 2026-12-31 04:15 UTC　内ループ責任者　[内026](../inner/026-windows-install-qa.md)でW1も差し戻し。まだ作成していない管理先の親への導入と撤去が成立した。既存の内容の喪失はない。W1の配布を止め、内028の修正版で再判定する。
 - 2026-12-31 04:16 UTC　内ループ責任者　[U3の原報告](../inner/027-unix-release-recheck.md)を受領し、Unixの撤去は公開前の指定範囲で合格。U2の重複、別名からの撤去中断の見落としと保留3件ずつは解消。WindowsはW1の判定を維持し、修正版を再判定する。
 - 2026-12-31 04:29 UTC　内ループ責任者　[内029のW2](../inner/029-windows-release-recheck.md)は両シェルで合格。未作成の管理先を含む親の問題は解消した。各17条件、使用中や途中停止の拒否、管理先と既存物の保全を確認し、W1の差し戻し記録は維持する。U3と合わせ公開前の3環境を技術受け入れ。
-- 2026-12-31 04:44 UTC　内ループ責任者　[実際の配布先からの撤去確認](../../docs/release-validation.md#公開後の確認)を完了。Windows PowerShell 5.1・7 と WSL Ubuntu・Mac で照合した公開スクリプトを試験専用先に適用。導入分の撤去と、再撤去で対象がないことを確認した。試験用の管理先は新たに作成されず、各回の専用先も片付けた。原本・履歴・鍵の保護は[内027](../inner/027-unix-release-recheck.md)と[内029](../inner/029-windows-release-recheck.md)の範囲。実際の利用者の領域では撤去を行っていない。
+- 2026-12-31 04:44 UTC　内ループ責任者　[実際の配布先からの撤去確認](../../docs/development/release-validation.md#公開後の確認)を完了。Windows PowerShell 5.1・7 と WSL Ubuntu・Mac で照合した公開スクリプトを試験専用先に適用。導入分の撤去と、再撤去で対象がないことを確認した。試験用の管理先は新たに作成されず、各回の専用先も片付けた。原本・履歴・鍵の保護は[内027](../inner/027-unix-release-recheck.md)と[内029](../inner/029-windows-release-recheck.md)の範囲。実際の利用者の領域では撤去を行っていない。

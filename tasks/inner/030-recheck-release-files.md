@@ -3,7 +3,7 @@
 - 状態 完了
 - 担当 Kakikake｜内ループ配下の配布実装
 - 依頼元 内ループ責任者
-- 関連 [外026](../outer/026-public-release.md) ／ [配布用の確認記録](../../docs/release-validation.md)
+- 関連 [外026](../outer/026-public-release.md) ／ [配布用の確認記録](../../docs/development/release-validation.md)
 
 ## 目的と範囲
 

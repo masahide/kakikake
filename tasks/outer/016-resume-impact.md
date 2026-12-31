@@ -4,11 +4,11 @@
 - 優先度 評価
 - 担当 外ループPM
 - 依頼元 本人の依頼
-- 関連 [今回の委任と優先順位](../../docs/current-iteration.md#今回の委任と優先順位) ／ [起票と引き継ぎ](../README.md)
+- 関連 [今回の委任と優先順位](../../docs/development/current-iteration.md#今回の委任と優先順位) ／ [起票と引き継ぎ](../README.md)
 
 ## 目的と範囲
 
-[原文を読む前後の行動](../../docs/resumption-experiments.md#当時の原文を読んだ前後の比較)を比べ、誤認や記録の手間も評価する。
+[原文を読む前後の行動](../../docs/development/resumption-experiments.md#当時の原文を読んだ前後の比較)を比べ、誤認や記録の手間も評価する。
 
 ## 完了条件
 

@@ -14,7 +14,7 @@
 | WSL Ubuntu 24.04 x86_64 | M3　`kakikake-v0.1.0-preview.1-ubuntu-x86_64.tar.gz` | Linux 側のローカル領域、glibc 2.39 以上、bash または zsh、curl・tar・sha256sum。`/mnt/c` 等の共有ドライブは対象外です |
 | macOS 27.2、Apple Silicon | M3　`kakikake-v0.1.0-preview.1-macos-arm64.tar.gz` | arm64 の bash または zsh、curl・tar・shasum。配布用の署名・公証はしていません。OS が拒否したら保護を解除せずに中止します |
 
-- 一行のコマンドは GitHub の指定版から取得したスクリプトを実行します。実行前に中身を確認できます。Windows は [導入](../install.ps1) と [撤去](../uninstall.ps1)、Mac・Ubuntu は [導入](../install.sh) と [撤去](../uninstall.sh) です。取得元を信頼できない場合は実行しないでください。
+- 一行のコマンドは GitHub の指定版から取得したスクリプトを実行します。実行前に中身を確認できます。Windows は [導入](../../install.ps1) と [撤去](../../uninstall.ps1)、Mac・Ubuntu は [導入](../../install.sh) と [撤去](../../uninstall.sh) です。取得元を信頼できない場合は実行しないでください。
 - 以下は新しいターミナルで、`KAKIKAKE_INSTALL_DIR` と `KAKIKAKE_INSTALL_ARCHIVE` を設定していない場合の案内です。ユーザー自身が管理するローカルの場所で使います。対象のフォルダは移動せず、リンクや自動同期の対象を避けてください。
 - Mac・Ubuntu の撤去には `lsof` が必要です。`command -v lsof` で確認できます。以前の版IDを取り出す例では別途 Python 3 を使います。2つの試験場所で往復する応用例だけ Git を使います。
 

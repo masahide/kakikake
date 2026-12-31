@@ -2,7 +2,7 @@
 
 [全体設計](./design.md) ／ [Rustの実装設計](./rust-design.md) ／ [型とER図](./data-model.md) ／ [CLI仕様](./cli-spec.md) ／ [同期](./sync-protocol.md)
 
-[実行できる操作と制限](./live-vault.md) ／ [Windowsでの検証結果](./live-validation.md)。以下は復元や完全削除まで含めた設計で、試作では常駐が停止中でも `scan`・`add`・`sync` を単発で実行できる。
+[実行できる操作と制限](../guide/live-vault.md) ／ [Windowsでの検証結果](../development/live-validation.md)。以下は復元や完全削除まで含めた設計で、試作では常駐が停止中でも `scan`・`add`・`sync` を単発で実行できる。
 
 ファイルへの追記が終わった直後、SQLiteに成功を記録する前にPCが止まることがある。再起動して追記をやり直すと、同じ行が二つ残りかねない。そこでファイルを変更する前に予定を記録し、復旧時はその予定と手元のファイルを照合する。
 
@@ -42,7 +42,7 @@ flowchart LR
 
 ### 候補ごとの処理
 
-[`History::heads`](./data-model.md#履歴と読み取りのクラス図)（検証コードの [`Graph.heads`](../probes/model.py)）はファイルIDごとに、ほかの既知のバージョンの祖先になっていないものを求める。これが現在の候補になる。非表示のものも含めてから、利用者に見せる範囲を決める。時刻や到着順でどちらを残すか決めない。
+[`History::heads`](./data-model.md#履歴と読み取りのクラス図)（検証コードの [`Graph.heads`](../../probes/model.py)）はファイルIDごとに、ほかの既知のバージョンの祖先になっていないものを求める。これが現在の候補になる。非表示のものも含めてから、利用者に見せる範囲を決める。時刻や到着順でどちらを残すか決めない。
 
 | 既知の状態 | 追記と反映の扱い |
 | --- | --- |
@@ -77,7 +77,7 @@ flowchart TB
 
 ### 置き換えを確認する
 
-[Windowsで試した2種類の保存](./verification.md#監視だけでは見分けられない保存)では、置き換え保存と同名での作り直しで同じ通知が届いた。Kakikake自身の操作記録などから由来を確定できなければ、読み取れた候補を順に暗号化して保全する。履歴への関連付け、送信、上書きは保留する。完全削除の対象かもしれない候補も隔離する。
+[Windowsで試した2種類の保存](../development/verification.md#監視だけでは見分けられない保存)では、置き換え保存と同名での作り直しで同じ通知が届いた。Kakikake自身の操作記録などから由来を確定できなければ、読み取れた候補を順に暗号化して保全する。履歴への関連付け、送信、上書きは保留する。完全削除の対象かもしれない候補も隔離する。
 
 `status` は保留理由 `identity_unknown`、候補の時刻、確認手順を示す。検出した認証情報を含む本文は見せない。確認IDには候補全体、最後の実体、元のバージョン、同期範囲を結び付ける。候補が増えたら確認をやり直す。
 
@@ -91,7 +91,7 @@ flowchart TB
 
 ## 書き込みの状態遷移
 
-追記、受信した変更の反映、復元で、同じ操作記録 `writes` を使う。図は既存ファイルへの書き込み1件を示す。状態名は [`writes.stage`](../probes/ledger.sql) の値に合わせた。
+追記、受信した変更の反映、復元で、同じ操作記録 `writes` を使う。図は既存ファイルへの書き込み1件を示す。状態名は [`writes.stage`](../../probes/ledger.sql) の値に合わせた。
 
 ```mermaid
 stateDiagram-v2
@@ -121,7 +121,7 @@ stateDiagram-v2
 
 ### Windowsでの排他とパスの確認
 
-既存ファイルは [CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew) に読み書き可能、共有なし、`OPEN_EXISTING` を指定して開く。親ディレクトリも起点から固定する。最後の照合後にハンドルを閉じ、パスを開き直して置換すると、その間の別の編集が失われることを[検証で確認した](./verification.md#保存と停止)。
+既存ファイルは [CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew) に読み書き可能、共有なし、`OPEN_EXISTING` を指定して開く。親ディレクトリも起点から固定する。最後の照合後にハンドルを閉じ、パスを開き直して置換すると、その間の別の編集が失われることを[検証で確認した](../development/verification.md#保存と停止)。
 
 新規作成と別名への退避には `CREATE_NEW` を使う。Vault内では相対パスだけを認める。絶対パス、親参照、代替データストリーム、予約名、末尾の空白やドット、大小文字の衝突、再解析ポイント、複数のハードリンクを通じた自動書き込みは止める。
 

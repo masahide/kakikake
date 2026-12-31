@@ -27,7 +27,7 @@ def sha(data):
 
 
 def sources(root):
-    names = {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "docs/rust-design.md", "src/live/help.txt"}
+    names = {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "docs/design/rust-design.md", "src/live/help.txt"}
     for subdir in ("src", "tests"):
         for file in (root / subdir).rglob("*.rs"):
             names.add(file.relative_to(root).as_posix())
@@ -137,7 +137,7 @@ def main():
     print("inputs", len(files), sha(inputs))
     print("exe", len(binary), sha(binary))
     if args.package:
-        guide = "docs/live-watch-windows.md" if args.watch_guide else "docs/live-maintenance.md"
+        guide = "docs/guide/live-watch-windows.md" if args.watch_guide else "docs/guide/live-maintenance.md"
         manual = (BASE / guide).read_bytes()
         check_private_paths(manual)
         contents = {"kakikake.exe": binary, "README-ja.md": manual}

@@ -1,6 +1,6 @@
 # GitHubリポジトリを同期先にする
 
-[全体設計](./design.md) ／ [共通の同期ルール](./sync-protocol.md) ／ [接続の検証コード](../probes/git_storage.py) ／ [テスト](../probes/test_git_storage.py)
+[全体設計](./design.md) ／ [共通の同期ルール](./sync-protocol.md) ／ [接続の検証コード](../../probes/git_storage.py) ／ [テスト](../../probes/test_git_storage.py)
 
 GitHubの非公開リポジトリに、端末で暗号化した原文とバージョン履歴を保存する。KakikakeがGitコマンドを実行する。いつものメモの場所に `.git` は作らない。利用者は手動で `git add` や `git commit` をせず、[日常の5コマンド](./cli-spec.md#日常の5コマンド)をそのまま使える。
 
@@ -18,7 +18,7 @@ GitHubでは以前のコミットを参照できる人が、当時の暗号化�
 
 ## 初期設定と参加
 
-次は `vault init` の対話案。現在のCLIは[GitHubの設定手順](./live-vault.md#githubで同期する)のとおり、引数で保存先を指定する。利用者が専用リポジトリを非公開と確認して `--private` を付ける。
+次は `vault init` の対話案。現在のCLIは[GitHubの設定手順](../guide/live-vault.md#githubで同期する)のとおり、引数で保存先を指定する。利用者が専用リポジトリを非公開と確認して `--private` を付ける。
 
 ```text
 > kakikake vault init "D:\メモ" --device "自宅"
@@ -159,6 +159,6 @@ flowchart TB
 
 ## 実装と検証の境界
 
-[検証コード](../probes/git_storage.py)はGitコマンドを引数配列で実行する。外部のフック、作業ツリーへの展開、任意のURLへの書き換えを使わない。エラーにはGitの生の診断を転記しない。実際のGitHubへの書き込み、非公開リポジトリの認証、端末をまたいだ転送、保持期間、長期間の容量と待ち時間は実機で確認する。
+[検証コード](../../probes/git_storage.py)はGitコマンドを引数配列で実行する。外部のフック、作業ツリーへの展開、任意のURLへの書き換えを使わない。エラーにはGitの生の診断を転記しない。実際のGitHubへの書き込み、非公開リポジトリの認証、端末をまたいだ転送、保持期間、長期間の容量と待ち時間は実機で確認する。
 
-テスト用のリモートは一時フォルダのベアリポジトリ。GitHubへの書き込みや利用者のリポジトリの変更は行わない。[再実行方法と試験の内訳](./verification.md)も参照。
+テスト用のリモートは一時フォルダのベアリポジトリ。GitHubへの書き込みや利用者のリポジトリの変更は行わない。[再実行方法と試験の内訳](../development/verification.md)も参照。

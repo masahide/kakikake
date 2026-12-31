@@ -17,7 +17,7 @@ $probe = @("-I", "-B", "-X", "utf8", ".\probes\windows_recovery\recovery.py", "-
 提出版のコピーからビルドする場合は、`--source` にコピーの絶対パス、`--sha256` にその `files.sha256` の期待 SHA-256、`--work` にコピーの外の作業ディレクトリを指定する。一覧の各行は「SHA-256小文字16進、半角空白2個、相対パス」で、区切りは `/` とする。通常の作業ツリーからの実行では `--sha256` は省略し、実行の前後でビルド入力が一致することを確認する。
 
 - `--check` は読み取りとメモリ内の検査のみ。提出版では一覧と個別のハッシュを、すべての実行で各停止位置の一意性、96件の期待値を確認する。文脈が変わった場合は停止箇所を再確認する。`tests/` はコピーしない。
-- `--run` は同じ検査の後、`--work` 直下に新しい `trial-*/` を作る。`src/` の Rust ファイルと `src/live/help.txt`、`Cargo.toml`、`Cargo.lock`、`rust-toolchain.toml`、`docs/rust-design.md` だけを個別コピーする。再解析ポイント、コピー元ファイルのハードリンク、版違いを拒否する。`cargo build --offline --locked --release` でビルドし、依存関係の取得は行わない。
+- `--run` は同じ検査の後、`--work` 直下に新しい `trial-*/` を作る。`src/` の Rust ファイルと `src/live/help.txt`、`Cargo.toml`、`Cargo.lock`、`rust-toolchain.toml`、`docs/design/rust-design.md` だけを個別コピーする。再解析ポイント、コピー元ファイルのハードリンク、版違いを拒否する。`cargo build --offline --locked --release` でビルドし、依存関係の取得は行わない。
 - `stop.exe` は停止位置と予約IDを通知する変更だけを入れた版。別のコピーから作る `observer.exe` は `status` だけに用いる。開いた台帳の読取結果、SQLite の整合性、製品の `sync::transfer::eligible` の戻り値を確認する。`observer` 側だけに観測用の関数とモジュールの可視性変更がある。送信処理、常駐、ネットワーク、Git、外部認証は使わない。
 - `cases-*/<ケース名>/` ごとに空の `vault` と `home`、作業用の `probe` を分ける。全子プロセスで `KAKIKAKE_HOME` を当該 `home` の絶対パスに固定し、引数もその Vault に限定する。環境変数は許可したものだけで作り直す。試験入力は合成した短いテキストだけ。標準入出力、本文、鍵、実際のIDは集計結果に出さない。
 - 実行終了後、提出版のハッシュを再照合する。`trial-*/` 内の `inputs.sha256`、`stop.sha256`、`observer.sha256`、`cases-*/results.jsonl` が照合用。結果は1行1ケースで、終了0は全期待値一致。ビルドと実ファイルを含む検証用フォルダは再利用しない。作業終了後の整理はこの実行で作成したフォルダに限定する。

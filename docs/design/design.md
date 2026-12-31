@@ -6,9 +6,9 @@
 
 CLIと常駐プロセスは**Rust**で実装する。たとえば、未記録の編集に以前の送信結果を付けないよう、照合結果ごとに持てる情報を型で分ける。[Rustの実装設計](./rust-design.md)に、プロセス間の依頼、変更を確定する手順、型だけでは決められない復旧時の判断をまとめた。
 
-[Pythonによる技術検証](./verification.md)に続いて、Rustで[実ファイルの記録と閲覧](./live-vault.md)を実装した。Windows PC 1台に複数の管理領域を作り、常駐記録と追記、暗号化した同期を[試験した](./live-validation.md)。別々の実機での往復と、[再開に役立つ一覧の選び方](./resumption-experiments.md)は利用者と確かめる。
+[Pythonによる技術検証](../development/verification.md)に続いて、Rustで[実ファイルの記録と閲覧](../guide/live-vault.md)を実装した。Windows PC 1台に複数の管理領域を作り、常駐記録と追記、暗号化した同期を[試験した](../development/live-validation.md)。別々の実機での往復と、[再開に役立つ一覧の選び方](../development/resumption-experiments.md)は利用者と確かめる。
 
-下の実装順は技術的な依存関係を示す。[試用範囲と検証結果](./current-iteration.md)には、動作を確認した環境と、日常の仕事での未確認点をまとめた。
+下の実装順は技術的な依存関係を示す。[試用範囲と検証結果](../development/current-iteration.md)には、動作を確認した環境と、日常の仕事での未確認点をまとめた。
 
 ## 設計で守ること
 
@@ -87,9 +87,9 @@ sequenceDiagram
 
 | 順序 | 先に確かめること | 設計と試験 |
 | --- | --- | --- |
-| 1 | 月曜の一行をファイル名が分からなくても探せるか | [Rustの型とデータ構成](./data-model.md)・[読み取り](./implementation.md#読み取りの処理順)・[一覧の比較実験](./resumption-experiments.md) |
-| 2 | 追記の途中でPCが止まっても、同じ一行を二度書かずに済むか | [書き込みの状態遷移](./implementation.md#書き込みの状態遷移)・[停止位置ごとの検証](./verification.md#保存と停止) |
+| 1 | 月曜の一行をファイル名が分からなくても探せるか | [Rustの型とデータ構成](./data-model.md)・[読み取り](./implementation.md#読み取りの処理順)・[一覧の比較実験](../development/resumption-experiments.md) |
+| 2 | 追記の途中でPCが止まっても、同じ一行を二度書かずに済むか | [書き込みの状態遷移](./implementation.md#書き込みの状態遷移)・[停止位置ごとの検証](../development/verification.md#保存と停止) |
 | 3 | 両方のPCで編集したとき、片方の原文が消えないか | [バージョンの分岐](./implementation.md#現在のバージョンを決める)・[同期と完全削除](./sync-protocol.md)・[Gitコマンドの手順](./github-storage.md#取得から公開まで) |
-| 4 | PCを失ったとき、必要な原文を戻せるか | [復元とエクスポート](./cli-spec.md#復元とエクスポート)・[実機での完了条件](./verification.md#実装の完了条件) |
+| 4 | PCを失ったとき、必要な原文を戻せるか | [復元とエクスポート](./cli-spec.md#復元とエクスポート)・[実機での完了条件](../development/verification.md#実装の完了条件) |
 
 最初の試作で確認するのは、通常表示でもJSONでも同じ出典を開けること。日常のファイルを預ける前に、[実装の各段階の条件](./implementation.md#実装の分割)と[利用者が試す条件](./user-spec.md#試作と日常利用の境界)の両方を確認する。

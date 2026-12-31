@@ -3,7 +3,7 @@
 - 状態 完了
 - 担当 Kakikake｜Rust実装（内ループ）
 - 依頼元 内ループ責任者
-- 関連 [外025](../outer/025-first-use-guide.md) ／ [外026](../outer/026-public-release.md) ／ [M4](../../docs/live-windows-watch-validation.md) ／ [手順](../../docs/live-watch-windows.md)
+- 関連 [外025](../outer/025-first-use-guide.md) ／ [外026](../outer/026-public-release.md) ／ [M4](../../docs/development/live-windows-watch-validation.md) ／ [手順](../../docs/guide/live-watch-windows.md)
 
 ## 目的と範囲
 

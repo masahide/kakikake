@@ -3,7 +3,7 @@
 - 状態 完了
 - 担当 Kakikake｜独立QA（受け入れ試験）
 - 依頼元 内ループ責任者
-- 関連 [外004](../outer/004-git-path.md) ／ [案内](../../docs/live-vault.md#困ったとき) ／ [原事象](../../docs/live-validation.md#ローカルgitの並列試験)
+- 関連 [外004](../outer/004-git-path.md) ／ [案内](../../docs/guide/live-vault.md#困ったとき) ／ [原事象](../../docs/development/live-validation.md#ローカルgitの並列試験)
 
 ## 目的と範囲
 

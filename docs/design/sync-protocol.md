@@ -1,8 +1,8 @@
 # 2台の同期と完全削除
 
-[全体設計](./design.md) ／ [Rustでの保存先の分担](./rust-design.md#同期先を切り替える) ／ [同期の型](./data-model.md#同期のクラス図) ／ [GitHubでの手順](./github-storage.md) ／ [実行した試験](./verification.md)
+[全体設計](./design.md) ／ [Rustでの保存先の分担](./rust-design.md#同期先を切り替える) ／ [同期の型](./data-model.md#同期のクラス図) ／ [GitHubでの手順](./github-storage.md) ／ [実行した試験](../development/verification.md)
 
-以下は完全削除までを含む設計。現在の[実ファイル版](./live-vault.md)は暗号化した送受信、受信確認、競合の保留と解決、配布停止に対応する。`vault purge` は配布停止の登録までを行い、原本、旧世代や過去のコミットの消去を保証しない。
+以下は完全削除までを含む設計。現在の[実ファイル版](../guide/live-vault.md)は暗号化した送受信、受信確認、競合の保留と解決、配布停止に対応する。`vault purge` は配布停止の登録までを行い、原本、旧世代や過去のコミットの消去を保証しない。
 
 自宅のPCがオフラインの間に、ノートPCでメモを完全削除した。自宅ではそのメモに一行追記していた。再接続したら、まず削除の登録を確認する。追記は送信せず、自宅のPCで暗号化して保護する。本人はその一行を救出するか、破棄するか、後で判断するかを選べる。
 
@@ -61,7 +61,7 @@ stateDiagram-v2
 
 ### 原文と一覧の検証
 
-暗号化にはAES-GCMを使う。Rust版は [`aes-gcm`](https://docs.rs/aes-gcm/latest/aes_gcm/)、[Pythonの検証](../probes/model.py)は [`cryptography`](https://cryptography.io/en/stable/hazmat/primitives/aead/#cryptography.hazmat.primitives.ciphers.aead.AESGCM) を使う。暗号化するたびに新しい96ビットのランダムなnonceを生成する。認証する付加データは形式、Vault ID、用途、対象の識別子を決まった順に符号化する。本文はファイルID、バージョンID、保存場所にも結び付ける。再送時は同じ暗号文を再利用するか、新しいnonceで暗号化する。認証に失敗した平文は使わない。製品ではキーごとの利用量の上限を管理し、更新手順を実装してから常用する。
+暗号化にはAES-GCMを使う。Rust版は [`aes-gcm`](https://docs.rs/aes-gcm/latest/aes_gcm/)、[Pythonの検証](../../probes/model.py)は [`cryptography`](https://cryptography.io/en/stable/hazmat/primitives/aead/#cryptography.hazmat.primitives.ciphers.aead.AESGCM) を使う。暗号化するたびに新しい96ビットのランダムなnonceを生成する。認証する付加データは形式、Vault ID、用途、対象の識別子を決まった順に符号化する。本文はファイルID、バージョンID、保存場所にも結び付ける。再送時は同じ暗号文を再利用するか、新しいnonceで暗号化する。認証に失敗した平文は使わない。製品ではキーごとの利用量の上限を管理し、更新手順を実装してから常用する。
 
 既知の通番より古い一覧、同じ通番で内容が異なる一覧、未知の形式、不正な参照は拒否する。新規PCだけで保存先全体の巻き戻しを検知できるとは限らない。
 

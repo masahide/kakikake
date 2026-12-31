@@ -4,7 +4,7 @@
 - 優先度 P1
 - 担当 Kakikake｜内ループ責任者・技術判断
 - 依頼元 外ループPM
-- 関連 [WSL上のUbuntu版](020-wsl-ubuntu.md) ／ [WindowsとMacの物理PC間の確認](006-two-pcs.md) ／ [今回の委任と優先順位](../../docs/current-iteration.md#今回の委任と優先順位)
+- 関連 [WSL上のUbuntu版](020-wsl-ubuntu.md) ／ [WindowsとMacの物理PC間の確認](006-two-pcs.md) ／ [今回の委任と優先順位](../../docs/development/current-iteration.md#今回の委任と優先順位)
 
 ## 目的と範囲
 

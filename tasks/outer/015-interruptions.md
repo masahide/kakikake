@@ -4,11 +4,11 @@
 - 優先度 評価
 - 担当 外ループPM
 - 依頼元 本人の依頼
-- 関連 [今回の委任と優先順位](../../docs/current-iteration.md#今回の委任と優先順位) ／ [起票と引き継ぎ](../README.md)
+- 関連 [今回の委任と優先順位](../../docs/development/current-iteration.md#今回の委任と優先順位) ／ [起票と引き継ぎ](../README.md)
 
 ## 目的と範囲
 
-[中断した場面](../../docs/memory-product-comparison.md#普段の中断を観察する)で、何が残っていて何が見つからないかを把握する。本人が既に話した例を使い、記録や画面の提出を求めない。
+[中断した場面](../../docs/development/memory-product-comparison.md#普段の中断を観察する)で、何が残っていて何が見つからないかを把握する。本人が既に話した例を使い、記録や画面の提出を求めない。
 
 ## 完了条件
 

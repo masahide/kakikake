@@ -2,11 +2,11 @@
 
 **編集側の再試行を使わずに保存できるか**を、Windows x64 のローカル NTFS、テストファイル、専用の一時領域で確認した。M3 で拒否された分割保存4件と置換4件は、M4 ではすべて最初の操作で保存できた。保存に成功しても、同名の別ファイルは元の履歴への変更として確定せず保留する。
 
-[試験手順](./live-watch-windows.md) ／ [外023](../tasks/outer/023-save-interference.md) ／ [独立QAの原報告](../tasks/inner/019-windows-watch-qa.md) ／ [M3の記録](./live-maintenance-validation.md#windowsで保存が重なるとき) ／ [試用範囲](./current-iteration.md#いま決めていること)
+[試験手順](../guide/live-watch-windows.md) ／ [外023](../../tasks/outer/023-save-interference.md) ／ [独立QAの原報告](../../tasks/inner/019-windows-watch-qa.md) ／ [M3の記録](./live-maintenance-validation.md#windowsで保存が重なるとき) ／ [試用範囲](./current-iteration.md#いま決めていること)
 
 ## 判定範囲
 
-**Windows M4 では専用領域にファイルを作り、同期先なしで常駐中の保存を確認した。** [独立QA](../tasks/inner/019-windows-watch-qa.md)は66試行中65合格・失敗0・保留1。保留はシンボリックリンク作成時のエラー1314。Windows M3 では常駐中の保存が競合した。別の版、他のOS、日常のファイル、実際に使用中のエディタ全般の判定は含まない。
+**Windows M4 では専用領域にファイルを作り、同期先なしで常駐中の保存を確認した。** [独立QA](../../tasks/inner/019-windows-watch-qa.md)は66試行中65合格・失敗0・保留1。保留はシンボリックリンク作成時のエラー1314。Windows M3 では常駐中の保存が競合した。別の版、他のOS、日常のファイル、実際に使用中のエディタ全般の判定は含まない。
 
 - **保存を妨げないこと**と**記録できたこと**をそれぞれ検査した。編集側でファイルを一度しか開かず、保存を再試行していない。結果はこの環境の実測。保存処理が必ず待ち時間ゼロになる保証はない。
 - **読み取れない間は未確認。** 編集側が書き込みのために開いている間、Kakikake は記録を見送り、検索・履歴は終了8の一部結果になり得る。常駐中は解放後に自動で再照合する。停止時は `final_scan_complete` も確認する。
@@ -19,11 +19,11 @@
 
 既定の各1,000回を終えてから最終版が検索で見つかるまで77・99・273ミリ秒。短間隔では100ミリ秒。どれも再保存、手動の走査、常駐停止より前に、原本と最後の本文、各版の順序が一致した。仮の全文や空の状態を保った分割保存、2つの書き込み用ハンドル、UTF-8 の文字を分けた追記でも途中の本文は確定しなかった。
 
-同じ内容でも別の実体への置換は保留した。専用のローカル Git を使った未送信分の確認では、通常の保存後は既存端末と新規参加先で3版が一致し、置換後は元の未送信版を手元に残して相手には送らなかった。同梱手順はコードページ932・65001で各3回完走。未完了停止時とジャンクションが残る間の終了8について、初回の期待値をどう見直したかは[独立QAの記録](../tasks/inner/019-windows-watch-qa.md#初回との差と限界)を参照。
+同じ内容でも別の実体への置換は保留した。専用のローカル Git を使った未送信分の確認では、通常の保存後は既存端末と新規参加先で3版が一致し、置換後は元の未送信版を手元に残して相手には送らなかった。同梱手順はコードページ932・65001で各3回完走。未完了停止時とジャンクションが残る間の終了8について、初回の期待値をどう見直したかは[独立QAの記録](../../tasks/inner/019-windows-watch-qa.md#初回との差と限界)を参照。
 
 ## 責任者による保存側と記録側の比較
 
-[連続保存](../probes/windows_save_contention.py)は4,096バイトを約5ミリ秒ごとに開き直した。M3は失敗時に編集側の再試行を許し、再試行を要した保存を数えた。M4は `--no-retry` を指定し、1回でも拒否されたらその場で試験を失敗とする。停止した対照だけは最後に手動で走査した。
+[連続保存](../../probes/windows_save_contention.py)は4,096バイトを約5ミリ秒ごとに開き直した。M3は失敗時に編集側の再試行を許し、再試行を要した保存を数えた。M4は `--no-retry` を指定し、1回でも拒否されたらその場で試験を失敗とする。停止した対照だけは最後に手動で走査した。
 
 | 条件 | M3 で再試行が必要だった保存 | M4 で拒否された保存 | M4 で検証した履歴数 |
 | --- | --- | --- | --- |
@@ -41,7 +41,7 @@ M4 は全条件で初版と最終版、記録された各版の本文全体が�
 | 既定の常駐 | 0.403・0.389・0.539ミリ秒 | 3.500ミリ秒 |
 | 100ミリ秒ごとに全体照合 | 2.554ミリ秒 | 9.516ミリ秒 |
 
-[分割保存と置換](../probes/windows_editor.py)は、4,194,314バイトの原本を使った。M3 は[実装担当の原報告](../tasks/inner/018-save-regression.md)、M4 は責任者が同じスクリプトで実測。いずれも編集側の再試行は0回。
+[分割保存と置換](../../probes/windows_editor.py)は、4,194,314バイトの原本を使った。M3 は[実装担当の原報告](../../tasks/inner/018-save-regression.md)、M4 は責任者が同じスクリプトで実測。いずれも編集側の再試行は0回。
 
 | 条件 | 試行 | M3 保存拒否 | M4 保存拒否 |
 | --- | ---: | ---: | ---: |
@@ -51,13 +51,13 @@ M4 は全条件で初版と最終版、記録された各版の本文全体が�
 
 - M4 の13件では途中版の確定なし。分割途中の履歴照会13回で終了8と読み取り未完了を確認した。常駐を止める前に、自動で記録された最終版の各バイトを照合した。
 - 置換成功時は新しい実体と本文を保全。既存の版に結び付けず `identity_unknown` の保留を維持した。未送信分を含む4件は専用ローカル Git を使い、停止中の保存先と未送信版を確認。置換後に同期を再開しても送信0件、未送信の原文と保留を維持した。11件の常駐を停止し、試験領域を撤去した。
-- 読み取りと保存を重ねた8件は常駐のI/Oカウンターから時期を推定した。実際の発生率を表さない。別に[開く順序を制御した試験](../src/live/fs/observe.rs)で、常駐がハンドルを持つ間に編集側を起動し、共有モード4種の上書きと、改名・`ReplaceFileW` による置換の双方で、読み取りの中断と編集側の成功を確認した。
+- 読み取りと保存を重ねた8件は常駐のI/Oカウンターから時期を推定した。実際の発生率を表さない。別に[開く順序を制御した試験](../../src/live/fs/observe.rs)で、常駐がハンドルを持つ間に編集側を起動し、共有モード4種の上書きと、改名・`ReplaceFileW` による置換の双方で、読み取りの中断と編集側の成功を確認した。
 
 ## 変更した箇所
 
-常駐の [走査](../src/live/scan.rs) と [原本の照合](../src/live/status/path.rs)を、Windows では [保存に譲る読み取り](../src/live/fs/observe.rs)に切り替えた。本文を読む前に、同時書き込みを許さず、競合するオープンを通知する Windows の Read-Handle oplock を要求する。取得できないときや解除要求が来たときは読み取り結果を破棄する。読み取りは64 KiBずつ行い、完了後と中断時にハンドルを閉じる。実体、サイズ、更新時刻、パスを前後で照合する。
+常駐の [走査](../../src/live/scan.rs) と [原本の照合](../../src/live/status/path.rs)を、Windows では [保存に譲る読み取り](../../src/live/fs/observe.rs)に切り替えた。本文を読む前に、同時書き込みを許さず、競合するオープンを通知する Windows の Read-Handle oplock を要求する。取得できないときや解除要求が来たときは読み取り結果を破棄する。読み取りは64 KiBずつ行い、完了後と中断時にハンドルを閉じる。実体、サイズ、更新時刻、パスを前後で照合する。
 
-親の書き込み共有を拒むだけでも子の置換が失敗した。そこで読み取り時は親自体の移動を防ぎながら、子の置換は許す。[列挙](../src/live/fs/walk.rs)は開いた親を起点に1要素ずつ行い、各ファイルを開き直さずに属性・番号・リンク数を確認する。ハードリンク、ジャンクション、複数ページにまたがる日本語の名前、列挙後の置換と親の移動を試験した。Windows のシンボリックリンクは[作成権限のため未確認](../tasks/outer/005-link-qa.md)。
+親の書き込み共有を拒むだけでも子の置換が失敗した。そこで読み取り時は親自体の移動を防ぎながら、子の置換は許す。[列挙](../../src/live/fs/walk.rs)は開いた親を起点に1要素ずつ行い、各ファイルを開き直さずに属性・番号・リンク数を確認する。ハードリンク、ジャンクション、複数ページにまたがる日本語の名前、列挙後の置換と親の移動を試験した。Windows のシンボリックリンクは[作成権限のため未確認](../../tasks/outer/005-link-qa.md)。
 
 設計の根拠は Microsoft の [NtCreateFile の制約](https://learn.microsoft.com/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntcreatefile)、[oplock の取得](https://learn.microsoft.com/windows-hardware/drivers/ifs/granting-oplocks)と[解除](https://learn.microsoft.com/windows-hardware/drivers/ifs/breaking-oplocks)、[要求の完了通知](https://learn.microsoft.com/windows/win32/api/winioctl/ni-winioctl-fsctl_request_oplock)、[ディレクトリの情報](https://learn.microsoft.com/windows/win32/api/winbase/ns-winbase-file_id_both_dir_info)と[ファイル名による情報照会](https://learn.microsoft.com/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntqueryinformationbyname)。
 
@@ -65,7 +65,7 @@ M4 は全条件で初版と最終版、記録された各版の本文全体が�
 
 入力と手順は [M4 のソース](https://github.com/masahide/kakikake/tree/5666af698389a72f9c0d6c581c29be1470e4f9aa) に保存した。[直前の M3](https://github.com/masahide/kakikake/tree/b76685f0ee7858c3bde6c70cb29923bd22f0cfdf) からのビルド入力の差は変更8件と新規2件。実行物と試験データは本体に含めていない。
 
-Windows x64、Rust 1.101.0 で [固定版作成](../probes/windows_trial.py)の `m4 --test` と `m4 --package --watch-guide` を実行。回帰330件が通過。[同梱手順](../probes/windows_manual.py)は `--watch-guide` を使い、PowerShell 7 のコードページ932・65001で各3ブロック完走。プロセス外の管理先や読み取り設定への影響なし。
+Windows x64、Rust 1.101.0 で [固定版作成](../../probes/windows_trial.py)の `m4 --test` と `m4 --package --watch-guide` を実行。回帰330件が通過。[同梱手順](../../probes/windows_manual.py)は `--watch-guide` を使い、PowerShell 7 のコードページ932・65001で各3ブロック完走。プロセス外の管理先や読み取り設定への影響なし。
 
 | 対象 | SHA-256 |
 | --- | --- |
@@ -74,9 +74,9 @@ Windows x64、Rust 1.101.0 で [固定版作成](../probes/windows_trial.py)の 
 | `README-ja.md` | `3cbd8c2fa3a31d1f5993b628257fbb092d56d009d5583afd9fca6fadd7bf82cf` |
 | `files.sha256`（入力121件） | `16c72bad2b49bd01b61a0c3a6a342a81cb8ed7ad52de2c154521a41638f0949a` |
 
-[旧版の扱いと未送信分](../probes/live_compatibility.py)を確認し、M3 と比較した整理23組・隔離18組で空き容量を除くJSONが一致した。GCS の[ローカル試験](../probes/live_gcs.py)と[容量不足や応答喪失からの再開](../probes/live_gcs_recovery.py)が通過した。実クラウドは使っていない。
+[旧版の扱いと未送信分](../../probes/live_compatibility.py)を確認し、M3 と比較した整理23組・隔離18組で空き容量を除くJSONが一致した。GCS の[ローカル試験](../../probes/live_gcs.py)と[容量不足や応答喪失からの再開](../../probes/live_gcs_recovery.py)が通過した。実クラウドは使っていない。
 
-中断の試験には、同じ製品入力106件に試験専用の停止点を追加した複製を使用。入力一覧の SHA-256 は `29aaee1210e7cf0e1d788a98e73f3552f601d67ae564f62b16544ca22e86f93a`。[原本・台帳の中断](../probes/windows_recovery/recovery.py)は96条件、[出力中断](../probes/windows_recovery/output_interruption.py)は100条件を確認した。固定ZIP自体に停止点はない。
+中断の試験には、同じ製品入力106件に試験専用の停止点を追加した複製を使用。入力一覧の SHA-256 は `29aaee1210e7cf0e1d788a98e73f3552f601d67ae564f62b16544ca22e86f93a`。[原本・台帳の中断](../../probes/windows_recovery/recovery.py)は96条件、[出力中断](../../probes/windows_recovery/output_interruption.py)は100条件を確認した。固定ZIP自体に停止点はない。
 
 通常の開発ビルドでも全330件が通過。`cargo fmt --all -- --check` と `cargo clippy --frozen --all-features --all-targets -- -D warnings` を完了した。固定ZIP内の手順と実行物、入力一覧と作業中の121ファイル、中断試験の製品入力106ファイルの対応を照合した。
 
@@ -84,4 +84,4 @@ Windows x64、Rust 1.101.0 で [固定版作成](../probes/windows_trial.py)の 
 
 同期先を設定しない専用領域で、各1,024バイトの64ファイルを100ミリ秒間隔で再照合した。60.2秒間、試験用の常駐プロセスだけを100ミリ秒ごとに600回観測。`GetProcessHandleCount` は最小94・最大114、100回ごとの中央値は94、94、94、96、96、96。停止直前に64原本の全バイト、停止前後に64版のIDの一致を確認し、照合失敗や停止の失敗はなかった。短時間の観測で、長期的な資源消費は判定できない。
 
-[再起動後の記録](../tasks/outer/013-endurance.md)は、技術試験専用の新しいローカル Git を使い、片側の常駐を3,600.0秒停止した。起動後から再開、追記、双方停止まで3,756.2秒。停止中の未着と旧版、再開後の4版のIDと初版の原文、双方の常駐再起動後に版の増減がないことを確認した。OSの再起動は含まない。M4 の同梱例は同期先を使わずに実施した。
+[再起動後の記録](../../tasks/outer/013-endurance.md)は、技術試験専用の新しいローカル Git を使い、片側の常駐を3,600.0秒停止した。起動後から再開、追記、双方停止まで3,756.2秒。停止中の未着と旧版、再開後の4版のIDと初版の原文、双方の常駐再起動後に版の増減がないことを確認した。OSの再起動は含まない。M4 の同梱例は同期先を使わずに実施した。

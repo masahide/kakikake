@@ -4,11 +4,11 @@
 - 優先度 P2
 - 担当 Kakikake｜内ループ責任者・技術判断
 - 依頼元 外ループPM
-- 関連 [今回の委任と優先順位](../../docs/current-iteration.md#今回の委任と優先順位) ／ [起票と引き継ぎ](../README.md)
+- 関連 [今回の委任と優先順位](../../docs/development/current-iteration.md#今回の委任と優先順位) ／ [起票と引き継ぎ](../README.md)
 
 ## 目的と範囲
 
-本人が消えたと誤認しないようにする。[完全削除の条件](../../docs/cli-spec.md#完全削除と未送信の編集)と[GitHubの制約](../../docs/github-storage.md#削除と容量)を守る。共有履歴の改変、実データや外部リポジトリの削除を含まない。
+本人が消えたと誤認しないようにする。[完全削除の条件](../../docs/design/cli-spec.md#完全削除と未送信の編集)と[GitHubの制約](../../docs/design/github-storage.md#削除と容量)を守る。共有履歴の改変、実データや外部リポジトリの削除を含まない。
 
 ## 完了条件
 

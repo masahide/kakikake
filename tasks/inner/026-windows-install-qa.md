@@ -7,7 +7,7 @@
 
 ## 目的と範囲
 
-[内025](025-unix-release-qa.md)とは別のWindows専任として、本人が導入し、最初の架空の一行を読み、元からあるファイル・記録・設定を守ったまま撤去できるかを独立して判定する。固定版は `target/inner-install-qa-w1/` の W1。読み取り用の README と first-use は同階層に複製した。リンクの本来の位置は [README](../../README.md) と [初回手順](../../docs/first-use.md)。実行物と同梱案内は内019のM4と同じで、第三者表示を加えた配布版。
+[内025](025-unix-release-qa.md)とは別のWindows専任として、本人が導入し、最初の架空の一行を読み、元からあるファイル・記録・設定を守ったまま撤去できるかを独立して判定する。固定版は `target/inner-install-qa-w1/` の W1。読み取り用の README と first-use は同階層に複製した。リンクの本来の位置は [README](../../README.md) と [初回手順](../../docs/guide/first-use.md)。実行物と同梱案内は内019のM4と同じで、第三者表示を加えた配布版。
 
 ```text
 4f1f5b442d2baa302c4a753442f117ec64b16bd366a402d375da454ebda0a8b9  README.md

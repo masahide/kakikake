@@ -683,7 +683,7 @@
         # script evaluation, release checks and the documented CLI call.
         $release = 'https://github.com/masahide/kakikake/releases/download/v0.1.0-preview.3/'
         $readme = [IO.File]::ReadAllText([IO.Path]::Combine($repo, 'README.md'))
-        $guide = [IO.File]::ReadAllText([IO.Path]::Combine($repo, 'docs', 'first-use.md'))
+        $guide = [IO.File]::ReadAllText([IO.Path]::Combine($repo, 'docs', 'guide', 'first-use.md'))
         $prefix = 'irm -UseBasicParsing ' + $release
         foreach ($doc in $readme, $guide) {
             Assert-Trial ($doc.Contains($prefix + 'install.ps1 | iex')) 'documented install pipeline'

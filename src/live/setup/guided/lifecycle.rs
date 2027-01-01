@@ -60,13 +60,16 @@ pub(super) fn status(root: &Path) -> Result<Value> {
         "recorded":state.versions.len(), "last_sync_success": state.sync.last_success
     });
     if let Some(Remote::Git(url)) = &state.settings.remote
-        && let Ok(repo) = hosts::Repository::url(url)
+        && let Ok(repo) = hosts::Repository::from_clone_url(url)
     {
         data["github_url"] = json!(repo.web_url());
         data["git_protocol"] = json!(repo.protocol());
     }
     if let Some(intent) = state.setup {
         data["operation"] = json!(if intent.join { "join" } else { "init" });
+        if intent.git_only {
+            data["git_only"] = json!(true);
+        }
     }
     if step == "verify_1password" {
         data["op_title"] = json!(format!("Kakikake Sync {}", state.vault));
@@ -96,7 +99,7 @@ impl Session {
         }
         self.resume = true;
         if state.initializing.is_some()
-            && state.setup.is_some()
+            && state.setup.as_ref().is_some_and(|intent| !intent.git_only)
             && let Some(Remote::Git(url)) = &state.settings.remote
             && !Path::new(url).is_absolute()
         {
@@ -105,7 +108,7 @@ impl Session {
                 "GitHub の同期先を再確認しています…",
                 "Rechecking the GitHub repository…",
             );
-            let repo = hosts::Repository::url(url)?;
+            let repo = hosts::Repository::from_clone_url(url)?;
             self.repository = Some(repo.clone());
             github::recheck(&repo)?;
         }

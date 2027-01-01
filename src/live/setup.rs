@@ -165,7 +165,7 @@ fn register(args: Register, join: bool, json: bool, intent: Option<SetupIntent>)
         && !Path::new(url).is_absolute()
     {
         let url = url.split_once('#').map_or(url.as_str(), |(url, _)| url);
-        let repo = super::github::Repository::url(url)?;
+        let repo = super::github::Repository::from_clone_url(url)?;
         super::github::require_login(&repo.host)?;
     }
     let use_op = args.op.is_set();

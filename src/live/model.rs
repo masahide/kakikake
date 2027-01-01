@@ -171,6 +171,8 @@ pub struct SetupIntent {
     pub join: bool,
     pub watch: bool,
     pub request: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub git_only: bool,
 }
 
 #[derive(Serialize, Deserialize)]

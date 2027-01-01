@@ -19,9 +19,11 @@ kakikake-v1 がある場合は元の同期キーで join を使います。
   kakikake setup init notes --github https://github.com/OWNER/REPO --create-private-repo --1password --include-existing --watch
   kakikake setup join notes --github https://github.com/OWNER/REPO --1password --watch
 
-端末名は --device <名前> で変更できます。--github には git と gh が必要です。
+端末名は --device <名前> で変更できます。GitHub のセットアップでは通常 git と gh を使います。
 参加する端末でも gh auth login --hostname github.com でログインしてください。
 社内サーバーでは github.com を対象のホスト名に置き換えます。--1password には op が必要です。
+対象が非公開だと確認済みの既存同期には join --git-only --private で参加できます。
+--github にクローン用 URL を渡すと、GitHub CLI の照会を省いて Git で接続します。
 端末の Git 設定で同期します。SSH の URL を指定するには --ssh を使います。
 ローカル Git は --git <ベアリポジトリの絶対パス> を指定します。
 キーは --key-file <パス> または --1password で指定します。自動選択を変更する場合は

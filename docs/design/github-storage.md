@@ -58,6 +58,8 @@ ssh://git@github.com/OWNER/REPO.git
 
 GitHub.com と GitHub Enterprise Server のどちらも、`setup` の新規登録・参加と初回同期の再開時に対象ホストの GitHub CLI ログインを確認する。`gh auth status --active --json hosts` の成功終了だけではログイン済みと判断しない。`--jq` で確認できたホスト名と確認失敗の印だけを受け取り、アカウント名・トークン・診断の生データを受け取らない。未インストール、未ログイン、状態確認の失敗、リポジトリ照会の失敗を区別する。[エラーごとの対処](../guide/setup-ja.md#中断したとき)を表示する。
 
+`--github` に OpenSSH のホスト別名を指定した場合、`ssh -G` で `HostName` を取得し、GitHub CLI と Web URL に使う。Git への接続と保存するクローン URL には別名を使う。既存同期に限り、利用者が非公開と確認したことを `setup join --git-only --private` で明示すれば GitHub CLI による公開範囲と状態の確認を省く。Git の接続と登録前の同期キー照合を行い、初回同期の再開にもこの指定を引き継ぐ。
+
 一覧、名前、Web ページの URL を指定した場合は、[`gh config get git_protocol --host HOST`](https://cli.github.com/manual/gh_config_get) でその端末の既定値を読む。`ssh` なら SSH、それ以外は HTTPS のクローン URL を使う。`--ssh`、SSH URL、末尾が `.git` の HTTPS URL で明示もできる。登録後の同期と再開は保存した URL を Git に渡す。別の端末への参加メモには Web ページの URL を使う。
 
 `git ls-remote`、`git fetch`、`git push` はシステムとユーザーの Git 設定を読む。SSH クライアントや認証ヘルパーの選択は Git が行う。通常同期で Kakikake は `gh` のログインを再確認しない。Git 自身が `gh` を認証ヘルパーに使う設定も有効。端末への入力を無効にして実行時間を制限し、認証切れや権限不足では送信待ちを保つ。

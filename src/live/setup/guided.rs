@@ -25,7 +25,16 @@ pub struct Guided {
 #[derive(clap::Subcommand)]
 enum Action {
     Init(Plan),
-    Join(Plan),
+    Join {
+        #[command(flatten)]
+        plan: Plan,
+        /// Join through Git without GitHub CLI checks.
+        #[arg(long, requires_all = ["github", "private"])]
+        git_only: bool,
+        /// Confirm that the repository is private.
+        #[arg(long, requires = "git_only")]
+        private: bool,
+    },
     Status {
         folder: PathBuf,
     },
@@ -235,7 +244,7 @@ impl Session {
             Action::Doctor { .. } => "setup doctor",
             Action::Status { .. } => "setup status",
             Action::Init(_) => "setup init",
-            Action::Join(_) => "setup join",
+            Action::Join { .. } => "setup join",
             Action::Resume { .. } => "setup resume",
             Action::Reset { .. } => "setup reset",
         };
@@ -264,8 +273,8 @@ impl Session {
                     "github_hint": github_hint, "one_password": op, "device": platform()
                 }))
             }
-            Action::Init(plan) => self.apply(plan, false),
-            Action::Join(plan) => self.apply(plan, true),
+            Action::Init(plan) => self.apply(plan, false, false),
+            Action::Join { plan, git_only, .. } => self.apply(plan, true, git_only),
             Action::Status { folder } => {
                 self.step = "registration";
                 let root = ledger::select(Some(&folder))?;
@@ -287,7 +296,7 @@ impl Session {
         }
     }
 
-    fn apply(&mut self, mut plan: Plan, join: bool) -> Result<Value> {
+    fn apply(&mut self, mut plan: Plan, join: bool, git_only: bool) -> Result<Value> {
         let root = root_path(&plan.folder)?;
         let device = plan.device.take().unwrap_or_else(|| platform().into());
         if !valid_device(&device)
@@ -296,10 +305,15 @@ impl Session {
         {
             return Err(Error::Invalid);
         }
+        let destination = if git_only {
+            github::git_destination
+        } else {
+            github::destination
+        };
         let github = plan
             .github
             .as_deref()
-            .map(|value| github::destination(value, hosts::PUBLIC, plan.ssh))
+            .map(|value| destination(value, hosts::PUBLIC, plan.ssh))
             .transpose()?;
         let git = if let Some(repo) = &github {
             self.repository = Some(repo.clone());
@@ -342,7 +356,10 @@ impl Session {
         if dir.is_dir() {
             let _guard = (!self.dry).then(setup_lock).transpose()?;
             let state = ledger::registered_state(&dir)?;
-            if !state.setup.is_some_and(|intent| intent.request == request) {
+            if !state
+                .setup
+                .is_some_and(|intent| intent.request == request && intent.git_only == git_only)
+            {
                 return Err(Error::Exists);
             }
             return self.resume(&root, plan.watch, op_path(plan.op.op_exe), None, false);
@@ -390,7 +407,7 @@ impl Session {
                     return Err(Error::GitHubChanged);
                 }
                 Some(selected)
-            } else if self.dry {
+            } else if self.dry || git_only {
                 None
             } else {
                 self.progress(
@@ -423,7 +440,7 @@ impl Session {
             plan.op.op_exe = op_path(plan.op.op_exe);
             self.resolve_op(&mut plan.op, plan.op_vault_name.as_deref(), join)?;
         }
-        let summary = json!({"status":"planned", "vault_root":safe(root.to_str().ok_or(Error::Invalid)?),
+        let mut summary = json!({"status":"planned", "vault_root":safe(root.to_str().ok_or(Error::Invalid)?),
             "operation":if join {"join"} else {"init"}, "device":device, "github":github.as_ref().map(|r|&r.name),
             "github_url":github.as_ref().map(hosts::Repository::web_url),
             "git_protocol":github.as_ref().map(hosts::Repository::protocol),
@@ -431,6 +448,9 @@ impl Session {
             "create_private_repo":plan.create_private_repo, "existing_files":count,
             "one_password":use_op, "op_account":plan.op.op_account, "op_vault":plan.op.op_vault,
             "key_file":key_file.as_ref().map(|p| safe(&p.to_string_lossy())), "watch":plan.watch});
+        if git_only {
+            summary["git_only"] = json!(true);
+        }
         if self.dry {
             return Ok(summary);
         }
@@ -461,6 +481,7 @@ impl Session {
             join,
             watch,
             request,
+            git_only,
         };
         let args = Register {
             root: root.clone(),

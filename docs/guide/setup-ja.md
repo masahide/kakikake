@@ -38,6 +38,14 @@ gh auth login --hostname github.com
 
 特定の URL を使う場合は `git@ghe.example.com:OWNER/REPO.git` または `https://ghe.example.com/OWNER/REPO.git` のようにクローン用 URL を入力します。ホスト名にはポート番号やパスを付けず、URL にパスワードやトークンを含めないでください。
 
+`~/.ssh/config` の `Host work.github.com` に `HostName github.com` を設定している場合は、`--github work.github.com/OWNER/REPO` や `--github git@work.github.com:OWNER/REPO.git` を使えます。Git は SSH の別名を使って鍵を選び、GitHub CLI は `HostName` のサーバーを照会します。
+
+職場と個人で GitHub アカウントを使い分けている場合は、既存同期のリポジトリが非公開であることを確認し、参加コマンドに `--git-only --private` を追加できます。この方法では GitHub CLI によるログインとリポジトリの照会を省き、Git で取得した同期ブランチを元の同期キーで検証します。1Password メモからコマンドをコピーした場合は、`--github` の値をその端末の SSH URL に差し替え、保管庫と Document の指定を引き継ぎます。
+
+```sh
+kakikake setup join "$HOME/notes" --github git@work.github.com:OWNER/REPO.git --git-only --private --1password
+```
+
 ## 同期先を選ぶとどうなるか
 
 最初の端末でも、別の端末でも「GitHub で同期する」から始めます。1Password の保管庫を開く前に、選んだリポジトリに応じて次の操作を案内します。別のリポジトリを選び直すこともできます。

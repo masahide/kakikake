@@ -38,6 +38,14 @@ For a list selection, repository name or web page URL, setup builds the clone UR
 
 To specify a clone URL, enter `git@ghe.example.com:OWNER/REPO.git` or `https://ghe.example.com/OWNER/REPO.git`. Use a hostname without a custom port or path. Keep passwords and tokens out of the URL.
 
+`--github work.github.com/OWNER/REPO` and `--github git@work.github.com:OWNER/REPO.git` also work when `~/.ssh/config` maps `Host work.github.com` to `HostName github.com`. Git uses the SSH alias to select the key. GitHub CLI looks up the repository on the server named by `HostName`.
+
+If your active GitHub CLI account cannot access an existing sync, verify that its repository is private and add `--git-only --private` to `setup join`. Kakikake skips the GitHub CLI checks and uses the original sync key to verify the sync branch fetched by Git. When using a command from a 1Password note, replace its `--github` value with the SSH clone URL on this device and keep the vault and Document arguments.
+
+```sh
+kakikake setup join "$HOME/notes" --github git@work.github.com:OWNER/REPO.git --git-only --private --1password
+```
+
 ## What happens when you choose a repository
 
 Choose **Sync with GitHub** on every device. Before asking for a 1Password vault, setup checks the repository and suggests an action. You can also choose another repository.

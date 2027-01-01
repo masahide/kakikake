@@ -36,7 +36,9 @@ kakikake vault init "$HOME/notes" --device Windows --git https://github.com/OWNE
 
 **On another device, copy the command from 1Password.** When `setup init`, `vault init` or `vault key-upload` saves a new GitHub sync key, Kakikake adds a `kakikake setup join` command to the Kakikake Sync Document's notes. Set up the GitHub and 1Password CLIs on the new device. Check the repository and `"$HOME/notes"` before running the command. Change the folder if needed and add `--watch` to start automatic recording.
 
-The note contains the repository name and IDs. It omits the key and source device paths. If editing the notes fails, the key is still saved. Paste the printed command into the notes yourself. With `--json`, look for `join_command` when `op_note_saved` is `false`. Kakikake leaves existing items and backup keys untouched.
+The note contains the repository name and IDs. It omits the key and source device paths. If editing the notes fails or you resume initial setup with a saved Document, Kakikake prints the join command. Paste it into the notes if it is missing. With `--json`, look for `join_command` when `op_note_saved` is `false`. Kakikake leaves existing items and backup keys untouched.
+
+If the notes are empty, you can still join from another device. Run `kakikake setup`, choose **Sync with GitHub** and select the same repository and 1Password vault. Kakikake will look for the matching sync key.
 
 To join manually, use the new sync key's **Document ID** (`op_document` with `--json`). On the Mac, specify the same account, vault and Document ID. Kakikake checks that the key matches the remote before registration.
 

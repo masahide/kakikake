@@ -31,7 +31,7 @@ struct Store {
     reject_create: bool,
     rejected: Option<Zeroizing<Vec<u8>>>,
     lose_reply: bool,
-    missing_id: bool,
+    create_response: Option<fn(&str) -> Value>,
     mismatch: bool,
 }
 
@@ -49,10 +49,11 @@ impl Store {
                 .repeat(26);
             self.docs
                 .insert(id.clone(), Zeroizing::new(request.to_vec()));
-            if self.missing_id {
-                write!(socket, "{}", json!({"uuid":id})).unwrap();
-            } else if !self.lose_reply {
-                write!(socket, "{}", json!({"id":id})).unwrap();
+            if !self.lose_reply {
+                let response = self
+                    .create_response
+                    .map_or_else(|| json!({"id":id}), |response| response(&id));
+                serde_json::to_writer(socket, &response).unwrap();
             }
         } else if let Some(data) = request.strip_prefix(b"note") {
             self.calls.push("edit");
@@ -198,6 +199,35 @@ impl Op {
         );
         self.check_output(&answer);
         answer
+    }
+
+    // The GitHub tests exercise key handling without contacting Git or GitHub.
+    fn without_git(&self, pc: &Pc, args: &[&str]) -> Value {
+        let output = pc
+            .command()
+            .env("PATH", self.exe.parent().unwrap())
+            .args(args)
+            .arg("--json")
+            .output()
+            .unwrap();
+        let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+        self.check_output(&value);
+        value
+    }
+
+    fn github_init(&self, pc: &Pc, url: &str) -> Value {
+        let mut args = vec![
+            "vault",
+            "init",
+            path(&pc.root),
+            "--device",
+            "Source",
+            "--git",
+            url,
+            "--private",
+        ];
+        args.extend(self.args());
+        self.without_git(pc, &args)
     }
 
     fn check_output(&self, answer: &Value) {
@@ -365,15 +395,23 @@ fn lost_upload_reply_can_be_checked_without_creating_a_second_document() {
 }
 
 #[test]
-fn create_reply_without_id_cannot_confirm_or_publish() {
-    let f = Fixture::new();
-    let op = Op::new();
-    let a = f.pc("端末A");
-    op.store.lock().unwrap().missing_id = true;
-    let failure = op.register(&f, &a, None, 7);
-    assert_eq!(failure["error"]["code"], "op_unconfirmed");
-    op.calls(&["create"]);
-    assert!(f.git(&["for-each-ref"]).is_empty());
+fn invalid_or_ambiguous_create_reply_cannot_confirm_or_publish() {
+    let responses: [fn(&str) -> Value; 4] = [
+        |_| json!({"vaultUuid": VAULT}),
+        |_| json!({"uuid":"invalid"}),
+        |id| json!({"id":id,"uuid":UNKNOWN}),
+        |id| json!({"uuid":id,"vaultUuid":UNKNOWN}),
+    ];
+    for response in responses {
+        let f = Fixture::new();
+        let op = Op::new();
+        let a = f.pc("端末A");
+        op.store.lock().unwrap().create_response = Some(response);
+        let failure = op.register(&f, &a, None, 7);
+        assert_eq!(failure["error"]["code"], "op_unconfirmed");
+        op.calls(&["create"]);
+        assert!(f.git(&["for-each-ref"]).is_empty());
+    }
 }
 
 #[test]
@@ -531,44 +569,20 @@ fn lost_backup_reply_leaves_a_verifiable_encrypted_backup_and_recovery_step() {
 
 #[test]
 fn github_sync_document_contains_a_portable_join_command_even_before_initial_push() {
-    for (url, ssh, reject) in [
-        ("https://github.com/example/notes.git", "", false),
-        ("git@github.com:example/notes.git", " --ssh", true),
+    for (url, ssh, reject, uuid) in [
+        ("https://github.com/example/notes.git", "", false, false),
+        ("https://github.com/example/notes.git", "", false, true),
+        ("git@github.com:example/notes.git", " --ssh", true, true),
     ] {
         let f = Fixture::new();
         let (a, b) = (f.pc("A"), f.pc("B"));
         let op = Op::new();
         op.store.lock().unwrap().reject_edit = reject;
-        // No git or gh on PATH. Initial sync stops locally after saving the key.
-        let run = |pc: &Pc, args: &[&str]| {
-            let output = pc
-                .command()
-                .env("PATH", op.exe.parent().unwrap())
-                .args(args)
-                .arg("--json")
-                .output()
-                .unwrap();
-            let value: Value = serde_json::from_slice(&output.stdout).unwrap();
-            op.check_output(&value);
-            value
-        };
-        let out = run(
-            &a,
-            &[
-                &[
-                    "vault",
-                    "init",
-                    path(&a.root),
-                    "--device",
-                    "Source",
-                    "--git",
-                    url,
-                    "--private",
-                ][..],
-                &op.args(),
-            ]
-            .concat(),
-        );
+        if uuid {
+            op.store.lock().unwrap().create_response =
+                Some(|id| json!({"uuid":id,"vaultUuid":VAULT}));
+        }
+        let out = op.github_init(&a, url);
         assert_eq!(out["op_note_saved"], !reject, "{out}");
         let id = document(&out);
         op.calls(&["create", "get", "edit"]);
@@ -589,12 +603,50 @@ fn github_sync_document_contains_a_portable_join_command_even_before_initial_pus
         let mut args = command.split_ascii_whitespace().skip(1).collect::<Vec<_>>();
         args[2] = path(&b.root);
         args.push("--dry-run");
-        let plan = run(&b, &args);
+        let plan = op.without_git(&b, &args);
         assert_eq!(plan["operation"], "join", "{plan}");
         assert_eq!(plan["github"], "example/notes");
         assert_eq!(plan["watch"], false);
         op.calls(&[]);
     }
+}
+
+#[test]
+fn recovered_github_document_reports_a_join_command_without_editing_notes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let pc = Pc::local(&tmp);
+    let op = Op::new();
+    op.store.lock().unwrap().lose_reply = true;
+    let init = op.github_init(&pc, "https://github.com/example/notes.git");
+    assert_eq!(init["error"]["code"], "op_unconfirmed");
+    op.calls(&["create"]);
+    let id = {
+        let mut store = op.store.lock().unwrap();
+        store.note = Some("user note".into());
+        store.docs.keys().next().unwrap().clone()
+    };
+    let retry = op.without_git(
+        &pc,
+        &[
+            "--vault",
+            path(&pc.root),
+            "vault",
+            "retry",
+            "--op-document",
+            &id,
+            "--op-exe",
+            path(&op.exe),
+        ],
+    );
+    op.calls(&["get"]);
+    assert_eq!(op.store.lock().unwrap().note.as_deref(), Some("user note"));
+    assert_eq!(retry["op_note_saved"], false);
+    assert_eq!(
+        retry["join_command"],
+        format!(
+            r#"kakikake setup join "$HOME/notes" --github example/notes --1password --op-account {ACCOUNT} --op-vault {VAULT} --op-document {id}"#
+        )
+    );
 }
 
 #[test]

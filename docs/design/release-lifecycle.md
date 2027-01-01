@@ -56,7 +56,8 @@ kakikake setup join "$HOME/notes" --github example/notes --1password --op-accoun
 
 - 作業フォルダは実行する端末のホーム配下を指定する。必要なら `"$HOME/notes"` を変更できる。端末名は参加側で判定し、既存ファイルの取り込みや常駐を勝手に有効にしない。自動記録を始める場合は `--watch` を付ける。
 - [Document 作成](https://www.1password.dev/cli/reference/management-commands/document)後に ID でキーを読み戻して照合し、同じ項目の [`notesPlain`](https://www.1password.dev/cli/item-fields) を [`op item edit`](https://www.1password.dev/cli/reference/management-commands/item#item-edit) で設定する。検証済みのリポジトリ名、接続方式、アカウント・保管庫・Document の ID だけを埋め込む。同期キー、認証情報、元端末のパスを含めない。
-- メモだけが保存できなくても同期キーは作り直さない。キー保存の結果と区別し、手動でメモに貼れる同じ1行を返す。既存項目の照合、別端末からの参加、バックアップの復元キー、端末固有の同期先ではメモを変更しない。
+- 作成直後の応答で Document の ID を示す `id` と `uuid` のどちらにも対応する。両方がある場合や、`vaultUuid` が指定した保管庫と異なる場合は、その応答を根拠にメモを書き込まない。ID を確認できても、読み戻したキーが一致するまで書き込まない。
+- メモだけが保存できなくても同期キーは作り直さない。キー保存の結果と区別し、手動でメモに貼れる同じ1行を返す。保存済みの Document で初回設定を再開した場合も、その1行を返して既存のメモを保持する。別端末からの参加、バックアップの復元キー、端末固有の同期先ではメモを変更しない。
 
 ## 常駐中の watch だけを扱う
 

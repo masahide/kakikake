@@ -119,6 +119,10 @@ pub(super) fn initialize(mut v: Vault, mut options: op::Options, json: bool) -> 
         v.state.op_registration = Some(options.registration()?);
         v.save()?;
         note = JoinNote::prepare(&v, &options, created);
+    } else if v.state.initializing == Some(false) {
+        // Resuming an init with a known Document. Report the command without
+        // overwriting a note that may have been edited since the first attempt.
+        note = JoinNote::prepare(&v, &options, false);
     }
     let guided = v.state.setup.is_some();
     let result = (|| {

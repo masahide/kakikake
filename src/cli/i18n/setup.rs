@@ -96,8 +96,8 @@ messages! {
         en: "The 1Password notes contain the command to join from another device.\n",
     }
     op_note_manual(command) {
-        ja: "同期キーは保存済みです。1Password のメモを確認し、次の行がなければ貼り付けてください。\n{command}\n",
-        en: "The sync key was saved. If the following command is missing from the 1Password notes, paste it there.\n{command}\n",
+        ja: "同期キーは保存済みです。1Password のメモに参加コマンドがあるか確認できませんでした。\nメモに次の行がなければ貼り付けてください。\n{command}\n",
+        en: "The sync key was saved. Kakikake could not confirm the join command in the 1Password notes.\nIf the following command is missing, paste it into the notes.\n{command}\n",
     }
     document(account, vault, document) {
         ja: "1Password  アカウント {account}  保管庫 {vault}  Document {document}\n",

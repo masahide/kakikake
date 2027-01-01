@@ -1,30 +1,49 @@
 use super::{Error, Output, Remote, Result, Vault, ledger, op, success, valid_device};
 use std::{fmt::Write, path::Path};
 
-// The same literal line is valid in PowerShell, bash and zsh. Only the
-// destination shell expands HOME. Never interpolate a source path or a URL.
-pub(super) fn document_note(remote: Option<&Remote>, ids: &op::Options) -> Option<String> {
-    let remote = remote?;
-    let Remote::Git(url) = remote else {
+pub(super) struct DocumentNote {
+    pub command: String,
+    pub markdown: String,
+}
+
+// Both shells expand HOME on the joining device. Never copy the source path
+// or allow the folder name to introduce shell expansions or Markdown syntax.
+fn portable_folder(root: &Path) -> &str {
+    root.file_name()
+        .and_then(|s| s.to_str())
+        .filter(|s| {
+            s.trim() == *s
+                && s.chars()
+                    .all(|c| c.is_alphanumeric() || " _-.()".contains(c))
+                && super::fs::relative(s).is_ok()
+        })
+        .unwrap_or("notes")
+}
+
+pub(super) fn document_note(
+    remote: Option<&Remote>,
+    ids: &op::Options,
+    root: &Path,
+) -> Option<DocumentNote> {
+    let Remote::Git(url) = remote? else {
         return None;
     };
-    if Path::new(url).is_absolute() {
-        return None;
-    }
-    remote.validate().ok()?;
-    let name = super::guided::github::slug(url).ok()?;
-    let transport = if url.starts_with("https://") {
-        ""
-    } else {
-        " --ssh"
-    };
+    let repo = crate::cli::live::github::Repository::url(url).ok()?;
+    let web = repo.web_url();
+    let transport = if repo.ssh() { " --ssh" } else { "" };
     ids.validate_read().ok()?;
-    Some(format!(
-        r#"kakikake setup join "$HOME/notes" --github {name}{transport} --1password --op-account {} --op-vault {} --op-document {}"#,
+    let args = format!(
+        "--github {web}{transport} --1password --op-account {} --op-vault {} --op-document {}",
         ids.op_account.as_deref()?,
         ids.op_vault.as_deref()?,
         ids.op_document.as_deref()?,
-    ))
+    );
+    let folder = portable_folder(root);
+    let windows = format!(r#"kakikake setup join "$HOME\{folder}" {args}"#);
+    // Forward slashes also work in PowerShell for the single-line fallback.
+    let command = format!(r#"kakikake setup join "$HOME/{folder}" {args}"#);
+    let markdown = crate::cli::i18n::setup::op_join_note(web, folder, windows, &command);
+    Some(DocumentNote { command, markdown })
 }
 
 #[derive(Clone, Copy, clap::ValueEnum)]
@@ -141,5 +160,31 @@ impl Shell {
             }
         };
         Ok(format!("'{escaped}'"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn suggest_only_a_portable_leaf_name() {
+        for name in ["kk-test", "作業 ノート A", "Work (2)", "Notes_1.0"] {
+            assert_eq!(portable_folder(&Path::new("private").join(name)), name);
+        }
+        for name in [
+            "$(cmd)",
+            "file\"x",
+            "`cmd`",
+            "line\nbreak",
+            "x!",
+            "CON",
+            "notes.",
+            "  spaces ",
+            "\u{202e}x",
+            "a\u{201c}b",
+        ] {
+            assert_eq!(portable_folder(Path::new(name)), "notes");
+        }
     }
 }

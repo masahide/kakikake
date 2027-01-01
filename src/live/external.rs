@@ -1,13 +1,23 @@
 //! Bounded, shell-free calls to setup tools. Keep child diagnostics out of CLI output.
 use super::{Error, Result};
 use std::{
+    env,
     io::{Read, Write},
+    path::PathBuf,
     process::{Command, Stdio},
     sync::mpsc,
     thread,
     time::{Duration, Instant},
 };
 use zeroize::Zeroizing;
+
+pub(super) fn executable(name: &str) -> Option<PathBuf> {
+    let filename = format!("{name}{}", env::consts::EXE_SUFFIX);
+    env::split_paths(&env::var_os("PATH")?)
+        .filter(|p| p.is_absolute())
+        .map(|dir| dir.join(&filename))
+        .find(|p| p.is_file())
+}
 
 pub(super) fn capture(
     cmd: Command,

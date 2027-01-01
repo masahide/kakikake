@@ -1,7 +1,9 @@
 use super::*;
 use crate::cli::i18n::Language;
 
-const NAME: &str = "owner/notes";
+fn target_repo() -> hosts::Repository {
+    hosts::Repository::input("owner/notes", hosts::PUBLIC).unwrap()
+}
 
 fn repository() -> Value {
     json!({
@@ -14,7 +16,7 @@ fn repository() -> Value {
 
 fn inspect_fixture(repo: &Value) -> Result<Target> {
     let response = json!({"data":{"repositoryOwner":{"repository":repo}}});
-    decode(NAME, true, response.to_string().as_bytes())
+    decode(&target_repo(), true, response.to_string().as_bytes())
 }
 
 #[test]
@@ -71,8 +73,6 @@ fn sync_branch_takes_priority_and_cannot_be_reinitialized() {
 
 #[test]
 fn require_matching_private_unarchived_repository() {
-    assert_eq!(slug("git@github.com:owner/notes.git").unwrap(), NAME);
-    assert!(slug("https://example.org/owner/notes").is_err());
     let mut repo = repository();
     repo["nameWithOwner"] = json!("other/notes");
     assert_eq!(inspect_fixture(&repo), Err(Error::GitHubChanged));
@@ -92,7 +92,7 @@ fn require_matching_private_unarchived_repository() {
 fn creation_requires_explicit_repository_not_found_and_opt_in() {
     let mut response = json!({"data":{"repositoryOwner":{"repository":null}},
         "errors":[{"type":"NOT_FOUND","path":["repositoryOwner","repository"]}]});
-    let parse = |response: &Value| decode(NAME, false, response.to_string().as_bytes());
+    let parse = |response: &Value| decode(&target_repo(), false, response.to_string().as_bytes());
     let missing = parse(&response).unwrap();
     assert_eq!(missing.kind, Kind::Missing);
     assert_eq!(missing.check_operation(false, true), Ok(()));
@@ -108,8 +108,8 @@ fn creation_requires_explicit_repository_not_found_and_opt_in() {
     assert_eq!(parse(&response), Err(Error::Offline));
     response["errors"][0] = json!({"type":"NOT_FOUND","path":["repositoryOwner"]});
     assert_eq!(parse(&response), Err(Error::Offline));
-    assert_eq!(decode(NAME, false, b""), Err(Error::Offline));
-    assert_eq!(decode(NAME, true, b"{}"), Err(Error::Offline));
+    assert_eq!(decode(&target_repo(), false, b""), Err(Error::Offline));
+    assert_eq!(decode(&target_repo(), true, b"{}"), Err(Error::Offline));
 }
 
 #[test]
@@ -125,6 +125,13 @@ fn actionable_hints_agree_in_json_and_both_languages() {
     for lang in [Language::Ja, Language::En] {
         lang.scope(|| {
             for (err, code, reason, command, hint) in [
+                (
+                    Error::GitHubLogin,
+                    7,
+                    "github_host_login_required",
+                    "setup init",
+                    "gh auth login --hostname",
+                ),
                 (
                     Error::GitHubRepositoryNotEmpty,
                     5,

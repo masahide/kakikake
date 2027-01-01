@@ -131,6 +131,10 @@ messages! {
         ja: "この非公開リポジトリには既存のファイルや履歴があります。新しい同期を始めるには確認が必要です。",
         en: "This private repository already contains files or history. Confirm before starting a new sync.",
     }
+    github_login {
+        ja: "この GitHub サーバーへの有効なログインを確認できません。",
+        en: "No active GitHub CLI login was confirmed for this server.",
+    }
     github_missing {
         ja: "指定した GitHub リポジトリが見つからないか、アクセスできません。",
         en: "The GitHub repository was not found or is inaccessible.",

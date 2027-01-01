@@ -91,9 +91,43 @@ messages! {
         ja: "同期キーを照合しました。元のファイルは残っています。\n",
         en: "Sync key verified. The original file was kept.\n",
     }
+    op_join_note(repository, folder, windows, unix) {
+        ja: r#"## 別の端末で同期に参加
+
+- **同期先**　{repository}
+- **参加する端末の保存先**　ホームの `{folder}`（変更可）
+
+### Windows（PowerShell）
+
+```
+{windows}
+```
+
+### Linux / macOS（bash・zsh）
+
+```
+{unix}
+```"#,
+        en: r#"## Join from another device
+
+- **Repository** {repository}
+- **Folder on this device** `{folder}` in your home directory (change as needed)
+
+### Windows (PowerShell)
+
+```
+{windows}
+```
+
+### Linux / macOS (bash or zsh)
+
+```
+{unix}
+```"#,
+    }
     op_note_saved {
-        ja: "別の端末で参加するコマンドを 1Password のメモに保存しました。\n",
-        en: "The 1Password notes contain the command to join from another device.\n",
+        ja: "Windows と Linux / macOS 用の参加コマンドを 1Password のメモに保存しました。\n",
+        en: "The 1Password notes contain join commands for Windows and Linux / macOS.\n",
     }
     op_note_manual(command) {
         ja: "同期キーは保存済みです。1Password のメモに参加コマンドがあるか確認できませんでした。\nメモに次の行がなければ貼り付けてください。\n{command}\n",

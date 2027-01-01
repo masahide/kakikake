@@ -133,7 +133,7 @@ impl Op {
                     .set_read_timeout(Some(Duration::from_secs(5)))
                     .unwrap();
                 let mut request = Zeroizing::new(Vec::new());
-                if (&socket).take(1024).read_to_end(&mut request).is_err() {
+                if (&socket).take(16 * 1024).read_to_end(&mut request).is_err() {
                     continue;
                 }
                 if *request == b"stop" {
@@ -573,6 +573,12 @@ fn github_sync_document_contains_a_portable_join_command_even_before_initial_pus
         ("https://github.com/example/notes.git", "", false, false),
         ("https://github.com/example/notes.git", "", false, true),
         ("git@github.com:example/notes.git", " --ssh", true, true),
+        (
+            "ssh://git@github.com/example/notes.git",
+            " --ssh",
+            false,
+            true,
+        ),
     ] {
         let f = Fixture::new();
         let (a, b) = (f.pc("A"), f.pc("B"));
@@ -587,25 +593,50 @@ fn github_sync_document_contains_a_portable_join_command_even_before_initial_pus
         let id = document(&out);
         op.calls(&["create", "get", "edit"]);
         let note = op.store.lock().unwrap().note.clone();
+        let options = format!(
+            "--github https://github.com/example/notes{ssh} --1password --op-account {ACCOUNT} --op-vault {VAULT} --op-document {id}"
+        );
+        let unix = format!(r#"kakikake setup join "$HOME/作業 ノート A" {options}"#);
+        let windows = format!(r#"kakikake setup join "$HOME\作業 ノート A" {options}"#);
         let command = if reject {
             assert!(note.is_none());
             out["join_command"].as_str().unwrap()
         } else {
             assert!(out.get("join_command").is_none());
-            note.as_deref().unwrap()
+            let markdown = note.as_deref().unwrap();
+            assert!(markdown.starts_with("## 別の端末で同期に参加\n"));
+            assert!(markdown.contains("ホームの `作業 ノート A`"));
+            assert!(!markdown.contains(path(&a.root)));
+            assert!(
+                markdown.contains(&format!("### Windows（PowerShell）\n\n```\n{windows}\n```"))
+            );
+            assert!(markdown.contains(&format!(
+                "### Linux / macOS（bash・zsh）\n\n```\n{unix}\n```"
+            )));
+            assert_eq!(markdown.matches("kakikake setup join").count(), 2);
+            markdown
+                .lines()
+                .find(|l| l.starts_with(r#"kakikake setup join "$HOME/"#))
+                .unwrap()
         };
-        assert_eq!(
-            command,
-            format!(
-                r#"kakikake setup join "$HOME/notes" --github example/notes{ssh} --1password --op-account {ACCOUNT} --op-vault {VAULT} --op-document {id}"#
-            )
+        assert_eq!(command, unix);
+        let mut args = vec!["setup", "join", path(&b.root)];
+        args.extend(
+            command
+                .rsplit_once("\" ")
+                .unwrap()
+                .1
+                .split_ascii_whitespace(),
         );
-        let mut args = command.split_ascii_whitespace().skip(1).collect::<Vec<_>>();
-        args[2] = path(&b.root);
         args.push("--dry-run");
         let plan = op.without_git(&b, &args);
         assert_eq!(plan["operation"], "join", "{plan}");
         assert_eq!(plan["github"], "example/notes");
+        assert_eq!(plan["github_url"], "https://github.com/example/notes");
+        assert_eq!(
+            plan["git_protocol"],
+            if ssh.is_empty() { "https" } else { "ssh" }
+        );
         assert_eq!(plan["watch"], false);
         op.calls(&[]);
     }
@@ -644,7 +675,7 @@ fn recovered_github_document_reports_a_join_command_without_editing_notes() {
     assert_eq!(
         retry["join_command"],
         format!(
-            r#"kakikake setup join "$HOME/notes" --github example/notes --1password --op-account {ACCOUNT} --op-vault {VAULT} --op-document {id}"#
+            r#"kakikake setup join "$HOME/作業ノート" --github https://github.com/example/notes --1password --op-account {ACCOUNT} --op-vault {VAULT} --op-document {id}"#
         )
     );
 }

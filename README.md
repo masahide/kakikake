@@ -38,7 +38,7 @@ In [development builds](./docs/development/build.md), run `kakikake --lang en --
 
 ## Get started
 
-Run the setup wizard in a terminal. Use the arrow keys and Enter to choose a working folder and sync options.
+Run setup in the folder where you keep the files you want to record. At the folder prompt, press Enter to use that folder or Ctrl+U to clear the default and enter another path.
 
 ```sh
 kakikake setup

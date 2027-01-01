@@ -12,6 +12,8 @@ fn repository() -> Value {
     })
 }
 
+static BINARY: OnceLock<Vec<u8>> = OnceLock::new();
+
 fn blocked(
     action: &str,
     flags: &[&str],
@@ -20,11 +22,30 @@ fn blocked(
     reason: &str,
     calls: &[&str],
 ) {
-    static BINARY: OnceLock<Vec<u8>> = OnceLock::new();
+    blocked_at("owner/notes", action, flags, replies, code, reason, calls);
+}
+
+fn blocked_at(
+    repository: &str,
+    action: &str,
+    flags: &[&str],
+    replies: &[Value],
+    code: i32,
+    reason: &str,
+    calls: &[&str],
+) {
     let temp = tempfile::tempdir().unwrap();
     mock_cli(&temp, "gh", &BINARY);
     let dir = temp.path();
     let pc = Pc::local(&temp);
+    if repository.contains("ghe.example.test") {
+        fs::write(dir.join("host"), "ghe.example.test").unwrap();
+        fs::write(
+            dir.join("hosts.json"),
+            r#"["github.com","ghe.example.test"]"#,
+        )
+        .unwrap();
+    }
     for (index, repo) in replies.iter().enumerate() {
         let mut response = json!({"data":{"repositoryOwner":{"repository":repo}}});
         if repo.is_null() {
@@ -37,9 +58,11 @@ fn blocked(
     let mut command = pc.command();
     command
         .env("PATH", dir)
+        .env("GH_HOST", "different.example.test")
+        .env("GH_REPO", "other/repo")
         .args(["setup", action])
         .arg(&pc.root)
-        .args(["--github", "owner/notes", "--non-interactive", "--json"])
+        .args(["--github", repository, "--non-interactive", "--json"])
         .args(flags);
     if !flags.contains(&"--1password") {
         command.arg("--key-file").arg(&key);
@@ -159,5 +182,116 @@ fn only_create_a_private_repo_if_still_missing_then_validate_it() {
         6,
         "github_repository_changed",
         &["inspect", "inspect", "create", "inspect"],
+    );
+}
+
+#[test]
+fn enterprise_uses_selected_host_for_private_creation_rechecks_and_join() {
+    blocked_at(
+        "https://ghe.example.test/owner/notes",
+        "init",
+        &["--create-private-repo"],
+        &[Value::Null, Value::Null, Value::Null, repository()],
+        6,
+        "github_repository_changed",
+        &["inspect", "inspect", "create", "inspect"],
+    );
+    blocked_at(
+        "git@ghe.example.test:owner/notes.git",
+        "join",
+        &["--1password"],
+        &[repository()],
+        3,
+        "github_sync_missing",
+        &["inspect"],
+    );
+}
+
+#[test]
+fn require_exact_enterprise_login_before_registering_or_using_a_key() {
+    let temp = tempfile::tempdir().unwrap();
+    mock_cli(&temp, "gh", &BINARY);
+    let dir = temp.path();
+    let pc = Pc::local(&temp);
+    let url = "https://ghe.example.test/owner/notes";
+    fs::write(dir.join("host"), "ghe.example.test").unwrap();
+    fs::write(
+        dir.join("hosts.json"),
+        r#"["ghe.example.test.other","github.com"]"#,
+    )
+    .unwrap();
+    let key = dir.join("unused.key");
+    for action in ["setup", "vault"] {
+        let mut command = pc.command();
+        command
+            .env("PATH", dir)
+            .args([action, "init"])
+            .arg(&pc.root)
+            .arg("--key-file")
+            .arg(&key)
+            .arg("--json");
+        if action == "setup" {
+            command.args(["--github", url, "--non-interactive"]);
+        } else {
+            command.args(["--git", url, "--private", "--device", "Test"]);
+        }
+        let out = command.output().unwrap();
+        let reply: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(out.status.code(), Some(7), "{reply}");
+        assert_eq!(reply["error"]["reason"], "github_host_login_required");
+        assert!(!key.exists());
+        assert!(!dir.join("calls").exists());
+    }
+    assert_eq!(
+        fs::read_to_string(dir.join("auth.log"))
+            .unwrap()
+            .lines()
+            .collect::<Vec<_>>(),
+        ["ghe.example.test", "ghe.example.test"]
+    );
+}
+
+#[test]
+fn preview_is_offline_and_doctor_lists_only_valid_hosts() {
+    let temp = tempfile::tempdir().unwrap();
+    mock_cli(&temp, "gh", &BINARY);
+    let dir = temp.path();
+    let pc = Pc::local(&temp);
+    let out = pc
+        .command()
+        .env("PATH", dir)
+        .args(["setup", "init"])
+        .arg(&pc.root)
+        .args([
+            "--github",
+            "ghe.example.test/owner/notes",
+            "--ssh",
+            "--dry-run",
+            "--json",
+            "--key-file",
+        ])
+        .arg(dir.join("unused.key"))
+        .output()
+        .unwrap();
+    let plan: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(plan["github_url"], "https://ghe.example.test/owner/notes");
+    assert_eq!(plan["git_protocol"], "ssh");
+    assert!(!dir.join("auth.log").exists());
+    fs::write(
+        dir.join("hosts.json"),
+        r#"["github.com","GHE.example.test","not/a/host","github.com"]"#,
+    )
+    .unwrap();
+    let out = pc
+        .command()
+        .env("PATH", dir)
+        .args(["setup", "doctor", "--json"])
+        .output()
+        .unwrap();
+    let doctor: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(doctor["github"], true);
+    assert_eq!(
+        doctor["github_hosts"],
+        json!(["ghe.example.test", "github.com"])
     );
 }

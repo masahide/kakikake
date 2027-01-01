@@ -2,15 +2,28 @@
 
 [English](./setup.md) · 日本語
 
-ターミナルで `kakikake setup` を実行します。矢印キーで選び、Enter で決定します。入力欄では Ctrl+U で初期値を消せます。Esc で中止できます。
+ターミナルで `kakikake setup` を実行します。矢印キーで選び、Enter で決定します。質問の下に選んだ内容が残るので、上にスクロールして確認できます。Esc で中止できます。
 
 1. 「GitHub で同期する」「この端末だけで記録する」「設定を管理する」から選びます。
-2. 作業フォルダと端末名を指定します。登録済みのフォルダを選ぶと、登録状況を確認するか、中断した設定を再開できます。
-3. GitHub で同期する場合は、[GitHub CLI](https://cli.github.com/) にログインし、Git からも接続できるようにします。非公開リポジトリを選ぶか、新しい名前を指定します。一覧にない場合は所有者名とリポジトリ名、または URL を入力できます。
+2. **記録するファイルを保存するフォルダ**を指定します。コマンドを実行した場所でよければ Enter、変更する場合は Ctrl+U で初期値を消してパスを入力します。既存の同期に参加する場合は、この端末でファイルを受け取る場所になります。端末名は履歴で変更元を見分けるための名前です。
+3. GitHub で同期する場合は、[GitHub CLI](https://cli.github.com/) にログインし、Git からも接続できるようにします。ログイン中のサーバーが複数あれば、まず1つ選びます。非公開リポジトリを選ぶか、新しい名前や URL を指定します。
 4. 画面で同期先と操作を確認し、[1Password の保管庫](./1password-ja.md)か作業フォルダ外のキーファイルを選びます。既存の同期には、最初の端末で保存した同期キーを使います。
 5. 自動記録の有無を選び、内容を確認して開始します。既存のメモの取り込みに同意すると、初回から記録・送信の対象になります。
 
-「設定を管理する」では登録状況の確認、設定の再開、接続の診断、登録と履歴の退避ができます。退避の前に自動記録を停止してください。
+登録済みのフォルダを指定すると、登録状況を確認するか、中断した設定を再開できます。「設定を管理する」からは接続の診断や登録と履歴の退避もできます。退避の前に自動記録を停止してください。
+
+## GitHub のサーバーと接続方式を選ぶ
+
+GitHub.com と GitHub Enterprise Server に対応しています。社内サーバーを使う場合は、各端末で `ghe.example.com` を実際のホスト名に置き換えてログインします。
+
+```sh
+gh auth login --hostname ghe.example.com
+kakikake setup doctor
+```
+
+確認画面の **GitHub** はサーバー名を含むリポジトリの URL です。実際の送受信には Git を使い、**Git の接続方式** に HTTPS または SSH と表示します。同期先の確認時に HTTPS か SSH を選べます。`git@ghe.example.com:OWNER/REPO.git` のような URL を入力すると、SSH が先頭になります。[Git の接続設定](./notes-ja.md#同期先)も確認してください。
+
+Enterprise Server は同期時にも [GitHub CLI のログイン状態](https://cli.github.com/manual/gh_auth_status)を確認します。ホスト名にはポート番号やパスを付けません。URL にパスワードやトークンは含めないでください。
 
 ## 同期先を選ぶとどうなるか
 
@@ -27,15 +40,17 @@
 
 ## AI エージェントやスクリプトで使う
 
-以下は Windows で作成し、別の端末から参加する例です。`OWNER/REPO` を置き換えます。作成済みなら `--create-private-repo` を省きます。SSH を使う場合は `--ssh` を追加します。
+以下は Windows で作成し、別の端末から参加する例です。`github.com` と `OWNER/REPO` を同期先に合わせて置き換えます。作成済みなら `--create-private-repo` を省きます。SSH を使う場合は `--ssh` を追加します。
 
 ```powershell
-kakikake setup init "$HOME/notes" --github OWNER/REPO --create-private-repo --1password --include-existing --watch --non-interactive --json
+kakikake setup init "$HOME\notes" --github https://github.com/OWNER/REPO --create-private-repo --1password --include-existing --watch --non-interactive --json
 ```
 
 ```sh
-kakikake setup join "$HOME/notes" --github OWNER/REPO --1password --watch --non-interactive --json
+kakikake setup join "$HOME/notes" --github https://github.com/OWNER/REPO --1password --watch --non-interactive --json
 ```
+
+`--github HOST/OWNER/REPO` でも指定できます。コマンド引数でホスト名を省略した `--github OWNER/REPO` は GitHub.com を指します。対話画面での手入力は、選んだサーバーが初期値です。JSON では `github_url` と `git_protocol`、診断では `github_hosts` を確認できます。
 
 `--non-interactive` または `--json` で端末の対話入力を省きます。1Password のアプリでは本人確認が必要な場合があります。`setup init` と `setup join` の `--dry-run` は取り込み予定とキーの保存先を確認します。GitHub の状態は実行時に確認します。
 

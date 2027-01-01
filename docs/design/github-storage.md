@@ -18,7 +18,9 @@ GitHubでは以前のコミットを参照できる人が、当時の暗号化�
 
 ## 初期設定と参加
 
-初めて使う人と別の端末から参加する人は、どちらも [`kakikake setup`](../guide/setup-ja.md) の「GitHub で同期する」から始める。最初に作業フォルダを確認し、登録済みなら状況確認と再開を案内する。ローカル記録は「この端末だけで記録する」、診断や退避は「設定を管理する」から選ぶ。
+初めて使う人と別の端末から参加する人は、どちらも [`kakikake setup`](../guide/setup-ja.md) の「GitHub で同期する」から始める。この端末で記録・同期するフォルダの初期値は実行時のカレントディレクトリ。既存同期に参加するときは受け取り先となる。登録済みなら状況確認と再開を案内する。ローカル記録は「この端末だけで記録する」、診断や退避は「設定を管理する」から選ぶ。
+
+対話中は通常のターミナルに質問と説明を表示し、確定した回答を残す。更新するのは操作中の入力欄と選択肢だけ。GitHub の取得、1Password の確認、初回同期、自動記録の開始などに進むときは処理内容を表示する。未検証のリポジトリ入力は回答として再表示しない。`--json` と `--non-interactive` では対話表示を行わない。
 
 ### リポジトリとブランチ
 
@@ -44,7 +46,7 @@ GitHubでは以前のコミットを参照できる人が、当時の暗号化�
 
 ### URLと認証
 
-対応するURLは次の3種類に限る。トークン入りURL、任意のホスト、外部コマンドの指定は拒否する。GitHub Enterprise ServerとGit LFSは今回の対象外とする。
+[共通の解析処理](../../src/live/github.rs)でサーバー名、所有者名、リポジトリ名、Git の接続方式を分けて保持する。以下の `github.com` は GitHub Enterprise Server のホスト名でもよい。認証情報を含む URL、ポート指定、追加パス、外部コマンドの指定は拒否する。Git LFS は対象外。
 
 ```text
 https://github.com/OWNER/REPO.git
@@ -52,7 +54,11 @@ git@github.com:OWNER/REPO.git
 ssh://git@github.com/OWNER/REPO.git
 ```
 
-GitHubへの認証には[HTTPSとSSHの既存の仕組み](https://docs.github.com/en/get-started/git-basics/about-remote-repositories)を使う。WindowsのHTTPSでは [Git Credential Manager](https://docs.github.com/en/get-started/git-basics/caching-your-github-credentials-in-git)、SSHでは登録済みのホストと利用可能なキーを使う。バックグラウンド処理は認証入力を待たない。認証切れや権限不足では送信待ちを保ち、本人にGitの接続確認を案内する。
+対話時は [`gh auth status`](https://cli.github.com/manual/gh_auth_status) から有効なログインのホスト名だけを取得する。複数あればサーバーを先に選択する。手入力の `OWNER/REPO` は選択中のサーバー、明示コマンドの `--github OWNER/REPO` は常に GitHub.com とする。リポジトリの選択、再確認、作成では [`GH_HOST`](https://cli.github.com/manual/gh_help_environment) と API の `--hostname` に対象のホスト名を指定する。選んだリポジトリと端末間の参加コマンドにはホスト名付き URL を表示する。
+
+GitHub Enterprise Server は登録・参加と Git での同期に先立って、そのサーバーで有効な GitHub CLI のログインを確認する。登録済みのローカル状態の読み出しには通信を必要としない。HTTPS の Git 認証では `gh auth git-credential` を使う。GitHub.com は既存の Git Credential Manager または `KAKIKAKE_GIT_AUTH=gh` を使う。
+
+SSH では登録済みのホストと利用可能なキーを使う。バックグラウンド処理は認証入力を待たない。認証切れや権限不足では送信待ちを保ち、本人に Git の接続確認を案内する。
 
 2台目は `vault join` で同じURL、Vault ID、保管していた同期キーを使う。Vault IDは復元情報に含める。キーは専用入力で受け取る。認証に成功しても一覧を復号できなければ参加を止める。読み取り失敗を空のリポジトリとみなさない。[2台目の参加手順](./user-spec.md#2台のpcで使い始める)はGCSと共通だ。
 

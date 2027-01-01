@@ -59,6 +59,12 @@ pub(super) fn status(root: &Path) -> Result<Value> {
         "backend":state.settings.remote.as_ref().map_or("local",Remote::kind),
         "recorded":state.versions.len(), "last_sync_success": state.sync.last_success
     });
+    if let Some(Remote::Git(url)) = &state.settings.remote
+        && let Ok(repo) = hosts::Repository::url(url)
+    {
+        data["github_url"] = json!(repo.web_url());
+        data["git_protocol"] = json!(repo.protocol());
+    }
     if let Some(intent) = state.setup {
         data["operation"] = json!(if intent.join { "join" } else { "init" });
     }
@@ -95,6 +101,10 @@ impl Session {
             && !Path::new(url).is_absolute()
         {
             self.step = "github";
+            self.progress(
+                "GitHub の同期先を再確認しています…",
+                "Rechecking the GitHub repository…",
+            );
             github::recheck(url)?;
         }
         let watch = watch || state.setup.as_ref().is_some_and(|intent| intent.watch);
@@ -109,6 +119,10 @@ impl Session {
             .filter(|s| s.document.is_none())
         {
             self.step = "verify_1password";
+            self.progress(
+                "1Password に保存済みの同期キーを確認しています…",
+                "Checking the saved sync key in 1Password…",
+            );
             let options = scope.options(exe.clone());
             retry.op_exe = exe;
             if let Some(doc) = document {
@@ -125,6 +139,10 @@ impl Session {
         }
         if state.initializing.is_some() {
             self.step = "initial_sync";
+            self.progress(
+                "中断した初回同期を再開しています…",
+                "Resuming the initial sync…",
+            );
             let out = one_password::retry(Some(root), retry, true)?;
             return self.finish(root, out, watch);
         }
@@ -135,6 +153,7 @@ impl Session {
     fn start_watch(&mut self, root: &Path, requested: bool) -> Result<()> {
         if requested && !watch::running(&ledger::directory(root)?)? {
             self.step = "watch";
+            self.progress("自動記録を開始しています…", "Starting automatic recording…");
             watch::run(root, watch::Watch::start(), true)?;
         }
         Ok(())

@@ -5,6 +5,7 @@ mod tui;
 use lifecycle::{discover_join, status};
 
 use super::*;
+use crate::cli::live::{external::executable, github as hosts};
 use crate::cli::{i18n::text, live::watch};
 use serde_json::Value;
 use std::{env, io::IsTerminal};
@@ -58,10 +59,12 @@ struct Plan {
     selected: Option<github::Target>,
     #[arg(long)]
     device: Option<String>,
+    /// GitHub repository URL, HOST/OWNER/REPO, or OWNER/REPO on github.com.
     #[arg(long, conflicts_with = "git")]
     github: Option<String>,
     #[arg(long)]
     git: Option<String>,
+    /// Use Git over SSH instead of HTTPS.
     #[arg(long, requires = "github")]
     ssh: bool,
     #[arg(long, requires = "github")]
@@ -90,14 +93,6 @@ fn platform() -> &'static str {
     } else {
         "Linux"
     }
-}
-
-fn executable(name: &str) -> Option<PathBuf> {
-    let filename = format!("{name}{}", env::consts::EXE_SUFFIX);
-    env::split_paths(&env::var_os("PATH")?)
-        .filter(|p| p.is_absolute())
-        .map(|dir| dir.join(&filename))
-        .find(|p| p.is_file())
 }
 
 fn op_path(path: Option<PathBuf>) -> Option<PathBuf> {
@@ -168,6 +163,12 @@ impl Guided {
 }
 
 impl Session {
+    fn progress(&self, ja: &'static str, en: &'static str) {
+        if self.interactive {
+            eprintln!("  {}", text(ja, en));
+        }
+    }
+
     fn failure(&self, error: Error, json: bool) -> Output {
         let hint = tui::hint(self.step, error);
         let retryable = matches!(
@@ -234,10 +235,15 @@ impl Session {
                     ..Default::default()
                 };
                 let git = executable("git").is_some();
-                let github = github::login().is_ok();
+                self.progress(
+                    "Git、GitHub CLI、1Password CLI の接続を確認しています…",
+                    "Checking Git, GitHub CLI and 1Password CLI…",
+                );
+                let github_hosts = hosts::hosts(None).unwrap_or_default();
+                let github = !github_hosts.is_empty();
                 let op = options.accounts().is_ok_and(|a| !a.is_empty());
                 Ok(
-                    json!({"status": "diagnosed", "git":git, "github":github, "one_password":op,"device":platform()}),
+                    json!({"status": "diagnosed", "git":git, "github":github,"github_hosts":github_hosts, "one_password":op,"device":platform()}),
                 )
             }
             Action::Init(plan) => self.apply(plan, false),
@@ -272,18 +278,16 @@ impl Session {
         {
             return Err(Error::Invalid);
         }
-        let github = plan.github.as_deref().map(github::slug).transpose()?;
-        let git = if let Some(name) = &github {
-            let ssh = plan.ssh
-                || plan
-                    .github
-                    .as_deref()
-                    .is_some_and(|v| v.starts_with("git@") || v.starts_with("ssh://"));
-            Some(if ssh {
-                format!("git@github.com:{name}.git")
-            } else {
-                format!("https://github.com/{name}.git")
-            })
+        let mut github = plan
+            .github
+            .as_deref()
+            .map(|value| hosts::Repository::input(value, hosts::PUBLIC))
+            .transpose()?;
+        let git = if let Some(repo) = &mut github {
+            if plan.ssh || repo.ssh() {
+                repo.set_ssh(true);
+            }
+            Some(repo.git_url())
         } else {
             if plan
                 .git
@@ -347,32 +351,43 @@ impl Session {
         #[cfg(windows)]
         check_management_path(&root, remote.as_ref())?;
         self.step = "include_existing";
+        self.progress(
+            "フォルダ内の記録対象ファイルを数えています…",
+            "Counting files to record in this folder…",
+        );
         let count = files(&root)?;
         if count > 0 && !plan.include_existing {
-            if !self.interactive || !tui::include(count)? {
+            if !self.interactive {
                 return Err(Error::Scope);
+            }
+            if !tui::include(count, remote.is_some())? {
+                return Err(Error::Confirm);
             }
             plan.include_existing = true;
         }
         // Explicit dry runs are local previews. The wizard has already inspected
         // its selection before asking how the sync key should be stored.
-        let target = if let Some(name) = &github {
+        let target = if let Some(repo) = &github {
             self.step = "github";
             if let Some(selected) = plan.selected.take() {
-                if selected.name != *name || selected.join() != join {
+                if selected.repository != *repo || selected.join() != join {
                     return Err(Error::GitHubChanged);
                 }
                 Some(selected)
             } else if self.dry {
                 None
             } else {
-                let target = github::inspect(name)?;
+                self.progress(
+                    "GitHub のリポジトリと同期ブランチを確認しています…",
+                    "Checking the GitHub repository and sync branch…",
+                );
+                let mut target = github::inspect(repo)?;
                 target.check_operation(join, plan.create_private_repo)?;
                 if target.kind == github::Kind::WithContent && !self.yes {
                     if !self.interactive {
                         return Err(Error::GitHubRepositoryNotEmpty);
                     }
-                    if !tui::accept_target(&target, false)? {
+                    if !tui::accept_target(&mut target, false)? {
                         return Err(Error::Confirm);
                     }
                 }
@@ -385,17 +400,17 @@ impl Session {
             plan.create_private_repo = target.kind == github::Kind::Missing;
         }
         if use_op {
-            if self.interactive {
-                eprintln!(
-                    "{}",
-                    text("1Password の保管庫を確認中…", "Checking 1Password vaults…")
-                );
-            }
+            self.progress(
+                "1Password の保管庫を確認しています。本人確認が表示されたら承認してください。",
+                "Checking 1Password vaults. Approve the sign-in prompt if asked.",
+            );
             plan.op.op_exe = op_path(plan.op.op_exe);
-            self.resolve_op(&mut plan.op, plan.op_vault_name.as_deref())?;
+            self.resolve_op(&mut plan.op, plan.op_vault_name.as_deref(), join)?;
         }
         let summary = json!({"status":"planned", "vault_root":safe(root.to_str().ok_or(Error::Invalid)?),
-            "operation":if join {"join"} else {"init"}, "device":device, "github":github,
+            "operation":if join {"join"} else {"init"}, "device":device, "github":github.as_ref().map(|r|&r.name),
+            "github_url":github.as_ref().map(hosts::Repository::web_url),
+            "git_protocol":github.as_ref().map(hosts::Repository::protocol),
             "github_state":target.as_ref().map(|target|target.kind),
             "create_private_repo":plan.create_private_repo, "existing_files":count,
             "one_password":use_op, "op_account":plan.op.op_account, "op_vault":plan.op.op_vault,
@@ -406,23 +421,22 @@ impl Session {
         if self.interactive && !self.yes && !tui::confirm(&summary)? {
             return Err(Error::Confirm);
         }
-        if self.interactive {
-            eprintln!(
-                "{}",
-                text(
-                    "設定中です。本人確認が表示されたら承認してください。",
-                    "Setting up. Approve any authentication prompts."
-                )
-            );
-        }
         let _guard = setup_lock()?;
         ledger::validate_layout(&root, &locations)?;
         if let Some(target) = &target {
             self.step = "github";
+            self.progress(
+                "GitHub の同期先を再確認し、準備しています…",
+                "Rechecking and preparing the GitHub repository…",
+            );
             target.prepare()?;
         }
         if join && use_op && plan.op.op_document.is_none() {
             self.step = "find_document";
+            self.progress(
+                "1Password でこの同期先に合うキーを探しています…",
+                "Finding the matching sync key in 1Password…",
+            );
             discover_join(&mut plan.op, remote.as_ref().ok_or(Error::Invalid)?)?;
         }
         self.step = "register";
@@ -445,6 +459,14 @@ impl Session {
             include_existing: plan.include_existing,
             exclude: vec![],
         };
+        if args.git.is_some() {
+            self.progress("フォルダを登録し、初回の同期を行っています。本人確認が表示されたら承認してください。","Registering the folder and syncing for the first time. Approve any sign-in prompts.");
+        } else {
+            self.progress(
+                "フォルダを登録し、ファイルを記録しています…",
+                "Registering the folder and recording files…",
+            );
+        }
         let result = register(args, join, true, Some(intent));
         if let Err(err) = result {
             self.step = match err {
@@ -457,12 +479,17 @@ impl Session {
         self.finish(&root, result?, watch)
     }
 
-    fn resolve_op(&mut self, options: &mut op::Options, name: Option<&str>) -> Result<()> {
+    fn resolve_op(
+        &mut self,
+        options: &mut op::Options,
+        name: Option<&str>,
+        join: bool,
+    ) -> Result<()> {
         self.step = "op_account";
         options.check_executable()?;
         if options.op_account.is_none() {
             let accounts = options.accounts()?;
-            options.op_account = Some(self.choose(&accounts, text("アカウント", "Account"))?);
+            options.op_account = Some(self.choose(&accounts, text("どの 1Password アカウントを使いますか？\nほかの端末でも使えるアカウントを選んでください。", "Which 1Password account should Kakikake use?\nChoose one you can access on your other devices."))?);
         }
         self.step = "op_vault";
         if options.op_vault.is_none() {
@@ -474,8 +501,18 @@ impl Session {
             } else {
                 vaults.sort_by_key(|(_, n)| n != "Private");
             }
-            options.op_vault =
-                Some(self.choose(&vaults, text("同期キーの保管庫", "Vault for the sync key"))?);
+            let question = if join {
+                text(
+                    "同期キーを保存した保管庫はどれですか？\n最初の端末で選んだ 1Password の保管庫を指定してください。",
+                    "Which vault contains the sync key?\nChoose the 1Password vault used on the first device.",
+                )
+            } else {
+                text(
+                    "同期キーをどの保管庫に保存しますか？\nほかの端末で参加するときに使います。自分だけが開ける保管庫がおすすめです。",
+                    "Where should Kakikake save the sync key?\nChoose a private vault you can open on your other devices.",
+                )
+            };
+            options.op_vault = Some(self.choose(&vaults, question)?);
         }
         options.registration()?;
         Ok(())

@@ -34,9 +34,13 @@ Prepare a [GitHub remote](./sync.md#sync-with-github) and replace `OWNER/REPO`. 
 kakikake vault init "$HOME/notes" --device Windows --git https://github.com/OWNER/REPO.git --private --op-account ACCOUNT_ID --op-vault VAULT_ID
 ```
 
-**On another device, copy the command from 1Password.** When `setup init`, `vault init` or `vault key-upload` saves a new GitHub sync key, Kakikake adds a `kakikake setup join` command to the Kakikake Sync Document's notes. Set up the GitHub and 1Password CLIs on the new device. Check the repository and `"$HOME/notes"` before running the command. Change the folder if needed and add `--watch` to start automatic recording.
+**On another device, copy the line for your operating system from 1Password.** When `setup init`, `vault init` or `vault key-upload` saves a new GitHub sync key, Kakikake adds a Markdown note to the Kakikake Sync Document.
 
-The note contains the repository name and IDs. It omits the key and source device paths. If editing the notes fails or you resume initial setup with a saved Document, Kakikake prints the join command. Paste it into the notes if it is missing. With `--json`, look for `join_command` when `op_note_saved` is `false`. Kakikake leaves existing items and backup keys untouched.
+1. Set up GitHub CLI and 1Password CLI on the joining device. Check the server and repository in the note.
+2. Copy the `kakikake setup join` command under **Windows (PowerShell)** or **Linux / macOS (bash or zsh)**. For Git over SSH, the command includes `--ssh`.
+3. Check the destination before running the command. For example, a folder registered as `C:\Users\user\my-notes` becomes `"$HOME\my-notes"` or `"$HOME/my-notes"` on the joining device. The suggested name falls back to `notes` if the original name cannot be used safely across shells. Change the destination if needed. Add `--watch` to start automatic recording.
+
+The note contains the repository URL, folder name and IDs. It omits the key and the original absolute path. If editing the notes fails or you resume initial setup with a saved Document, Kakikake prints the join command. If the notes have no join command, paste the displayed line. It works in both shells. With `--json`, look for `join_command` when `op_note_saved` is `false`. Kakikake leaves existing items and backup keys untouched.
 
 If the notes are empty, you can still join from another device. Run `kakikake setup`, choose **Sync with GitHub** and select the same repository and 1Password vault. Kakikake will look for the matching sync key.
 

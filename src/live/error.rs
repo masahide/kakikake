@@ -31,6 +31,7 @@ pub enum Error {
     Exists,
     GitHubRepositoryNotEmpty,
     GitHubMissing,
+    GitHubLogin,
     GitHubPrivate,
     GitHubSyncExists,
     GitHubNoSync,
@@ -92,6 +93,7 @@ impl Error {
             Self::Conflict => (6, "conflict", msg::conflict()),
             Self::Exists => (6, "already_exists", msg::exists()),
             Self::GitHubMissing => (3, "ref_not_found", msg::github_missing()),
+            Self::GitHubLogin => (7, "auth_expired", msg::github_login()),
             Self::GitHubPrivate => (5, "needs_input", msg::github_private()),
             Self::GitHubSyncExists => (6, "already_exists", msg::github_sync_exists()),
             Self::GitHubNoSync => (3, "ref_not_found", msg::github_no_sync()),
@@ -139,6 +141,7 @@ impl Error {
         }
         if let Some(reason) = match self {
             Self::GitHubMissing => Some("github_repository_missing"),
+            Self::GitHubLogin => Some("github_host_login_required"),
             Self::GitHubPrivate => Some("github_private_required"),
             Self::GitHubSyncExists => Some("github_sync_exists"),
             Self::GitHubNoSync => Some("github_sync_missing"),

@@ -55,11 +55,14 @@ struct JoinNote {
 
 impl JoinNote {
     fn prepare(v: &Vault, options: &op::Options, created: bool) -> Option<Self> {
-        let command = join_command::document_note(v.state.settings.remote.as_ref(), options)?;
+        let note = join_command::document_note(v.state.settings.remote.as_ref(), options, &v.root)?;
         // A recovered create response may refer to a Document the user has
         // since edited. Only write when this call created and verified it.
-        let saved = created && options.write_join_note(&command).is_ok();
-        Some(Self { command, saved })
+        let saved = created && options.write_join_note(&note.markdown).is_ok();
+        Some(Self {
+            command: note.command,
+            saved,
+        })
     }
 }
 

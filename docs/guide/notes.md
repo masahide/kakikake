@@ -37,7 +37,8 @@ Working files are plaintext. Kakikake encrypts the contents of recorded versions
 ## Sync destinations
 
 - `--private` confirms that you checked the repository's visibility. It leaves the GitHub settings unchanged. Past commits can retain encrypted data. Counts and transfer times may also be visible.
-- HTTPS uses Git Credential Manager by default. For SSH, register the host key and prepare an SSH key that works without a prompt. Devices can use different connection methods for the same repository. See [Git connection settings in Japanese](../design/github-storage.md#urlと認証).
+- HTTPS on GitHub.com uses Git Credential Manager by default. Set `KAKIKAKE_GIT_AUTH=gh` to use GitHub CLI. For GitHub Enterprise Server, sign in on each device with `gh auth login --hostname ghe.example.com`. HTTPS uses that login.
+- For SSH, register the host key and prepare an SSH key that works without a prompt. Devices can use different connection methods for the same repository. See [Git connection settings in Japanese](../design/github-storage.md#urlと認証).
 - To exclude a path from the first upload, add a relative path such as `--exclude "personal"` to `vault init`. Adding an exclusion later leaves uploaded data in place. [Automatic detection of sensitive information](../design/secret-access.md) has limits.
 - Run `vault init` only once. If you see `already_exists`, keep the registration and sync key. Check the registered location with `kakikake --vault "$HOME/notes" status`.
 

@@ -1,127 +1,9 @@
 //! Only the explicit wizard and interactive choices own the terminal. No key material
 //! passes through these widgets. Restore cooked mode before running external tools.
 use super::*;
-use crossterm::{
-    event::{
-        self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyCode, KeyEventKind,
-        KeyModifiers,
-    },
-    execute,
-    terminal::{self, EnterAlternateScreen, LeaveAlternateScreen},
-};
-use ratatui::{
-    Terminal,
-    backend::CrosstermBackend,
-    layout::{Constraint, Layout},
-    style::{Color, Style, Stylize},
-    widgets::{Block, List, ListState, Paragraph, Wrap},
-};
-use std::io;
-
-struct Restore;
-impl Drop for Restore {
-    fn drop(&mut self) {
-        let _ = execute!(
-            io::stdout(),
-            DisableBracketedPaste,
-            LeaveAlternateScreen,
-            crossterm::cursor::Show
-        );
-        let _ = terminal::disable_raw_mode();
-    }
-}
-
-fn prompt(title: &str, choices: &[String], input: &mut String) -> Result<usize> {
-    terminal::enable_raw_mode()?;
-    let _guard = Restore;
-    execute!(io::stdout(), EnterAlternateScreen, EnableBracketedPaste)?;
-    let mut terminal = Terminal::new(CrosstermBackend::new(io::stdout()))?;
-    let mut selection = ListState::default().with_selected(Some(0));
-    let editing = choices.is_empty();
-    let help = if editing {
-        text(
-            "入力  Ctrl+U クリア  Enter 決定  Esc 中止",
-            "Type a value  Ctrl+U clear  Enter accept  Esc cancel",
-        )
-    } else {
-        text(
-            "↑↓ 選択  Enter 決定  Esc 中止",
-            "↑↓ select  Enter accept  Esc cancel",
-        )
-    };
-    loop {
-        terminal.draw(|frame| {
-            let block = Block::bordered()
-                .title(" Kakikake · setup ")
-                .border_style(Style::new().cyan());
-            let inner = block.inner(frame.area());
-            frame.render_widget(block, frame.area());
-            let question = Paragraph::new(title).wrap(Wrap { trim: false }).bold();
-            let height = question
-                .line_count(inner.width)
-                .min(usize::from(inner.height.saturating_sub(4))) as u16;
-            let [top, middle, bottom] = Layout::vertical([
-                Constraint::Length(height + 1),
-                Constraint::Min(1),
-                Constraint::Length(2),
-            ])
-            .areas(inner);
-            frame.render_widget(question, top);
-            if editing {
-                frame.render_widget(
-                    Paragraph::new(format!("❯ {}▏", safe(input)))
-                        .cyan()
-                        .wrap(Wrap { trim: false }),
-                    middle,
-                );
-            } else {
-                let list = List::new(choices.iter().map(|s| safe(s)))
-                    .highlight_symbol("❯ ")
-                    .highlight_style(Style::new().fg(Color::Black).bg(Color::Cyan).bold());
-                frame.render_stateful_widget(list, middle, &mut selection);
-            }
-            frame.render_widget(Paragraph::new(help).wrap(Wrap { trim: false }), bottom);
-        })?;
-        let key = match event::read()? {
-            Event::Paste(value) if editing => {
-                input.extend(value.chars().filter(|c| !c.is_control()));
-                continue;
-            }
-            Event::Key(key) if key.kind != KeyEventKind::Release => key,
-            _ => continue,
-        };
-        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
-        let index = selection.selected().unwrap_or_default();
-        match key.code {
-            KeyCode::Esc => return Err(Error::Confirm),
-            KeyCode::Char('c') if ctrl => return Err(Error::Confirm),
-            KeyCode::Enter if !editing || !input.trim().is_empty() => return Ok(index),
-            KeyCode::Down if !editing => selection.select(Some((index + 1) % choices.len())),
-            KeyCode::Up if !editing => {
-                selection.select(Some((index + choices.len() - 1) % choices.len()))
-            }
-            KeyCode::Backspace if editing => {
-                input.pop();
-            }
-            KeyCode::Char('u') if editing && ctrl => input.clear(),
-            KeyCode::Char(c) if editing && !ctrl && !c.is_control() => input.push(c),
-            _ => (),
-        }
-    }
-}
-
-pub(super) fn choose(title: &str, rows: &[String]) -> Result<usize> {
-    if rows.is_empty() {
-        return Err(Error::NeedInput);
-    }
-    prompt(title, rows, &mut String::new())
-}
-
-fn input(title: &str, default: &str) -> Result<String> {
-    let mut value = default.to_owned();
-    prompt(title, &[], &mut value)?;
-    Ok(value.trim().to_owned())
-}
+mod prompt;
+pub(super) use prompt::choose;
+use prompt::input;
 
 fn yes(title: &str) -> Result<bool> {
     Ok(choose(
@@ -130,14 +12,32 @@ fn yes(title: &str) -> Result<bool> {
     )? == 0)
 }
 
-pub(super) fn include(count: usize) -> Result<bool> {
-    yes(&format!(
-        "{}  {count}",
+pub(super) fn include(count: usize, sync: bool) -> Result<bool> {
+    let detail = if sync {
         text(
-            "既存ファイルを取り込みますか？  対象件数",
-            "Include existing files?  Count"
+            "今あるファイルも記録し、初回の同期で送信対象に含めます。",
+            "Existing files will be recorded and included in the first sync.",
         )
-    ))
+    } else {
+        text(
+            "今あるファイルの内容を、この端末の最初の履歴として記録します。",
+            "Their current contents will become the first local history entries.",
+        )
+    };
+    Ok(choose(
+        &format!(
+            "{}  {count}{}\n{detail}",
+            text(
+                "このフォルダの既存ファイルを取り込みますか？",
+                "Include existing files in this folder?"
+            ),
+            text(" 件", " files")
+        ),
+        &[
+            text("取り込んで続ける", "Include and continue").into(),
+            text("設定を中止する", "Cancel setup").into(),
+        ],
+    )? == 0)
 }
 
 fn opt_in(title: &str) -> Result<bool> {
@@ -169,16 +69,30 @@ pub(super) fn reset(data: &Value) -> Result<bool> {
 }
 
 pub(super) fn confirm(summary: &Value) -> Result<bool> {
-    yes(&format!(
-        "{}\n{}",
-        report(summary),
-        text("この内容で開始しますか？", "Start with these settings?")
+    println!(
+        "\n{}\n{}",
+        text("設定内容の確認", "Review your settings"),
+        report(summary).trim_end()
+    );
+    yes(text(
+        "この内容で設定を開始しますか？\nここで「いいえ」を選ぶと、登録せずに終了します。",
+        "Apply these settings?\nChoose No to exit without registering this folder.",
     ))
 }
 
-fn repository_name(folder: &Path) -> Result<String> {
+fn repository_name(folder: &Path, host: &str) -> Result<hosts::Repository> {
     let source = choose(
-        text("GitHub の同期先", "GitHub repository for sync"),
+        &format!(
+            "{}\n{host}  {}",
+            text(
+                "同期先のリポジトリをどう指定しますか？",
+                "How would you like to select a repository?"
+            ),
+            text(
+                "暗号化した記録を非公開リポジトリに保存します。",
+                "Encrypted records will go into a private repository."
+            )
+        ),
         &[
             text("非公開リポジトリから選ぶ", "Choose a private repository").into(),
             text(
@@ -187,33 +101,86 @@ fn repository_name(folder: &Path) -> Result<String> {
             )
             .into(),
             text(
-                "所有者名/リポジトリ名 または URL を入力",
-                "Enter owner/repo or URL",
+                "URL または所有者名/リポジトリ名を入力",
+                "Enter a URL or owner/repo",
             )
             .into(),
         ],
     )?;
     if source == 0 {
-        let mut names = github::repositories()?;
+        eprintln!(
+            "  {}",
+            text(
+                "非公開リポジトリを取得しています…",
+                "Loading private repositories…"
+            )
+        );
+        let mut names = github::repositories(host)?;
         if !names.is_empty() {
-            names.push(text("手入力…", "Enter manually…").into());
-            let i = choose("GitHub", &names)?;
+            names.push(
+                text(
+                    "一覧にない場合は手入力する",
+                    "Enter a repository not listed here",
+                )
+                .into(),
+            );
+            let i = choose(
+                text(
+                    "どのリポジトリで同期しますか？\n選んだ後に既存の同期があるかを確認します。",
+                    "Which repository should Kakikake use?\nKakikake will check it for an existing sync.",
+                ),
+                &names,
+            )?;
             if i + 1 < names.len() {
-                return Ok(names.swap_remove(i));
+                return hosts::Repository::url(&names[i]);
             }
+        } else {
+            eprintln!(
+                "  {}",
+                text(
+                    "一覧に表示できる非公開リポジトリがありません。手入力で指定できます。",
+                    "No private repositories to list. You can enter one manually."
+                )
+            );
         }
     }
     let default = if source == 1 {
-        let user = github::login()?;
-        let folder = folder
+        let user = github::login(host)?;
+        let leaf = folder
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("notes");
-        format!("{user}/kakikake-{folder}")
+        let name = format!("{user}/kakikake-{leaf}");
+        let name = if hosts::Repository::input(&name, host).is_ok() {
+            name
+        } else {
+            format!("{user}/kakikake-notes")
+        };
+        format!("https://{host}/{name}")
     } else {
         String::new()
     };
-    input("GitHub   owner/repo", &default)
+    let question = if source == 1 {
+        text(
+            "作成するリポジトリの名前を確認してください。\n下の URL は候補です。最後の確認までは作成しません。",
+            "What should the new repository be called?\nEdit the suggested URL if needed. Creation waits for final confirmation.",
+        )
+    } else {
+        text(
+            "同期先のリポジトリを入力してください。\nHTTPS の URL、Git の SSH URL、または所有者名/リポジトリ名を指定します。",
+            "Which repository should Kakikake use?\nEnter an HTTPS URL, Git SSH URL or owner/repo.",
+        )
+    };
+    let raw = prompt::read_value(
+        &format!(
+            "{question}\n{}  https://{host}/owner/repo  ·  git@{host}:owner/repo.git",
+            text("例", "Examples")
+        ),
+        &default,
+    )?;
+    let repo = hosts::Repository::input(&raw, host)?;
+    prompt::answer(&repo.git_url());
+    Ok(repo)
 }
 
 fn target_prompt(target: &github::Target) -> (String, &'static str) {
@@ -263,31 +230,81 @@ fn target_prompt(target: &github::Target) -> (String, &'static str) {
         ),
     };
     (
-        format!("GitHub   {}\n\n{description}", safe(&target.name)),
+        format!("GitHub   {}\n{description}", target.repository.web_url()),
         action,
     )
 }
 
-pub(super) fn accept_target(target: &github::Target, allow_change: bool) -> Result<bool> {
-    let (title, action) = target_prompt(target);
-    let mut choices = vec![action.into()];
+pub(super) fn accept_target(target: &mut github::Target, allow_change: bool) -> Result<bool> {
+    let (mut title, action) = target_prompt(target);
+    let ssh = target.repository.ssh();
+    let mut choices = vec![format!(
+        "{action}  ({})",
+        target.repository.protocol().to_uppercase()
+    )];
     if allow_change {
+        title.push_str(text(
+            "\nGit の接続方式を選んでください。SSH を使うには、この端末で SSH キーの設定が必要です。",
+            "\nChoose a Git transport. SSH requires a key configured on this device."
+        ));
+        choices.push(format!("{action}  ({})", if ssh { "HTTPS" } else { "SSH" }));
         choices.push(text("別のリポジトリを選ぶ", "Choose another repository").into());
     }
     choices.push(text("キャンセル", "Cancel").into());
     match choose(&title, &choices)? {
         0 => Ok(true),
-        1 if allow_change => Ok(false),
+        1 if allow_change => {
+            target.repository.set_ssh(!ssh);
+            Ok(true)
+        }
+        2 if allow_change => Ok(false),
         _ => Err(Error::Confirm),
     }
 }
 
 fn repository(plan: &mut Plan) -> Result<bool> {
+    eprintln!(
+        "  {}",
+        text(
+            "GitHub CLI でログイン中のサーバーを確認しています…",
+            "Checking servers signed in with GitHub CLI…"
+        )
+    );
+    let servers = hosts::hosts(None)?;
     loop {
-        let raw = repository_name(&plan.folder)?;
-        let target = match github::slug(&raw).and_then(|name| github::inspect(&name)) {
+        let host = if servers.len() > 1 {
+            let i = choose(
+                text(
+                    "どの GitHub サーバーを使いますか？\nGitHub CLI でログイン中のサーバーから選んでください。",
+                    "Which GitHub server should Kakikake use?\nChoose a server signed in with GitHub CLI.",
+                ),
+                &servers,
+            )?;
+            &servers[i]
+        } else {
+            &servers[0]
+        };
+        let mut target = match repository_name(&plan.folder, host).and_then(|mut repo| {
+            if !servers.contains(&repo.host) {
+                return Err(Error::GitHubLogin);
+            }
+            if repo.ssh() {
+                repo.set_ssh(true);
+            }
+            eprintln!(
+                "  {}  {}",
+                text("同期先を確認しています…", "Checking repository…"),
+                repo.web_url()
+            );
+            github::inspect(&repo)
+        }) {
             Ok(target) => target,
-            Err(error @ (Error::GitHubPrivate | Error::GitHubChanged | Error::Invalid)) => {
+            Err(
+                error @ (Error::GitHubPrivate
+                | Error::GitHubChanged
+                | Error::GitHubLogin
+                | Error::Invalid),
+            ) => {
                 let message = if error == Error::Invalid {
                     text(
                         "GitHub の所有者名/リポジトリ名、または URL を入力してください。",
@@ -310,11 +327,11 @@ fn repository(plan: &mut Plan) -> Result<bool> {
             }
             Err(error) => return Err(error),
         };
-        if !accept_target(&target, true)? {
+        if !accept_target(&mut target, true)? {
             continue;
         }
         let join = target.join();
-        plan.github = Some(raw);
+        plan.github = Some(target.repository.git_url());
         plan.selected = Some(target);
         return Ok(join);
     }
@@ -329,13 +346,22 @@ fn registered_folder() -> Result<PathBuf> {
         return Err(Error::NoVault);
     }
     roots.sort();
-    let i = choose(text("登録済みのフォルダ", "Registered folders"), &roots)?;
+    let i = choose(
+        text(
+            "どのフォルダの設定を管理しますか？\nこの端末で登録済みのフォルダから選んでください。",
+            "Which folder would you like to manage?\nChoose a folder registered on this device.",
+        ),
+        &roots,
+    )?;
     Ok(roots.swap_remove(i).into())
 }
 
 fn manage() -> Result<Action> {
     let mode = choose(
-        text("設定を管理する", "Manage settings"),
+        text(
+            "どの操作を行いますか？\n中断した設定の再開や、接続先の確認ができます。",
+            "What would you like to do?\nYou can resume an interrupted setup or check connections.",
+        ),
         &[
             text("登録状況を確認する", "Show registration status").into(),
             text("中断した設定を再開する", "Resume setup").into(),
@@ -368,8 +394,12 @@ fn manage() -> Result<Action> {
 }
 
 pub(super) fn wizard(session: &mut Session) -> Result<Action> {
+    println!("Kakikake setup");
     let mode = choose(
-        text("どのように使いますか？", "How will you use Kakikake?"),
+        text(
+            "どのように使いますか？\n初めての同期も、別の端末からの参加も「GitHub で同期する」を選びます。",
+            "How will you use Kakikake?\nChoose Sync with GitHub on both the first device and any device that joins later.",
+        ),
         &[
             text("GitHub で同期する", "Sync with GitHub").into(),
             text("この端末だけで記録する", "Record locally").into(),
@@ -379,8 +409,19 @@ pub(super) fn wizard(session: &mut Session) -> Result<Action> {
     if mode == 2 {
         return manage();
     }
+    prompt::section(1, text("フォルダと端末", "Folder and device"));
     let folder = PathBuf::from(input(
-        text("作業フォルダ", "Working folder"),
+        if mode == 0 {
+            text(
+                "どのフォルダのファイルを記録・同期しますか？\nこの端末でファイルを保存する場所です。参加時は空のフォルダがおすすめです。\nコマンドを実行したフォルダを使う場合は、そのまま Enter を押してください。",
+                "Which folder should Kakikake record and sync?\nThis is where files will be saved on this device. Use an empty folder when joining an existing sync.\nPress Enter to use the folder where you ran this command.",
+            )
+        } else {
+            text(
+                "どのフォルダのファイルを記録しますか？\nこのフォルダ内の変更履歴をこの端末に保存します。\nコマンドを実行したフォルダを使う場合は、そのまま Enter を押してください。",
+                "Which folder should Kakikake record?\nChanges to files in this folder will be recorded on this device.\nPress Enter to use the folder where you ran this command.",
+            )
+        },
         &env::current_dir()?.to_string_lossy(),
     )?);
     session.step = "registration";
@@ -410,31 +451,69 @@ pub(super) fn wizard(session: &mut Session) -> Result<Action> {
     }
     let mut plan = Plan {
         folder,
-        device: Some(input(text("端末名", "Device name"), platform())?),
+        device: Some(input(
+            text(
+                "この端末を履歴にどんな名前で表示しますか？\n変更した端末を見分けるための名前です。初期値のままでも使えます。",
+                "What name should identify this device in history?\nUse a name that helps you recognize its changes, or accept the default.",
+            ),
+            platform(),
+        )?),
         ..Default::default()
     };
+    prompt::section(
+        2,
+        if mode == 0 {
+            text("同期と自動記録", "Sync and automatic recording")
+        } else {
+            text("自動記録", "Automatic recording")
+        },
+    );
     let mut join = false;
     if mode == 0 {
         session.step = "github";
         join = repository(&mut plan)?;
         session.step = "options";
         plan.one_password = choose(
-            text("同期キー", "Sync key"),
+            if join {
+                text(
+                    "同期キーはどこに保存しましたか？\n最初の端末で保存したキーで、同期するファイルを復号します。",
+                    "Where did you save the sync key?\nUse the original key from the first device to decrypt the synced files.",
+                )
+            } else {
+                text(
+                    "同期キーをどこに保存しますか？\n別の端末から参加するときに必要です。1Password を選ぶと参加コマンドもメモに保存します。",
+                    "Where should Kakikake save the sync key?\nYou will need it on other devices. With 1Password, the join commands also go into the item’s notes.",
+                )
+            },
             &["1Password".into(), text("キーファイル", "Key file").into()],
         )? == 0;
         if !plan.one_password {
             let question = if join {
-                text("同期キーのファイル", "Existing sync key file")
+                text(
+                    "同期キーのファイルはどこにありますか？\n最初の端末からコピーした .recovery ファイルのパスを入力してください。",
+                    "Where is the sync key file?\nEnter the path to the .recovery file copied from the first device.",
+                )
             } else {
-                text("新しい同期キーの保存先", "New sync key file")
+                text(
+                    "新しい同期キーをどこに保存しますか？\n同期するフォルダの外に、まだ存在しないファイル名まで含めて指定してください。",
+                    "Where should Kakikake create the sync key file?\nEnter a new file path outside the folder you are syncing.",
+                )
             };
             plan.key_file = Some(input(question, "")?.into());
         }
     }
-    plan.watch = yes(text(
-        "自動記録と同期を開始しますか？",
-        "Start automatic recording and sync?",
-    ))?;
+    plan.watch = yes(if mode == 0 {
+        text(
+            "設定後も自動で記録・同期しますか？\n「はい」で変更を自動で記録・同期します。「いいえ」でも初回は同期します。",
+            "Keep recording and syncing automatically?\nYes starts a background watcher. No still runs the first sync.",
+        )
+    } else {
+        text(
+            "設定後も自動で記録しますか？\n「はい」でバックグラウンド監視を開始します。後から kakikake watch start でも開始できます。",
+            "Keep recording changes automatically?\nYes starts a background watcher. You can also run kakikake watch start later.",
+        )
+    })?;
+    prompt::section(3, text("最終確認", "Final review"));
     Ok(if join {
         Action::Join(plan)
     } else {
@@ -449,7 +528,10 @@ pub(super) fn report(data: &Value) -> String {
         ("operation", "操作", "Operation"),
         ("vault_root", "フォルダ", "Folder"),
         ("device", "端末", "Device"),
-        ("github", "GitHub", "GitHub"),
+        ("github_url", "GitHub", "GitHub"),
+        ("git_protocol", "Git の接続方式", "Git transport"),
+        ("github", "GitHub CLI", "GitHub CLI"),
+        ("github_hosts", "ログイン中のサーバー", "Signed-in servers"),
         ("github_state", "同期ブランチ", "Sync branch"),
         (
             "create_private_repo",
@@ -459,8 +541,12 @@ pub(super) fn report(data: &Value) -> String {
         ("git", "Git", "Git"),
         ("existing_files", "既存ファイル", "Existing files"),
         ("one_password", "1Password", "1Password"),
-        ("op_account", "アカウント", "Account"),
-        ("op_vault", "保管庫", "1Password vault"),
+        (
+            "op_account",
+            "1Password アカウント ID",
+            "1Password account ID",
+        ),
+        ("op_vault", "1Password 保管庫 ID", "1Password vault ID"),
         ("op_document", "Document ID", "Document ID"),
         ("op_title", "Document 名", "Document title"),
         ("key_file", "キーファイル", "Key file"),
@@ -473,7 +559,27 @@ pub(super) fn report(data: &Value) -> String {
         if field == "create_private_repo" && data["github"].is_null() {
             continue;
         }
+        if field == "github" && !data[field].is_boolean() {
+            continue;
+        }
+        let (ja, en) = if field == "vault_root" && data["operation"] == "join" {
+            ("この端末の保存先", "Destination on this device")
+        } else {
+            (ja, en)
+        };
         let value = match &data[field] {
+            Value::Array(servers) if field == "github_hosts" => {
+                if servers.is_empty() {
+                    continue;
+                }
+                servers
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(safe)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            }
+            Value::String(s) if field == "git_protocol" => s.to_uppercase(),
             Value::Null => continue,
             Value::String(s) if field == "github_state" => if s == "sync_branch" {
                 text("kakikake-v1（参加）", "kakikake-v1 (join)")
@@ -517,6 +623,12 @@ pub(super) fn report(data: &Value) -> String {
 
 pub(super) fn hint(step: &str, error: Error) -> &'static str {
     match error {
+        Error::GitHubLogin => {
+            return text(
+                "gh auth login --hostname <サーバー名> でログインしてから、もう一度実行してください。",
+                "Run gh auth login --hostname <host> and try again.",
+            );
+        }
         Error::GitHubRepositoryNotEmpty => {
             return text(
                 "既存のブランチとタグを保ち、kakikake-v1 を作成します。確認のうえ --yes を指定するか、別のリポジトリを選んでください。",

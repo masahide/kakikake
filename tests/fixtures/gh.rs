@@ -4,6 +4,10 @@ use std::{env, fs, io::Write, process::ExitCode};
 fn main() -> ExitCode {
     let args: Vec<_> = env::args().skip(1).collect();
     let dir = env::current_exe().unwrap().parent().unwrap().to_owned();
+    if dir.join("gh-disabled").exists() {
+        fs::write(dir.join("gh-called-while-disabled"), "").unwrap();
+        return ExitCode::FAILURE;
+    }
     let host = fs::read_to_string(dir.join("host")).unwrap_or_else(|_| "github.com".into());
     if args.first().is_some_and(|cmd|cmd=="auth") {
         assert_eq!(&args[..6], ["auth","status","--active","--json","hosts","--jq"]);

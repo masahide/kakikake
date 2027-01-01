@@ -28,7 +28,7 @@ pub(super) fn document_note(
     let Remote::Git(url) = remote? else {
         return None;
     };
-    let repo = crate::cli::live::github::Repository::url(url).ok()?;
+    let repo = crate::cli::live::github::Repository::from_clone_url(url).ok()?;
     let web = repo.web_url();
     // The joining device chooses its own clone URL and Git credentials.
     ids.validate_read().ok()?;

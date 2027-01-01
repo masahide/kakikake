@@ -505,7 +505,11 @@ pub(super) fn wizard(session: &mut Session) -> Result<Action> {
     })?;
     prompt::section(3, text("最終確認", "Final review"));
     Ok(if join {
-        Action::Join(plan)
+        Action::Join {
+            plan,
+            git_only: false,
+            private: false,
+        }
     } else {
         Action::Init(plan)
     })
@@ -519,6 +523,7 @@ pub(super) fn report(data: &Value) -> String {
         ("vault_root", "フォルダ", "Folder"),
         ("device", "端末", "Device"),
         ("github_url", "GitHub", "GitHub"),
+        ("git_only", "Git のみで参加", "Join through Git only"),
         ("github_cli", "GitHub CLI（gh）", "GitHub CLI (gh)"),
         (
             "github",

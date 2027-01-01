@@ -17,6 +17,7 @@ pub(super) struct Repository {
     pub host: String,
     pub name: String,
     transport: Transport,
+    ssh_alias: Option<String>,
 }
 
 fn valid_host(host: &str) -> bool {
@@ -78,7 +79,30 @@ impl Repository {
             host: host.to_ascii_lowercase(),
             name: format!("{owner}/{repo}"),
             transport,
+            ssh_alias: None,
         })
+    }
+
+    // Settings store the clone URL. Resolve the device's SSH alias when
+    // deriving the GitHub API and web host from that URL.
+    pub fn from_clone_url(value: &str) -> Result<Self> {
+        let mut repo = Self::url(value)?;
+        if repo.ssh() {
+            repo.resolve_ssh_host();
+        }
+        Ok(repo)
+    }
+
+    pub fn resolve_ssh_host(&mut self) {
+        if self.ssh_alias.is_some() {
+            return;
+        }
+        if let Some(host) = ssh_hostname(&self.host).filter(|host| *host != self.host) {
+            self.ssh_alias = Some(std::mem::replace(&mut self.host, host));
+            if !self.ssh() {
+                self.use_ssh();
+            }
+        }
     }
 
     pub fn ssh(&self) -> bool {
@@ -98,17 +122,58 @@ impl Repository {
             host,
             name,
             transport,
+            ssh_alias,
         } = self;
+        let ssh_host = ssh_alias.as_ref().unwrap_or(host);
         match transport {
             Transport::Https => format!("https://{host}/{name}.git"),
-            Transport::Scp => format!("git@{host}:{name}.git"),
-            Transport::Ssh => format!("ssh://git@{host}/{name}.git"),
+            Transport::Scp => format!("git@{ssh_host}:{name}.git"),
+            Transport::Ssh => format!("ssh://git@{ssh_host}/{name}.git"),
         }
     }
 
     pub fn protocol(&self) -> &'static str {
         if self.ssh() { "ssh" } else { "https" }
     }
+}
+
+fn ssh_hostname(host: &str) -> Option<String> {
+    let path = external::executable("ssh").or_else(|| {
+        // Git for Windows may supply OpenSSH without putting it on PATH.
+        #[cfg(windows)]
+        {
+            let git = external::executable("git")?;
+            let ssh = git.parent()?.parent()?.join("usr/bin/ssh.exe");
+            ssh.is_file().then_some(ssh)
+        }
+        #[cfg(not(windows))]
+        None
+    })?;
+    let mut cmd = Command::new(&path);
+    cmd.current_dir(path.parent()?).args([
+        "-G",
+        "-o",
+        "CanonicalizeHostname=no",
+        "-l",
+        "git",
+        "--",
+        host,
+    ]);
+    let output = external::capture(cmd, None, 64 * 1024, Error::Invalid).ok()?;
+    let host = std::str::from_utf8(&output)
+        .ok()?
+        .lines()
+        .find_map(|line| line.strip_prefix("hostname "))?;
+    if !valid_host(host) {
+        return None;
+    }
+    let host = host.to_ascii_lowercase();
+    // GitHub.com's SSH endpoint for port 443 shares its web and API host.
+    Some(if host == "ssh.github.com" {
+        PUBLIC.to_owned()
+    } else {
+        host
+    })
 }
 
 fn base() -> Result<Command> {

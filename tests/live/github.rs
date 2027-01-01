@@ -13,6 +13,7 @@ fn repository() -> Value {
 }
 
 static BINARY: OnceLock<Vec<u8>> = OnceLock::new();
+static SSH: OnceLock<Vec<u8>> = OnceLock::new();
 
 fn blocked(
     action: &str,
@@ -475,10 +476,134 @@ fn choose_clone_url_from_host_config_unless_explicit() {
 }
 
 #[test]
+fn join_through_an_ssh_alias_with_and_without_github_cli() {
+    use super::support::Fixture;
+    use std::env;
+
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    mock_cli(&temp, "gh", &BINARY);
+    let ssh = mock_cli(&temp, "test-ssh", &SSH);
+    fs::copy(ssh, dir.join(format!("ssh{}", env::consts::EXE_SUFFIX))).unwrap();
+    let alias = "work.github.com";
+    fs::write(dir.join("ssh-alias"), alias).unwrap();
+    let path = env::join_paths(
+        std::iter::once(dir.to_owned()).chain(env::split_paths(&env::var_os("PATH").unwrap())),
+    )
+    .unwrap();
+
+    let f = Fixture::new();
+    let (a, b, c) = (f.pc("A"), f.pc("B"), f.pc("C"));
+    fs::write(dir.join("bare"), f.remote.to_str().unwrap()).unwrap();
+    let config = dir.join("gitconfig");
+    fs::write(
+        &config,
+        "[core]\n sshCommand = test-ssh\n[ssh]\n variant = ssh\n",
+    )
+    .unwrap();
+    for index in 0..4 {
+        let mut info = repository();
+        if index >= 2 {
+            info["sync"] = json!({"name":"kakikake-v1"});
+        }
+        let response = json!({"data":{"repositoryOwner":{"repository":info}}});
+        fs::write(dir.join(format!("{index}.json")), response.to_string()).unwrap();
+    }
+    let run = |pc: &Pc, action: &str, flags: &[&str], expected| {
+        let out = pc
+            .command()
+            .env("PATH", &path)
+            .env("GIT_CONFIG_GLOBAL", &config)
+            .args(["setup", action])
+            .arg(&pc.root)
+            .args(["--non-interactive", "--json", "--yes"])
+            .args(flags)
+            .output()
+            .unwrap();
+        let reply: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(out.status.code(), Some(expected), "{reply}");
+        if expected == 0 {
+            assert_eq!(reply["git_protocol"], "ssh");
+            assert_eq!(reply["github_url"], "https://github.com/owner/notes");
+        }
+        reply
+    };
+    let key = f.key.to_str().unwrap();
+    fs::write(a.root.join("example.md"), "synced through SSH").unwrap();
+    let initialized = run(
+        &a,
+        "init",
+        &[
+            "--github",
+            "git@work.github.com:owner/notes.git",
+            "--include-existing",
+            "--key-file",
+            key,
+        ],
+        0,
+    );
+    run(
+        &b,
+        "join",
+        &[
+            "--github",
+            "ssh://git@work.github.com/owner/notes.git",
+            "--dry-run",
+            "--key-file",
+            key,
+        ],
+        0,
+    );
+    let joined = run(
+        &b,
+        "join",
+        &["--github", "work.github.com/owner/notes", "--key-file", key],
+        0,
+    );
+    assert_eq!(joined["vault_id"], initialized["vault_id"]);
+    assert_eq!(
+        fs::read_to_string(b.root.join("example.md")).unwrap(),
+        "synced through SSH"
+    );
+    assert_eq!(
+        fs::read_to_string(dir.join("auth.log")).unwrap(),
+        "github.com\ngithub.com\n"
+    );
+
+    fs::write(dir.join("gh-disabled"), "").unwrap();
+    fs::write(dir.join("deny-push"), "").unwrap();
+    fs::write(c.root.join("reply.md"), "another device").unwrap();
+    let interrupted = run(
+        &c,
+        "join",
+        &[
+            "--github",
+            "git@work.github.com:owner/notes.git",
+            "--git-only",
+            "--private",
+            "--include-existing",
+            "--key-file",
+            key,
+        ],
+        7,
+    );
+    assert_eq!(interrupted["step"], "initial_sync");
+    assert_eq!(interrupted["next_action"]["command"], "setup resume");
+    fs::remove_file(dir.join("deny-push")).unwrap();
+    let resumed = run(&c, "resume", &[], 0);
+    assert_eq!(resumed["git_only"], true);
+    assert_eq!(resumed["vault_id"], initialized["vault_id"]);
+    assert_eq!(
+        fs::read_to_string(c.root.join("example.md")).unwrap(),
+        "synced through SSH"
+    );
+    assert!(!dir.join("gh-called-while-disabled").exists());
+}
+
+#[test]
 fn git_config_drives_initial_sync_resume_and_join_on_another_device() {
     use super::support::Fixture;
     use std::env;
-    static SSH: OnceLock<Vec<u8>> = OnceLock::new();
     let temp = tempfile::tempdir().unwrap();
     mock_cli(&temp, "gh", &BINARY);
     mock_cli(&temp, "test-ssh", &SSH);

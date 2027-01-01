@@ -11,18 +11,27 @@ fn gh(host: &str, args: &[&str]) -> Result<zeroize::Zeroizing<Vec<u8>>> {
     )
 }
 
-// A GitHub page identifies a repository on any device. For a name or a page
-// URL, use the same host preference as gh repo clone. Explicit clone URLs
-// already specify what to hand to Git, which applies its own URL rewrites.
-pub(super) fn destination(value: &str, host: &str, ssh: bool) -> Result<hosts::Repository> {
+pub(super) fn git_destination(value: &str, host: &str, ssh: bool) -> Result<hosts::Repository> {
     let mut repo = hosts::Repository::input(value, host)?;
-    if repo.ssh() || (!ssh && value.starts_with("https://") && value.ends_with(".git")) {
+    let host_shorthand = !value.contains("://") && value.matches('/').count() == 2;
+    if ssh && !repo.ssh() {
+        repo.use_ssh();
+    }
+    if repo.ssh() || host_shorthand {
+        repo.resolve_ssh_host();
+    }
+    Ok(repo)
+}
+
+// For a name or page URL, use the same host preference as gh repo clone.
+pub(super) fn destination(value: &str, host: &str, ssh: bool) -> Result<hosts::Repository> {
+    let mut repo = git_destination(value, host, ssh)?;
+    if repo.ssh() || (value.starts_with("https://") && value.ends_with(".git")) {
         return Ok(repo);
     }
     let host = &repo.host;
-    if ssh
-        || gh(host, &["config", "get", "git_protocol", "--host", host])
-            .is_ok_and(|s| s.trim_ascii() == b"ssh")
+    if gh(host, &["config", "get", "git_protocol", "--host", host])
+        .is_ok_and(|s| s.trim_ascii() == b"ssh")
     {
         repo.use_ssh();
     }

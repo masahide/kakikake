@@ -28,6 +28,18 @@ Mac では次のコマンドでファイルと履歴を受け取ります。WSL 
 kakikake vault join "$HOME/notes" --device Mac --git git@github.com:OWNER/REPO.git --private --key-file "$HOME/notes.recovery"
 ```
 
+#### 登録済みの端末から参加コマンドを出力する
+
+[開発ビルド](../development/build-ja.md)では、登録済みの端末で次を実行すると、その登録の同期先を使い、Windows（PowerShell 7）用と Mac・Linux（bash・zsh）用の参加コマンドを各1行ずつ出します。
+
+```sh
+kakikake vault join-command notes --device Laptop --key-file notes.recovery
+```
+
+参加する端末のホームフォルダにキーファイルをコピーし、そこで該当する一行を貼り付けます。`notes` と `notes.recovery` は参加する端末でのパスです。`--shell sh` または `--shell powershell` を付けると1種類だけ出力します。登録が複数ある場合は `--vault` で元のフォルダを選びます。
+
+[1Password](./1password-ja.md) を使う場合は、`--key-file` の代わりに `--op-account`、`--op-vault`、`--op-document` を指定します。`--op-exe` が必要な場合は、参加する端末での絶対パスを指定します。`--json` では両方のコマンドが `join_commands` に入り、シェルを指定した場合は `join_command` に入ります。
+
 ## 自動で同期する
 
 登録した端末それぞれで実行します。

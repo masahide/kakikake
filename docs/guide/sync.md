@@ -28,6 +28,18 @@ On a Mac, use the following command to receive the files and history. In WSL, re
 kakikake vault join "$HOME/notes" --device Mac --git git@github.com:OWNER/REPO.git --private --key-file "$HOME/notes.recovery"
 ```
 
+#### Print a join command from a registered device
+
+With a [development build](../development/build.md), run this on the registered device. It uses that registration's sync destination and prints one command for Windows PowerShell 7 and one for Mac or Linux (bash or zsh).
+
+```sh
+kakikake vault join-command notes --device Laptop --key-file notes.recovery
+```
+
+After copying the key file to the receiving device's home directory, open a terminal there and paste the line for that device. `notes` and `notes.recovery` are paths on that device. Use `--shell sh` or `--shell powershell` to print just the line you need. If several folders are registered, select the source with `--vault`.
+
+For [1Password](./1password.md), supply `--op-account`, `--op-vault` and `--op-document` in place of `--key-file`. If the receiving device needs `--op-exe`, use its absolute path on that device. With `--json`, both lines are available in `join_commands`. When you select one shell, its line is in `join_command`.
+
 ## Sync automatically
 
 Run this command on every registered device.

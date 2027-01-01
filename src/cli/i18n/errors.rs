@@ -87,6 +87,10 @@ messages! {
         ja: "対象や保存先の指定が必要です。--help で設定手順を確認してください。",
         en: "Specify a target or destination. Run kakikake --help for setup instructions.",
     }
+    join_command_remote {
+        ja: "別の端末用の参加コマンドを出すには、GitHub または GCS と同期するフォルダを選んでください。",
+        en: "Select a folder that syncs with GitHub or GCS to generate a join command for another device.",
+    }
     shared_prune {
         ja: "同期先の履歴の整理はすべての端末に影響します。各端末で対応バージョンを使い、--shared --preview で確認してください。",
         en: "Pruning synced history affects every device. Use a compatible version on all devices and review the changes with --shared --preview.",

@@ -1,5 +1,6 @@
 //! 登録と参加。作業フォルダ、同期キーのファイル、送信先は別の領域とする。
 pub(super) mod guided;
+mod join_command;
 mod one_password;
 
 use super::{
@@ -31,6 +32,7 @@ pub struct Setup {
 enum Operation {
     Init(Register),
     Join(Register),
+    JoinCommand(join_command::JoinCommand),
     List,
     Current,
     Retry(one_password::Retry),
@@ -378,6 +380,7 @@ pub fn run(selected: Option<PathBuf>, setup: Setup, json: bool) -> Result<Output
         }
         Operation::Init(args) if selected.is_none() => register(args, false, json, None),
         Operation::Join(args) if selected.is_none() => register(args, true, json, None),
+        Operation::JoinCommand(args) => join_command::run(selected.as_deref(), args, json),
         Operation::Export(args) => super::recovery::export(selected.as_deref(), args, json),
         Operation::Prune(args) => {
             super::retention::run(&ledger::select(selected.as_deref())?, args, json)

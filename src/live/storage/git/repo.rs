@@ -1,4 +1,5 @@
 use super::{BRANCH, Fault, VERIFIED, process, single_oid, tree::hex};
+use crate::cli::live::github;
 use sha2::{Digest, Sha256};
 use std::env;
 use std::ffi::OsString;
@@ -10,63 +11,38 @@ use std::time::Duration;
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 const TRIAL_MARKER: &str = "kakikake-trial";
-const GITHUB: [&str; 3] = [
-    "https://github.com/",
-    "git@github.com:",
-    "ssh://git@github.com/",
-];
 
 pub(super) struct Remote {
     pub(super) url: String,
     protocol: &'static str,
     branch: String,
+    enterprise: Option<String>,
 }
 
 impl Remote {
     pub(super) fn parse(value: &str) -> Result<Self, Fault> {
-        for prefix in GITHUB {
-            if let Some(path) = value.strip_prefix(prefix) {
-                // GitHub の許可済み形式でのみ末尾を解釈する。任意の ref は受け取らない。
-                let (path, branch) = match path.split_once('#') {
-                    None => (path, BRANCH.to_owned()),
-                    Some((path, selector)) => {
-                        let id = selector
-                            .strip_prefix("trial-")
-                            .filter(|id| hex(id, 32))
-                            .ok_or(Fault::Invalid)?;
-                        (path, format!("refs/heads/kakikake-trial-{id}"))
-                    }
-                };
-                let (owner, repo) = path.split_once('/').ok_or(Fault::Invalid)?;
-                let repo = repo.strip_suffix(".git").unwrap_or(repo);
-                if !(1..=39).contains(&owner.len())
-                    || owner.starts_with('-')
-                    || owner.ends_with('-')
-                    || !owner
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b == b'-')
-                    || repo.trim_matches('.').is_empty()
-                    || repo.len() > 100
-                    || !repo
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-                {
-                    return Err(Fault::Invalid);
+        if !Path::new(value).is_absolute() {
+            let (url, branch) = match value.split_once('#') {
+                None => (value, BRANCH.to_owned()),
+                Some((url, selector)) => {
+                    let id = selector
+                        .strip_prefix("trial-")
+                        .filter(|id| hex(id, 32))
+                        .ok_or(Fault::Invalid)?;
+                    (url, format!("refs/heads/kakikake-trial-{id}"))
                 }
-                return Ok(Self {
-                    url: format!("{prefix}{owner}/{repo}.git"),
-                    branch,
-                    protocol: if prefix.starts_with("https:") {
-                        "https"
-                    } else {
-                        "ssh"
-                    },
-                });
-            }
+            };
+            let repo = github::Repository::url(url).map_err(|_| Fault::Invalid)?;
+            return Ok(Self {
+                url: repo.git_url(),
+                branch,
+                protocol: repo.protocol(),
+                enterprise: (repo.host != github::PUBLIC).then_some(repo.host),
+            });
         }
         // 統合試験用。任意の URL、UNC、相対パス、作業ツリーは受け付けない。
         let path = Path::new(value);
-        if !path.is_absolute() || value.chars().any(char::is_control) {
+        if value.chars().any(char::is_control) {
             return Err(Fault::Invalid);
         }
         #[cfg(windows)]
@@ -89,6 +65,7 @@ impl Remote {
         Ok(Self {
             url: url.to_owned(),
             protocol: "file",
+            enterprise: None,
             branch: BRANCH.to_owned(),
         })
     }
@@ -279,12 +256,16 @@ impl Repo {
             Remote {
                 url: dir.with_extension("unused").to_string_lossy().into_owned(),
                 protocol: "file",
+                enterprise: None,
                 branch: BRANCH.to_owned(),
             },
         )
     }
 
     pub(super) fn open(cache: &Path, remote: Remote) -> Result<Self, Fault> {
+        if let Some(host) = &remote.enterprise {
+            github::require_login(host).map_err(|_| Fault::Auth)?;
+        }
         let cache = std::path::absolute(cache).map_err(|_| Fault::Invalid)?;
         let (dir, trial_key) = remote.cache(&cache)?;
         if remote.protocol == "file" && dir.starts_with(&remote.url) {
@@ -428,7 +409,17 @@ impl Repo {
             "https" => {
                 // 認証情報をアプリで扱わない。GitHub CLI を明示した場合も
                 // 実行するコマンドは固定し、任意のヘルパー名や引数は受け取らない。
-                let helper = https_helper(env::var_os("KAKIKAKE_GIT_AUTH").as_deref());
+                let helper = if let Some(host) = &self.remote.enterprise {
+                    cmd.env("GH_HOST", host);
+                    for name in ["GH_CONFIG_DIR", "XDG_CONFIG_HOME"] {
+                        if let Some(path) = env::var_os(name) {
+                            cmd.env(name, path);
+                        }
+                    }
+                    https_helper(Some("gh".as_ref()))
+                } else {
+                    https_helper(env::var_os("KAKIKAKE_GIT_AUTH").as_deref())
+                };
                 cmd.env("GCM_INTERACTIVE", "never")
                     .env("GCM_GUI_PROMPT", "false")
                     .env("GCM_MODAL_PROMPT", "false")

@@ -34,9 +34,15 @@ Kakikake は [`op document` の標準入出力](https://www.1password.dev/cli/re
 kakikake vault init "$HOME/notes" --device Windows --git https://github.com/OWNER/REPO.git --private --op-account アカウントID --op-vault 保管庫ID
 ```
 
-**別の端末では 1Password のメモから1行をコピーできます。** GitHub の同期キーを `setup init`、`vault init`、`vault key-upload` で新しく保存すると、Kakikake Sync の Document のメモ欄に `kakikake setup join` コマンドを書き込みます。新しい端末で GitHub CLI と 1Password CLI を準備し、同期先と `"$HOME/notes"` を確認して実行します。必要ならフォルダを変更し、自動記録も開始するなら `--watch` を追加します。
+**別の端末では、1Password のメモから OS に合う1行をコピーします。** `setup init`、`vault init`、`vault key-upload` で GitHub の同期キーを新しく保存すると、Kakikake Sync の Document に Markdown のメモが付きます。
 
-メモにはリポジトリ名と各 ID が含まれます。キーの内容や元の端末のパスは含みません。メモを編集できなかったときも、キーは保存済みです。表示された1行を自分で貼り付けられます。`--json` では `op_note_saved` が `false` のときに `join_command` が返ります。確認のため読み込んだ既存の項目やバックアップには書き込みません。
+1. 参加する端末で GitHub CLI と 1Password CLI を準備し、メモにあるサーバー名とリポジトリ名を確認します。
+2. **Windows（PowerShell）** または **Linux / macOS（bash・zsh）** の `kakikake setup join` をコピーします。Git の接続に SSH を使うコマンドには `--ssh` が付きます。
+3. 保存先を確認して実行します。たとえば登録元が `C:\Users\user\my-notes` なら、参加先の候補は `"$HOME\my-notes"` または `"$HOME/my-notes"` です。両方の環境で安全に使えない名前は `notes` になります。別の場所に変更できます。自動記録を始める場合は `--watch` を追加します。
+
+メモにはリポジトリ URL、フォルダ名、各 ID が含まれます。キーの内容や登録元の絶対パスは含みません。メモを編集できなかったときや、保存済みの Document を使って初回設定を再開したときは、参加コマンドを画面に表示します。メモに参加コマンドがなければ、表示された共通の1行を貼り付けてください。`--json` では `op_note_saved` が `false` のときに `join_command` が返ります。確認のため読み込んだ既存の項目やバックアップには書き込みません。
+
+メモが空でも設定をやり直す必要はありません。別の端末で `kakikake setup` を実行し、「GitHub で同期する」から同じリポジトリと 1Password の保管庫を選ぶと、対応する同期キーを探せます。
 
 手動で参加する場合は、作成時に表示された **Document ID**（`--json` の `op_document`）を使います。Mac では、同じアカウント・保管庫とこの ID を指定します。Kakikake が同期先とキーの対応を確認してから登録します。
 

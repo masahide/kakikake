@@ -193,13 +193,22 @@ impl Options {
         ]);
         let bytes = key.recovery_bytes(vault)?;
         let reply = run(cmd, Some(&bytes))?;
-        // 外部の JSON やエラーメッセージをそのまま利用者に返さない。
+        // A document create receipt can use uuid instead of the id returned by
+        // item operations. Reject ambiguous receipts before touching any item.
         #[derive(Deserialize)]
         struct Created<'a> {
+            #[serde(alias = "uuid")]
             id: &'a str,
+            #[serde(rename = "vaultUuid")]
+            vault_uuid: Option<&'a str>,
         }
         let item: Created<'_> = serde_json::from_slice(&reply).map_err(|_| Error::OpUncertain)?;
-        if !valid_id(item.id) || self.get(item.id).map_err(|_| Error::OpUncertain)? != bytes {
+        if !valid_id(item.id)
+            || item
+                .vault_uuid
+                .is_some_and(|id| Some(id) != self.op_vault.as_deref())
+            || self.get(item.id).map_err(|_| Error::OpUncertain)? != bytes
+        {
             return Err(Error::OpUncertain);
         }
         Ok(item.id.to_owned())

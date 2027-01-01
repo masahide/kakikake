@@ -2,15 +2,28 @@
 
 English · [日本語](./setup-ja.md)
 
-Run `kakikake setup` in a terminal. Use the arrow keys and Enter to select an option, Ctrl+U to clear a field and Esc to cancel.
+Run `kakikake setup` in a terminal. Use the arrow keys and Enter to select an option. Scroll up to review earlier questions and answers. Press Esc to cancel.
 
 1. Choose **Sync with GitHub**, **Record locally** or **Manage settings**.
-2. Choose a working folder and device name. If this device already knows the folder, you can check its status or resume setup.
-3. For GitHub, sign in to [GitHub CLI](https://cli.github.com/) and configure Git access. Pick a private repository or enter a new name. If the repository is missing from the list, enter the owner and repository name or a URL.
+2. Choose **the folder containing the files you want to record**. Press Enter to use the folder where you ran the command or Ctrl+U to clear the field and enter a different path. When joining an existing sync, this folder receives files on this device. The device name identifies changes in your history.
+3. For GitHub, sign in to [GitHub CLI](https://cli.github.com/) and configure Git access. If you are signed in to multiple servers, choose one first. Select a private repository or enter a new name or URL.
 4. Review the repository and the proposed action. Choose a [1Password vault](./1password.md) or a key file outside your working folder. For an existing sync, use the key saved on the first device.
 5. Choose whether to start watching, review the settings and confirm. Including existing notes makes them eligible for recording and upload on the first sync.
 
-**Manage settings** lets you check registration, resume setup, diagnose connections or archive local history. Stop the watcher before archiving.
+If you select a registered folder, you can check its status or resume setup. **Manage settings** also lets you diagnose connections or archive local history. Stop the watcher before archiving.
+
+## Choose a GitHub server and Git transport
+
+Kakikake supports GitHub.com and GitHub Enterprise Server. To use your organization’s server, replace `ghe.example.com` with its hostname and sign in on each device.
+
+```sh
+gh auth login --hostname ghe.example.com
+kakikake setup doctor
+```
+
+The **GitHub** field shows the repository URL including the server name. Kakikake transfers data with Git. The **Git transport** field shows HTTPS or SSH. Choose HTTPS or SSH when you confirm the repository. Entering an SSH URL such as `git@ghe.example.com:OWNER/REPO.git` puts SSH first. See [Git connection settings](./notes.md#sync-destinations).
+
+Enterprise Server sync also checks your [GitHub CLI login](https://cli.github.com/manual/gh_auth_status). Use a hostname without a custom port or path. Keep passwords and tokens out of the URL.
 
 ## What happens when you choose a repository
 
@@ -27,15 +40,17 @@ Public, internal and archived repositories are ineligible. After reinstalling, y
 
 ## AI agents and scripts
 
-Create the sync on Windows and join on another device. Replace `OWNER/REPO` with your repository. Omit `--create-private-repo` for an existing repository. Add `--ssh` to use Git over SSH.
+Create the sync on Windows and join on another device. Replace `github.com` and `OWNER/REPO` with your server and repository. Omit `--create-private-repo` for an existing repository. Add `--ssh` to use Git over SSH.
 
 ```powershell
-kakikake setup init "$HOME/notes" --github OWNER/REPO --create-private-repo --1password --include-existing --watch --non-interactive --json
+kakikake setup init "$HOME\notes" --github https://github.com/OWNER/REPO --create-private-repo --1password --include-existing --watch --non-interactive --json
 ```
 
 ```sh
-kakikake setup join "$HOME/notes" --github OWNER/REPO --1password --watch --non-interactive --json
+kakikake setup join "$HOME/notes" --github https://github.com/OWNER/REPO --1password --watch --non-interactive --json
 ```
+
+You can also pass `--github HOST/OWNER/REPO`. The short argument `--github OWNER/REPO` refers to GitHub.com. In the wizard, a short name uses the selected server. JSON output includes `github_url` and `git_protocol`. The doctor command lists signed-in servers in `github_hosts`.
 
 Either `--non-interactive` or `--json` disables terminal prompts. 1Password may still ask you to authenticate. Use `--dry-run` with `setup init` or `setup join` to preview local imports and key storage. Setup checks GitHub when you apply the plan.
 

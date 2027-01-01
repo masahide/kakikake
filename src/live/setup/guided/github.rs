@@ -1,31 +1,24 @@
 //! Inspect the selected GitHub repository without creating keys or changing refs.
 use super::*;
 use crate::cli::live::{external, storage::SYNC_BRANCH};
-use std::process::Command;
 
-fn command(args: &[&str]) -> Result<Command> {
-    let path = executable("gh").ok_or(Error::Offline)?;
-    let mut cmd = Command::new(&path);
-    cmd.current_dir(path.parent().ok_or(Error::Invalid)?)
-        .env("GH_HOST", "github.com")
-        .env("GH_PROMPT_DISABLED", "1")
-        .env("GH_NO_UPDATE_NOTIFIER", "1")
-        .env_remove("GH_REPO")
-        .args(args);
-    Ok(cmd)
+fn gh(host: &str, args: &[&str]) -> Result<zeroize::Zeroizing<Vec<u8>>> {
+    external::capture(
+        hosts::command(host, args)?,
+        None,
+        1024 * 1024,
+        Error::Offline,
+    )
 }
 
-fn gh(args: &[&str]) -> Result<zeroize::Zeroizing<Vec<u8>>> {
-    external::capture(command(args)?, None, 1024 * 1024, Error::Offline)
-}
-
-pub(super) fn login() -> Result<String> {
+pub(super) fn login(host: &str) -> Result<String> {
     #[derive(serde::Deserialize)]
     struct User {
         login: String,
     }
-    let response = gh(&["api", "user", "--hostname", "github.com"])?;
+    let response = gh(host, &["api", "user", "--hostname", host])?;
     let user: User = serde_json::from_slice(&response).map_err(|_| Error::Auth)?;
+    hosts::Repository::input(&format!("{}/notes", user.login), host)?;
     Ok(user.login)
 }
 
@@ -44,37 +37,28 @@ impl Repository {
     }
 }
 
-pub(super) fn repositories() -> Result<Vec<String>> {
-    let response = gh(&[
-        "repo",
-        "list",
-        "--visibility",
-        "private",
-        "--limit",
-        "100",
-        "--json",
-        "nameWithOwner,isPrivate,visibility,isArchived",
-    ])?;
+pub(super) fn repositories(host: &str) -> Result<Vec<String>> {
+    let response = gh(
+        host,
+        &[
+            "repo",
+            "list",
+            "--visibility",
+            "private",
+            "--limit",
+            "100",
+            "--json",
+            "nameWithOwner,isPrivate,visibility,isArchived",
+        ],
+    )?;
     let repos: Vec<Repository> = serde_json::from_slice(&response).map_err(|_| Error::Offline)?;
     Ok(repos
         .into_iter()
         .filter(Repository::eligible)
-        .map(|r| r.name_with_owner)
+        .filter_map(|r| hosts::Repository::input(&r.name_with_owner, host).ok())
+        .filter(|r| r.host == host)
+        .map(|r| r.web_url())
         .collect())
-}
-
-pub(in super::super) fn slug(input: &str) -> Result<String> {
-    let value = input
-        .strip_prefix("https://github.com/")
-        .or_else(|| input.strip_prefix("git@github.com:"))
-        .or_else(|| input.strip_prefix("ssh://git@github.com/"))
-        .unwrap_or(input);
-    let name = value.strip_suffix(".git").unwrap_or(value);
-    if name.contains('#') || name.ends_with(".git") {
-        return Err(Error::Invalid);
-    }
-    Remote::Git(format!("https://github.com/{name}.git")).validate()?;
-    Ok(name.to_owned())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -89,7 +73,7 @@ pub(super) enum Kind {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Target {
-    pub name: String,
+    pub repository: hosts::Repository,
     id: Option<String>,
     pub kind: Kind,
 }
@@ -110,7 +94,7 @@ const QUERY: &str = "query($owner:String!, $name:String!, $branch:String!) {
 // Git's canonical empty tree. Any other format or history requires confirmation.
 const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
-fn decode(name: &str, ok: bool, bytes: &[u8]) -> Result<Target> {
+fn decode(expected: &hosts::Repository, ok: bool, bytes: &[u8]) -> Result<Target> {
     let response: Value = serde_json::from_slice(bytes).map_err(|_| Error::Offline)?;
     let repo = response
         .pointer("/data/repositoryOwner/repository")
@@ -125,7 +109,7 @@ fn decode(name: &str, ok: bool, bytes: &[u8]) -> Result<Target> {
             && errors[0]["path"] == json!(["repositoryOwner", "repository"])
         {
             return Ok(Target {
-                name: name.into(),
+                repository: expected.clone(),
                 id: None,
                 kind: Kind::Missing,
             });
@@ -136,7 +120,7 @@ fn decode(name: &str, ok: bool, bytes: &[u8]) -> Result<Target> {
         return Err(Error::Offline);
     }
     let info: Repository = serde_json::from_value(repo.clone()).map_err(|_| Error::Offline)?;
-    if !info.name_with_owner.eq_ignore_ascii_case(name) {
+    if !info.name_with_owner.eq_ignore_ascii_case(&expected.name) {
         return Err(Error::GitHubChanged);
     }
     if !info.eligible() {
@@ -171,30 +155,34 @@ fn decode(name: &str, ok: bool, bytes: &[u8]) -> Result<Target> {
         Kind::WithContent
     };
     Ok(Target {
-        name: name.into(),
+        repository: expected.clone(),
         id: Some(id.into()),
         kind,
     })
 }
 
-pub(super) fn inspect(name: &str) -> Result<Target> {
-    let (owner, repo) = name.split_once('/').ok_or(Error::Invalid)?;
-    let cmd = command(&[
-        "api",
-        "graphql",
-        "--hostname",
-        "github.com",
-        "-f",
-        &format!("query={QUERY}"),
-        "-f",
-        &format!("owner={owner}"),
-        "-f",
-        &format!("name={repo}"),
-        "-f",
-        &format!("branch={SYNC_BRANCH}"),
-    ])?;
+pub(super) fn inspect(repo: &hosts::Repository) -> Result<Target> {
+    hosts::require_login(&repo.host)?;
+    let (owner, name) = repo.name.split_once('/').ok_or(Error::Invalid)?;
+    let cmd = hosts::command(
+        &repo.host,
+        &[
+            "api",
+            "graphql",
+            "--hostname",
+            &repo.host,
+            "-f",
+            &format!("query={QUERY}"),
+            "-f",
+            &format!("owner={owner}"),
+            "-f",
+            &format!("name={name}"),
+            "-f",
+            &format!("branch={SYNC_BRANCH}"),
+        ],
+    )?;
     let (ok, bytes) = external::capture_status(cmd, None, 1024 * 1024, Error::Offline)?;
-    decode(name, ok, &bytes)
+    decode(repo, ok, &bytes)
 }
 
 impl Target {
@@ -214,12 +202,15 @@ impl Target {
     // Revalidate the exact choice under the setup lock after the operator's
     // confirmation. A different repository at the same name is a different target.
     pub fn prepare(&self) -> Result<()> {
-        if inspect(&self.name)? != *self {
+        if inspect(&self.repository)? != *self {
             return Err(Error::GitHubChanged);
         }
         if self.kind == Kind::Missing {
-            gh(&["repo", "create", &self.name, "--private"])?;
-            if inspect(&self.name)?.kind != Kind::Empty {
+            gh(
+                &self.repository.host,
+                &["repo", "create", &self.repository.name, "--private"],
+            )?;
+            if inspect(&self.repository)?.kind != Kind::Empty {
                 return Err(Error::GitHubChanged);
             }
         }
@@ -229,7 +220,7 @@ impl Target {
 
 pub(super) fn recheck(url: &str) -> Result<()> {
     // A previous attempt may already have completed the first push.
-    if inspect(&slug(url)?)?.kind == Kind::Missing {
+    if inspect(&hosts::Repository::url(url)?)?.kind == Kind::Missing {
         return Err(Error::GitHubMissing);
     }
     Ok(())

@@ -48,15 +48,16 @@ curl -fsSL https://github.com/masahide/kakikake/releases/latest/download/install
 
 ## 別の端末で参加するための1行
 
-GitHub で同期する場合、初回設定や `vault key-upload` で新しく作った **Kakikake Sync の Document のメモ欄**に、別の端末でそのまま使える1行を保存する。別の端末に Kakikake をインストールし、GitHub と 1Password の認証を済ませたら、メモからこの1行をコピーして対象を確認する。以下の ID は例。
+GitHub で同期する場合、初回設定や `vault key-upload` で新しく作った **Kakikake Sync の Document のメモ欄**に、[Markdown](https://support.1password.com/markdown/) で同期先 URL と参加する端末での保存先候補を記載する。Windows（PowerShell）と Linux / macOS（bash・zsh）の見出しとコードブロックを分け、各 OS で使う1行をコピーできるようにする。以下は Linux / macOS の例。ID は架空の値。
 
 ```sh
-kakikake setup join "$HOME/notes" --github example/notes --1password --op-account aaaaaaaaaaaaaaaaaaaaaaaaaa --op-vault bbbbbbbbbbbbbbbbbbbbbbbbbb --op-document cccccccccccccccccccccccccc
+kakikake setup join "$HOME/notes" --github https://github.com/example/notes --1password --op-account aaaaaaaaaaaaaaaaaaaaaaaaaa --op-vault bbbbbbbbbbbbbbbbbbbbbbbbbb --op-document cccccccccccccccccccccccccc
 ```
 
-- 作業フォルダは実行する端末のホーム配下を指定する。必要なら `"$HOME/notes"` を変更できる。端末名は参加側で判定し、既存ファイルの取り込みや常駐を勝手に有効にしない。自動記録を始める場合は `--watch` を付ける。
-- [Document 作成](https://www.1password.dev/cli/reference/management-commands/document)後に ID でキーを読み戻して照合し、同じ項目の [`notesPlain`](https://www.1password.dev/cli/item-fields) を [`op item edit`](https://www.1password.dev/cli/reference/management-commands/item#item-edit) で設定する。検証済みのリポジトリ名、接続方式、アカウント・保管庫・Document の ID だけを埋め込む。同期キー、認証情報、元端末のパスを含めない。
-- メモだけが保存できなくても同期キーは作り直さない。キー保存の結果と区別し、手動でメモに貼れる同じ1行を返す。既存項目の照合、別端末からの参加、バックアップの復元キー、端末固有の同期先ではメモを変更しない。
+- 保存先は登録元フォルダの末尾の名前だけを参加する端末のホーム配下に置く。PowerShell では `"$HOME\notes"`、bash・zsh では `"$HOME/notes"` のように表記する。両方のシェルで安全に表記できない名前や Windows の予約名では `notes` を提案する。利用者は実行前に変更できる。端末名は参加側で判定し、既存ファイルの取り込みや常駐を勝手に有効にしない。自動記録を始める場合は `--watch` を付ける。
+- [Document 作成](https://www.1password.dev/cli/reference/management-commands/document)後に ID でキーを読み戻して照合し、同じ項目の [`notesPlain`](https://www.1password.dev/cli/item-fields) を [`op item edit`](https://www.1password.dev/cli/reference/management-commands/item#item-edit) で設定する。検証したサーバー名付き URL とフォルダ名、Git の接続方式（SSH なら `--ssh`）、アカウント・保管庫・Document の ID を埋め込む。同期キー、認証情報、元端末の絶対パスを含めない。
+- 作成直後の応答で Document の ID を示す `id` と `uuid` のどちらにも対応する。両方がある場合や、`vaultUuid` が指定した保管庫と異なる場合は、その応答を根拠にメモを書き込まない。ID を確認できても、読み戻したキーが一致するまで書き込まない。
+- メモだけが保存できなくても同期キーは作り直さない。キー保存の結果と区別し、手動でメモに貼れる両 OS 共通の1行を返す。保存済みの Document で初回設定を再開した場合も、その1行を返して既存のメモを保持する。別端末からの参加、バックアップの復元キー、端末固有の同期先ではメモを変更しない。
 
 ## 常駐中の watch だけを扱う
 
@@ -135,7 +136,7 @@ CI 内の試験用の版と隔離した保存先を使う。
 | 試験 | 合格条件 |
 | --- | --- |
 | 新規、A から C、C から C | 同じ1行で完結し、管理するファイルは1個。C から C は本体書き込み・停止・起動とも0件 |
-| 1Password への新規保存と別端末での参加 | 保存した1行で同じ同期先と Document を選べる。キー本体は表示しない。メモ更新失敗時もキーを重複作成しない |
+| 1Password への新規保存と別端末での参加 | 各 OS の1行で同じサーバー、リポジトリと Document を選べる。キー本体は表示しない。メモ更新失敗時もキーを重複作成しない |
 | 自動記録なし、2件稼働と1件停止、別の本体でも稼働 | 常駐なしなら停止・起動とも0件。更新では対象の2件だけを停止・再開し、削除では停止だけを行う |
 | 通信断、照合失敗、ファイルの競合、停止失敗 | 本体は元のまま。停止した記録を戻す。置換・削除できない理由を表示する |
 | 削除確認で Enter、拒否、入力終了、確認中の本体変更や同じ件数でのセッション交代 | ファイルの削除・自動記録の停止とも0件。確認待ちの間も自動記録は続く |

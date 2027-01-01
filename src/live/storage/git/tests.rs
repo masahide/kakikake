@@ -339,6 +339,9 @@ fn accepts_only_github_urls_or_explicit_local_bare_paths() {
         "https://github.com/",
         "git@github.com:",
         "ssh://git@github.com/",
+        "https://ghe.example.test/",
+        "git@ghe.example.test:",
+        "ssh://git@ghe.example.test/",
     ] {
         for tail in ["OWNER/my_vault", "OWNER/my_vault.git"] {
             let remote = Remote::parse(&format!("{prefix}{tail}")).unwrap();
@@ -350,7 +353,7 @@ fn accepts_only_github_urls_or_explicit_local_bare_paths() {
         "https://github.com/u/r?token=value",
         "https://github.com/u/..",
         "https://github.com/u/repo/tree/main",
-        "git@other.example:u/r",
+        "git@other..example:u/r",
         "https://github.com/u/r\n",
         "--mirror",
         "http://github.com/u/r",
@@ -817,7 +820,29 @@ fn https_uses_only_selected_noninteractive_helper_without_global_config() {
     ] {
         assert!(requested(name).is_none());
     }
-    f.server.remote = Remote::parse("git@github.com:example/vault.git").unwrap();
+    f.server.remote = Remote::parse("https://ghe.example.test/example/vault.git").unwrap();
+    let enterprise = f.server.command();
+    assert!(
+        enterprise
+            .get_envs()
+            .any(|(k, v)| k == "GH_HOST" && v == Some(OsStr::new("ghe.example.test")))
+    );
+    assert!(
+        enterprise
+            .get_args()
+            .any(|arg| arg == "credential.helper=!gh auth git-credential")
+    );
+    assert!(
+        !enterprise
+            .get_args()
+            .any(|arg| arg == "credential.helper=manager")
+    );
+    assert!(
+        !enterprise
+            .get_envs()
+            .any(|(k, _)| k == "GH_ENTERPRISE_TOKEN" || k == "GITHUB_ENTERPRISE_TOKEN")
+    );
+    f.server.remote = Remote::parse("git@ghe.example.test:example/vault.git").unwrap();
     let ssh = f.server.command();
     assert!(!ssh.get_args().any(|arg| arg == "credential.helper=manager"));
     let line = ssh

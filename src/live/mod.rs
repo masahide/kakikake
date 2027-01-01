@@ -5,6 +5,7 @@ mod destination;
 mod error;
 mod external;
 mod fs;
+mod github;
 mod help;
 mod ignore;
 mod ipc;

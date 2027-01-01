@@ -55,11 +55,14 @@ struct JoinNote {
 
 impl JoinNote {
     fn prepare(v: &Vault, options: &op::Options, created: bool) -> Option<Self> {
-        let command = join_command::document_note(v.state.settings.remote.as_ref(), options)?;
+        let note = join_command::document_note(v.state.settings.remote.as_ref(), options, &v.root)?;
         // A recovered create response may refer to a Document the user has
         // since edited. Only write when this call created and verified it.
-        let saved = created && options.write_join_note(&command).is_ok();
-        Some(Self { command, saved })
+        let saved = created && options.write_join_note(&note.markdown).is_ok();
+        Some(Self {
+            command: note.command,
+            saved,
+        })
     }
 }
 
@@ -119,6 +122,10 @@ pub(super) fn initialize(mut v: Vault, mut options: op::Options, json: bool) -> 
         v.state.op_registration = Some(options.registration()?);
         v.save()?;
         note = JoinNote::prepare(&v, &options, created);
+    } else if v.state.initializing == Some(false) {
+        // Resuming an init with a known Document. Report the command without
+        // overwriting a note that may have been edited since the first attempt.
+        note = JoinNote::prepare(&v, &options, false);
     }
     let guided = v.state.setup.is_some();
     let result = (|| {

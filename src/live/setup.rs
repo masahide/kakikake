@@ -154,6 +154,16 @@ fn register(args: Register, join: bool, json: bool, intent: Option<SetupIntent>)
     if let Some(r) = &remote {
         r.validate()?;
     }
+    // Guided setup already verified the selected server through gh. Direct
+    // vault init/join must also check it before creating or loading a key.
+    if intent.is_none()
+        && let Some(Remote::Git(url)) = &remote
+        && !Path::new(url).is_absolute()
+    {
+        let url = url.split_once('#').map_or(url.as_str(), |(url, _)| url);
+        let repo = super::github::Repository::url(url)?;
+        super::github::require_login(&repo.host)?;
+    }
     let use_op = args.op.is_set();
     if use_op {
         if args.key_file.is_some() {

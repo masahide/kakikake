@@ -34,7 +34,7 @@ curl -fsSL https://github.com/masahide/kakikake/releases/latest/download/install
 
 ## 初めての方へ
 
-ターミナルで次のコマンドを実行し、矢印キーと Enter で作業フォルダと同期方法を選びます。
+記録したいファイルを保存するフォルダで、次のコマンドを実行します。フォルダの入力欄で Enter を押すとその場所を使います。別の場所にする場合は Ctrl+U で初期値を消してパスを入力します。
 
 ```sh
 kakikake setup

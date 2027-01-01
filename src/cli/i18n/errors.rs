@@ -127,6 +127,30 @@ messages! {
         ja: "同じ名前のファイルまたは設定がすでにあります。",
         en: "A file or setting with this name already exists.",
     }
+    github_repository_not_empty {
+        ja: "この非公開リポジトリには既存のファイルや履歴があります。新しい同期を始めるには確認が必要です。",
+        en: "This private repository already contains files or history. Confirm before starting a new sync.",
+    }
+    github_missing {
+        ja: "指定した GitHub リポジトリが見つからないか、アクセスできません。",
+        en: "The GitHub repository was not found or is inaccessible.",
+    }
+    github_private {
+        ja: "同期には、アーカイブされていない非公開の GitHub リポジトリが必要です。",
+        en: "Sync requires a private GitHub repository that is not archived.",
+    }
+    github_sync_exists {
+        ja: "このリポジトリには既に同期用ブランチ kakikake-v1 があります。",
+        en: "This repository already has a kakikake-v1 sync branch.",
+    }
+    github_no_sync {
+        ja: "このリポジトリには同期用ブランチ kakikake-v1 がありません。",
+        en: "This repository has no kakikake-v1 sync branch.",
+    }
+    github_changed {
+        ja: "GitHub のリポジトリ名か状態が確認時と異なるため、処理を中止しました。",
+        en: "Setup stopped because the GitHub repository name or state changed.",
+    }
     request_id_reused {
         ja: "同じリクエストIDに異なる入力が指定されました。",
         en: "This request ID was already used with different input.",

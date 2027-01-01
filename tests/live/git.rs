@@ -7,6 +7,71 @@ use std::{collections::BTreeSet, fs};
 
 const NOTE: &str = "調査/旅の計画.md";
 
+#[test]
+fn setup_adds_only_the_sync_branch_to_an_existing_repository() {
+    for with_readme in [false, true] {
+        let f = Fixture::new();
+        let git = |args: &[&str]| String::from_utf8(f.git(args)).unwrap().trim().to_owned();
+        if with_readme {
+            let blob = git(&["hash-object", "-w", "--stdin"]);
+            git(&[
+                "update-index",
+                "--add",
+                "--cacheinfo",
+                "100644",
+                &blob,
+                "README.md",
+            ]);
+        }
+        let tree = git(&["write-tree"]);
+        let initial = git(&[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.org",
+            "commit-tree",
+            &tree,
+            "-m",
+            "Initial commit",
+        ]);
+        git(&["symbolic-ref", "HEAD", "refs/heads/main"]);
+        git(&["update-ref", "refs/heads/main", &initial]);
+        if with_readme {
+            git(&["update-ref", "refs/tags/keep", &initial]);
+        }
+        let existing = git(&["show-ref"]);
+        let setup = |device, action: &str| {
+            let pc = f.pc(device);
+            pc.detached(
+                &[
+                    "setup",
+                    action,
+                    pc.root.to_str().unwrap(),
+                    "--git",
+                    f.remote.to_str().unwrap(),
+                    "--key-file",
+                    f.key.to_str().unwrap(),
+                    "--non-interactive",
+                ],
+                0,
+            )
+        };
+        let created = setup("A", "init");
+        assert_eq!(created["status"], "ready");
+        assert_eq!(setup("B", "join")["vault_id"], created["vault_id"]);
+        let refs = git(&["show-ref"]);
+        assert_eq!(git(&["rev-parse", "HEAD"]), initial);
+        assert_eq!(
+            refs.lines()
+                .filter(|line| !line.ends_with(" refs/heads/kakikake-v1"))
+                .collect::<Vec<_>>()
+                .join("\n"),
+            existing
+        );
+        assert!(!f.paths().contains(&"README.md".to_owned()));
+    }
+}
+
 #[cfg(windows)]
 fn pad_cache_path(pc: &mut Pc, length: usize) {
     use std::os::windows::ffi::OsStrExt;

@@ -10,11 +10,22 @@ use std::{
 use zeroize::Zeroizing;
 
 pub(super) fn capture(
-    mut cmd: Command,
+    cmd: Command,
     input: Option<&[u8]>,
     limit: usize,
     failure: Error,
 ) -> Result<Zeroizing<Vec<u8>>> {
+    let (ok, data) = capture_status(cmd, input, limit, failure)?;
+    ok.then_some(data).ok_or(failure)
+}
+
+// gh api returns structured GraphQL errors on stdout even on a nonzero exit.
+pub(super) fn capture_status(
+    mut cmd: Command,
+    input: Option<&[u8]>,
+    limit: usize,
+    failure: Error,
+) -> Result<(bool, Zeroizing<Vec<u8>>)> {
     let timeout = Duration::from_secs(120);
     let start = Instant::now();
     let mut child = cmd
@@ -54,7 +65,7 @@ pub(super) fn capture(
             .map_err(|_| failure)??;
         loop {
             if let Some(status) = child.try_wait().map_err(|_| failure)? {
-                return status.success().then_some(data).ok_or(failure);
+                return Ok((status.success(), data));
             }
             if start.elapsed() >= timeout {
                 return Err(failure);

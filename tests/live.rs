@@ -3,6 +3,8 @@
 
 #[path = "live/git.rs"]
 mod git;
+#[path = "live/github.rs"]
+mod github;
 #[path = "live/ignore.rs"]
 mod ignore;
 #[path = "live/lifecycle.rs"]

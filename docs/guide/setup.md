@@ -4,13 +4,26 @@ English · [日本語](./setup-ja.md)
 
 Run `kakikake setup` in a terminal. Use the arrow keys and Enter to select an option, Ctrl+U to clear a field and Esc to cancel.
 
-1. Start a new sync, join from another device or record changes locally.
-2. Choose a working folder and device name. Including existing notes makes them eligible for recording and upload on the first sync.
-3. For GitHub, sign in to [GitHub CLI](https://cli.github.com/) and configure Git access. Choose or create an empty private repository dedicated to sync. When joining, choose the same repository. Enter the owner and repository name manually if you don't see it in the list.
-4. Enable [1Password CLI integration](./1password.md) and choose a vault only you can read. For file-based keys, keep the key outside your working folder.
-5. Choose whether to start watching, review the settings and confirm. Approve the 1Password prompt if requested.
+1. Choose **Sync with GitHub**, **Record locally** or **Manage settings**.
+2. Choose a working folder and device name. If this device already knows the folder, you can check its status or resume setup.
+3. For GitHub, sign in to [GitHub CLI](https://cli.github.com/) and configure Git access. Pick a private repository or enter a new name. If the repository is missing from the list, enter the owner and repository name or a URL.
+4. Review the repository and the proposed action. Choose a [1Password vault](./1password.md) or a key file outside your working folder. For an existing sync, use the key saved on the first device.
+5. Choose whether to start watching, review the settings and confirm. Including existing notes makes them eligible for recording and upload on the first sync.
 
-To check status, resume setup or archive local history, select the corresponding action on the first screen and choose a registered folder from the list. Stop the watcher before archiving.
+**Manage settings** lets you check registration, resume setup, diagnose connections or archive local history. Stop the watcher before archiving.
+
+## What happens when you choose a repository
+
+Choose **Sync with GitHub** on every device. Before asking for a 1Password vault, setup checks the repository and suggests an action. You can also choose another repository.
+
+| Repository state | Next step |
+| --- | --- |
+| Name not found | Check the name and your access. If you choose to create the repository, setup makes it private after final confirmation. |
+| Empty or only one empty initial commit | Start syncing. An existing `main` branch stays intact. |
+| Files such as a README or other history | Review collaborators and Actions settings. If you continue, setup adds only the `kakikake-v1` sync branch. Existing files, branches and tags stay intact. |
+| A `kakikake-v1` branch exists | Join after verifying the original sync key. To start a separate sync, choose another repository. |
+
+Public, internal and archived repositories are ineligible. After reinstalling, you can rejoin an existing sync with the original key. Choose an empty working folder to keep your local notes separate.
 
 ## AI agents and scripts
 
@@ -24,7 +37,9 @@ kakikake setup init "$HOME/notes" --github OWNER/REPO --create-private-repo --1p
 kakikake setup join "$HOME/notes" --github OWNER/REPO --1password --watch --non-interactive --json
 ```
 
-Either `--non-interactive` or `--json` disables terminal prompts. 1Password may still ask you to authenticate. Use `--dry-run` to preview local imports and key storage before creating anything. Setup checks repository visibility when you apply the plan.
+Either `--non-interactive` or `--json` disables terminal prompts. 1Password may still ask you to authenticate. Use `--dry-run` with `setup init` or `setup join` to preview local imports and key storage. Setup checks GitHub when you apply the plan.
+
+`init` and `join` each perform only the requested operation. For repositories with files or history, unattended `init` stops with `confirmation_required` (exit 5). Review the repository and pass `--yes` to continue. A single empty initial commit needs no extra approval. Even with `--yes`, setup preserves existing syncs. If `step` is `github`, check `error.reason` and `next_action.hint`.
 
 Setup selects a single account and defaults to a vault called `Private`. Specify `--op-account` and either `--op-vault-name` or `--op-vault` to resolve ambiguity. Join checks Kakikake Sync Documents in the vault against the remote. Specify `--op-document` for more than 32 candidates or multiple matches. WSL looks for op and then op.exe on PATH. Use `--op-exe` to specify an absolute path.
 

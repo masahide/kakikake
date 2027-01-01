@@ -132,7 +132,7 @@ fn repository_name(folder: &Path, host: &str) -> Result<hosts::Repository> {
                 &names,
             )?;
             if i + 1 < names.len() {
-                return hosts::Repository::url(&names[i]);
+                return github::destination(&names[i], host, false);
             }
         } else {
             eprintln!(
@@ -167,19 +167,19 @@ fn repository_name(folder: &Path, host: &str) -> Result<hosts::Repository> {
         )
     } else {
         text(
-            "同期先のリポジトリを入力してください。\nHTTPS の URL、Git の SSH URL、または所有者名/リポジトリ名を指定します。",
-            "Which repository should Kakikake use?\nEnter an HTTPS URL, Git SSH URL or owner/repo.",
+            "同期先のリポジトリを入力してください。\nブラウザーの URL か、所有者名/リポジトリ名を入力します。Git のクローン用 URL も使えます。",
+            "Which repository should Kakikake use?\nPaste the page URL or enter owner/repo. Git clone URLs also work.",
         )
     };
     let raw = prompt::read_value(
         &format!(
-            "{question}\n{}  https://{host}/owner/repo  ·  git@{host}:owner/repo.git",
+            "{question}\n{}  https://{host}/owner/repo  ·  owner/repo",
             text("例", "Examples")
         ),
         &default,
     )?;
-    let repo = hosts::Repository::input(&raw, host)?;
-    prompt::answer(&repo.git_url());
+    let repo = github::destination(&raw, host, false)?;
+    prompt::answer(&repo.web_url());
     Ok(repo)
 }
 
@@ -235,29 +235,16 @@ fn target_prompt(target: &github::Target) -> (String, &'static str) {
     )
 }
 
-pub(super) fn accept_target(target: &mut github::Target, allow_change: bool) -> Result<bool> {
-    let (mut title, action) = target_prompt(target);
-    let ssh = target.repository.ssh();
-    let mut choices = vec![format!(
-        "{action}  ({})",
-        target.repository.protocol().to_uppercase()
-    )];
+pub(super) fn accept_target(target: &github::Target, allow_change: bool) -> Result<bool> {
+    let (title, action) = target_prompt(target);
+    let mut choices = vec![action.to_owned()];
     if allow_change {
-        title.push_str(text(
-            "\nGit の接続方式を選んでください。SSH を使うには、この端末で SSH キーの設定が必要です。",
-            "\nChoose a Git transport. SSH requires a key configured on this device."
-        ));
-        choices.push(format!("{action}  ({})", if ssh { "HTTPS" } else { "SSH" }));
         choices.push(text("別のリポジトリを選ぶ", "Choose another repository").into());
     }
     choices.push(text("キャンセル", "Cancel").into());
     match choose(&title, &choices)? {
         0 => Ok(true),
-        1 if allow_change => {
-            target.repository.set_ssh(!ssh);
-            Ok(true)
-        }
-        2 if allow_change => Ok(false),
+        1 if allow_change => Ok(false),
         _ => Err(Error::Confirm),
     }
 }
@@ -284,12 +271,9 @@ fn repository(plan: &mut Plan) -> Result<bool> {
         } else {
             &servers[0]
         };
-        let mut target = match repository_name(&plan.folder, host).and_then(|mut repo| {
+        let target = match repository_name(&plan.folder, host).and_then(|repo| {
             if !servers.contains(&repo.host) {
                 return Err(Error::GitHubLogin);
-            }
-            if repo.ssh() {
-                repo.set_ssh(true);
             }
             eprintln!(
                 "  {}  {}",
@@ -327,7 +311,7 @@ fn repository(plan: &mut Plan) -> Result<bool> {
             }
             Err(error) => return Err(error),
         };
-        if !accept_target(&mut target, true)? {
+        if !accept_target(&target, true)? {
             continue;
         }
         let join = target.join();
@@ -529,7 +513,6 @@ pub(super) fn report(data: &Value) -> String {
         ("vault_root", "フォルダ", "Folder"),
         ("device", "端末", "Device"),
         ("github_url", "GitHub", "GitHub"),
-        ("git_protocol", "Git の接続方式", "Git transport"),
         ("github", "GitHub CLI", "GitHub CLI"),
         ("github_hosts", "ログイン中のサーバー", "Signed-in servers"),
         ("github_state", "同期ブランチ", "Sync branch"),
@@ -579,7 +562,6 @@ pub(super) fn report(data: &Value) -> String {
                     .collect::<Vec<_>>()
                     .join(", ")
             }
-            Value::String(s) if field == "git_protocol" => s.to_uppercase(),
             Value::Null => continue,
             Value::String(s) if field == "github_state" => if s == "sync_branch" {
                 text("kakikake-v1（参加）", "kakikake-v1 (join)")

@@ -1,5 +1,5 @@
 //! One repository identity for setup, Git transport and portable join commands.
-//! Decoding local settings never runs gh. Check the host again before network I/O.
+//! Decoding local settings never runs gh. Setup verifies the selected host.
 use super::{Error, Result, external};
 use std::process::Command;
 
@@ -85,12 +85,8 @@ impl Repository {
         self.transport != Transport::Https
     }
 
-    pub fn set_ssh(&mut self, ssh: bool) {
-        self.transport = if ssh {
-            Transport::Scp
-        } else {
-            Transport::Https
-        };
+    pub fn use_ssh(&mut self) {
+        self.transport = Transport::Scp;
     }
 
     pub fn web_url(&self) -> String {

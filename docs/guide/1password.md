@@ -37,7 +37,7 @@ kakikake vault init "$HOME/notes" --device Windows --git https://github.com/OWNE
 **On another device, copy the line for your operating system from 1Password.** When `setup init`, `vault init` or `vault key-upload` saves a new GitHub sync key, Kakikake adds a Markdown note to the Kakikake Sync Document.
 
 1. Set up GitHub CLI and 1Password CLI on the joining device. Check the server and repository in the note.
-2. Copy the `kakikake setup join` command under **Windows (PowerShell)** or **Linux / macOS (bash or zsh)**. For Git over SSH, the command includes `--ssh`.
+2. Copy the `kakikake setup join` command under **Windows (PowerShell)** or **Linux / macOS (bash or zsh)**. The command uses the [Git and GitHub CLI settings on the joining device](./setup.md#choose-a-github-server).
 3. Check the destination before running the command. For example, a folder registered as `C:\Users\user\my-notes` becomes `"$HOME\my-notes"` or `"$HOME/my-notes"` on the joining device. The suggested name falls back to `notes` if the original name cannot be used safely across shells. Change the destination if needed. Add `--watch` to start automatic recording.
 
 The note contains the repository URL, folder name and IDs. It omits the key and the original absolute path. If editing the notes fails or you resume initial setup with a saved Document, Kakikake prints the join command. If the notes have no join command, paste the displayed line. It works in both shells. With `--json`, look for `join_command` when `op_note_saved` is `false`. Kakikake leaves existing items and backup keys untouched.

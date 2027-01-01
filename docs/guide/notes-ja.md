@@ -37,8 +37,9 @@
 ## 同期先
 
 - `--private` はリポジトリが非公開であると利用者が確認したことを示します。GitHub の公開設定は変更しません。過去のコミットには暗号文が残り、件数や通信時刻も分かり得ます。
-- GitHub.com の HTTPS は標準で Git Credential Manager を使います。`KAKIKAKE_GIT_AUTH=gh` で GitHub CLI を選べます。GitHub Enterprise Server では各端末で `gh auth login --hostname ghe.example.com` を実行し、HTTPS はそのログインを使います。
-- SSH ではホストキーを登録し、入力なしで使える SSH キーを用意します。同じリポジトリなら端末ごとに接続方式を選べます。[Git の接続設定](../design/github-storage.md#urlと認証)
+- GitHub.com と GitHub Enterprise Server のどちらも、セットアップでは GitHub CLI が非公開リポジトリを確認します。日々の同期では `git` が端末の認証設定を使います。HTTPS では Git に設定した認証ヘルパー、SSH では `core.sshCommand` や SSH エージェントをそのまま使えます。
+- 自動記録を使う前に、この端末の Git から入力なしで接続できるか確認します。同じリポジトリでも端末ごとに異なる接続設定を使えます。[Git の接続設定](../design/github-storage.md#urlと認証)
+- 以前の `KAKIKAKE_GIT_AUTH=gh` は使いません。Git の HTTPS 認証に GitHub CLI を使う場合は、対象サーバーの [`gh auth setup-git --hostname HOST`](https://cli.github.com/manual/gh_auth_setup-git) の設定が適用されます。Kakikake は Git の設定を変更しません。
 - 初回から送信を除外するには `vault init` に `--exclude "個人用"` のように相対パスを付けます。後から除外しても送信済みの内容は残ります。機密情報の[自動検出](../design/secret-access.md)には限界があります。
 - `vault init` は最初の1回だけです。`already_exists` が出たら、既存の登録や同期キーを消さず、`kakikake --vault "$HOME/notes" status` で登録先を調べます。
 

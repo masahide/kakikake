@@ -569,16 +569,11 @@ fn lost_backup_reply_leaves_a_verifiable_encrypted_backup_and_recovery_step() {
 
 #[test]
 fn github_sync_document_contains_a_portable_join_command_even_before_initial_push() {
-    for (url, ssh, reject, uuid) in [
-        ("https://github.com/example/notes.git", "", false, false),
-        ("https://github.com/example/notes.git", "", false, true),
-        ("git@github.com:example/notes.git", " --ssh", true, true),
-        (
-            "ssh://git@github.com/example/notes.git",
-            " --ssh",
-            false,
-            true,
-        ),
+    for (url, reject, uuid) in [
+        ("https://github.com/example/notes.git", false, false),
+        ("https://github.com/example/notes.git", false, true),
+        ("git@github.com:example/notes.git", true, true),
+        ("ssh://git@github.com/example/notes.git", false, true),
     ] {
         let f = Fixture::new();
         let (a, b) = (f.pc("A"), f.pc("B"));
@@ -594,7 +589,7 @@ fn github_sync_document_contains_a_portable_join_command_even_before_initial_pus
         op.calls(&["create", "get", "edit"]);
         let note = op.store.lock().unwrap().note.clone();
         let options = format!(
-            "--github https://github.com/example/notes{ssh} --1password --op-account {ACCOUNT} --op-vault {VAULT} --op-document {id}"
+            "--github https://github.com/example/notes --1password --op-account {ACCOUNT} --op-vault {VAULT} --op-document {id}"
         );
         let unix = format!(r#"kakikake setup join "$HOME/作業 ノート A" {options}"#);
         let windows = format!(r#"kakikake setup join "$HOME\作業 ノート A" {options}"#);
@@ -633,10 +628,7 @@ fn github_sync_document_contains_a_portable_join_command_even_before_initial_pus
         assert_eq!(plan["operation"], "join", "{plan}");
         assert_eq!(plan["github"], "example/notes");
         assert_eq!(plan["github_url"], "https://github.com/example/notes");
-        assert_eq!(
-            plan["git_protocol"],
-            if ssh.is_empty() { "https" } else { "ssh" }
-        );
+        assert_eq!(plan["git_protocol"], "https");
         assert_eq!(plan["watch"], false);
         op.calls(&[]);
     }

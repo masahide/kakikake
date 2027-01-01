@@ -22,6 +22,10 @@ fn main() -> ExitCode {
     }
     assert_eq!(env::var("GH_HOST").unwrap(),host);
     assert!(env::var_os("GH_REPO").is_none());
+    if args==["config","get","git_protocol","--host",host.as_str()] {
+        println!("{}",fs::read_to_string(dir.join("protocol")).unwrap_or_else(|_| "https".into()));
+        return ExitCode::SUCCESS;
+    }
     if args==["api","user","--hostname",host.as_str()] {
         println!(r#"{{"login":"owner"}}"#);
         return ExitCode::SUCCESS;

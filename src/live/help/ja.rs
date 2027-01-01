@@ -16,11 +16,12 @@ pub(super) const SETUP: &str = r#"Kakikake  セットアップ
 既存のファイルや履歴を保ったまま初めて同期する場合、非対話の init には --yes が必要です。
 kakikake-v1 がある場合は元の同期キーで join を使います。
 
-  kakikake setup init notes --github OWNER/REPO --create-private-repo --1password --include-existing --watch
-  kakikake setup join notes --github OWNER/REPO --1password --watch
+  kakikake setup init notes --github https://github.com/OWNER/REPO --create-private-repo --1password --include-existing --watch
+  kakikake setup join notes --github https://github.com/OWNER/REPO --1password --watch
 
-端末名は --device <名前> で変更できます。--github は gh と非公開リポジトリを使います。
-SSH 接続は --ssh、ローカル Git は --git <ベアリポジトリの絶対パス> を指定します。
+端末名は --device <名前> で変更できます。--github では gh で非公開リポジトリを確認し、
+端末の Git 設定で同期します。SSH の URL を指定するには --ssh を使います。
+ローカル Git は --git <ベアリポジトリの絶対パス> を指定します。
 キーは --key-file <パス> または --1password で指定します。自動選択を変更する場合は
 --op-account <ID>、--op-vault-name <名前> または --op-vault <ID>、参加と再開には
 --op-document <ID>、CLI 指定には --op-exe <絶対パス> を使います。

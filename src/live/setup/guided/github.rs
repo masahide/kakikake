@@ -11,6 +11,24 @@ fn gh(host: &str, args: &[&str]) -> Result<zeroize::Zeroizing<Vec<u8>>> {
     )
 }
 
+// A GitHub page identifies a repository on any device. For a name or a page
+// URL, use the same host preference as gh repo clone. Explicit clone URLs
+// already specify what to hand to Git, which applies its own URL rewrites.
+pub(super) fn destination(value: &str, host: &str, ssh: bool) -> Result<hosts::Repository> {
+    let mut repo = hosts::Repository::input(value, host)?;
+    if repo.ssh() || (!ssh && value.starts_with("https://") && value.ends_with(".git")) {
+        return Ok(repo);
+    }
+    let host = &repo.host;
+    if ssh
+        || gh(host, &["config", "get", "git_protocol", "--host", host])
+            .is_ok_and(|s| s.trim_ascii() == b"ssh")
+    {
+        repo.use_ssh();
+    }
+    Ok(repo)
+}
+
 pub(super) fn login(host: &str) -> Result<String> {
     #[derive(serde::Deserialize)]
     struct User {
@@ -218,12 +236,13 @@ impl Target {
     }
 }
 
-pub(super) fn recheck(url: &str) -> Result<()> {
+pub(super) fn recheck(url: &str) -> Result<hosts::Repository> {
     // A previous attempt may already have completed the first push.
-    if inspect(&hosts::Repository::url(url)?)?.kind == Kind::Missing {
+    let repo = hosts::Repository::url(url)?;
+    if inspect(&repo)?.kind == Kind::Missing {
         return Err(Error::GitHubMissing);
     }
-    Ok(())
+    Ok(repo)
 }
 
 #[cfg(test)]

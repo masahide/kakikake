@@ -137,7 +137,7 @@ struct Session {
     step: &'static str,
     resume: bool,
     command: &'static str,
-    git_url: Option<String>,
+    repository: Option<hosts::Repository>,
 }
 
 impl Guided {
@@ -152,7 +152,7 @@ impl Guided {
             step: "options",
             resume: false,
             command: "setup",
-            git_url: None,
+            repository: None,
         };
         match session.execute(self.action) {
             Ok(data) => {
@@ -172,26 +172,19 @@ impl Session {
     }
 
     fn failure(&self, error: Error, json: bool) -> Output {
-        let hint = match self.git_url.as_deref() {
-            Some(url)
-                if matches!(self.step, "initial_sync" | "find_document")
-                    && matches!(error, Error::Auth | Error::Offline) =>
-            {
-                format!(
-                    "{}\ngit ls-remote {url} HEAD",
-                    text(
-                        "次のコマンドで Git から読み取れるか確認してください。送信には書き込み権限も必要です。",
-                        "Check Git read access with this command. Pushing also requires write access.",
-                    )
-                )
-            }
-            _ => tui::hint(self.step, error).to_owned(),
+        // The sync retry loop does not run while setup is checking GitHub.
+        let error = match (self.step, error) {
+            ("github", Error::Offline) => Error::GitHubUnavailable,
+            _ => error,
         };
+        let hint = tui::hint(self.step, error, self.repository.as_ref());
         let retryable = matches!(
             error,
             Error::Busy
                 | Error::Raced
                 | Error::Offline
+                | Error::GitHubStatus
+                | Error::GitHubUnavailable
                 | Error::OpUncertain
                 | Error::OpUnavailable
                 | Error::Auth
@@ -255,12 +248,19 @@ impl Session {
                     "Git、GitHub CLI、1Password CLI の接続を確認しています…",
                     "Checking Git, GitHub CLI and 1Password CLI…",
                 );
-                let github_hosts = hosts::hosts(None).unwrap_or_default();
-                let github = !github_hosts.is_empty();
+                let checked = hosts::hosts(None);
+                let github_cli = !matches!(checked, Err(Error::GitHubCliMissing));
+                let github_hint = checked
+                    .as_ref()
+                    .err()
+                    .map(|e| tui::hint("github", *e, None));
+                let github_hosts = checked.unwrap_or_default();
                 let op = options.accounts().is_ok_and(|a| !a.is_empty());
-                Ok(
-                    json!({"status": "diagnosed", "git":git, "github":github,"github_hosts":github_hosts, "one_password":op,"device":platform()}),
-                )
+                Ok(json!({
+                    "status": "diagnosed", "git": git, "github_cli": github_cli,
+                    "github": !github_hosts.is_empty(), "github_hosts": github_hosts,
+                    "github_hint": github_hint, "one_password": op, "device": platform()
+                }))
             }
             Action::Init(plan) => self.apply(plan, false),
             Action::Join(plan) => self.apply(plan, true),
@@ -300,8 +300,8 @@ impl Session {
             .map(|value| github::destination(value, hosts::PUBLIC, plan.ssh))
             .transpose()?;
         let git = if let Some(repo) = &github {
-            self.git_url = Some(repo.git_url());
-            self.git_url.clone()
+            self.repository = Some(repo.clone());
+            Some(repo.git_url())
         } else {
             if plan
                 .git
@@ -392,8 +392,8 @@ impl Session {
                 None
             } else {
                 self.progress(
-                    "GitHub のリポジトリと同期ブランチを確認しています…",
-                    "Checking the GitHub repository and sync branch…",
+                    "GitHub CLI のログインと同期先のリポジトリを確認しています…",
+                    "Checking the GitHub CLI sign-in and sync repository…",
                 );
                 let target = github::inspect(repo)?;
                 target.check_operation(join, plan.create_private_repo)?;

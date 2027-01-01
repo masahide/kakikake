@@ -453,7 +453,7 @@ kakikake status [<バージョンID> | --path <ファイル>]
 | 4 | `vault_locked`、`access_denied`、`content_withheld` | 暗号化キー、権限、スキャン結果を確認する。非表示の本文を別の方法で自動取得しない |
 | 5 | `needs_input`、`confirmation_required` | 必要な入力や確認を本人に求める。変更は未実行 |
 | 6 | `stale_ref`、`conflict`、`already_exists`、`request_id_reused` | 現在の内容とリクエストを照合してから判断する |
-| 7 | `sync_unavailable`、`quota_exceeded` | ローカルの変更を残し、通信や保存先の容量を確認する |
+| 7 | `gh_unavailable`、`auth_expired`、`op_unavailable`、`sync_unavailable`、`quota_exceeded` | ローカルの変更を残し、必要なコマンド、ログイン状態、通信や保存先の容量を確認する |
 | 8 | `partial_result` | 成功分と未完了分を別々に扱う。全件を確認したとは答えない |
 
 非ゼロの場合は `error.code` と `error.message` を返します。`r2` を読んだ後に `r4` が届き、別の追記を試みた例は終了6です。

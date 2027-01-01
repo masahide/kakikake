@@ -131,9 +131,21 @@ messages! {
         ja: "この非公開リポジトリには既存のファイルや履歴があります。新しい同期を始めるには確認が必要です。",
         en: "This private repository already contains files or history. Confirm before starting a new sync.",
     }
+    github_cli_missing {
+        ja: "この端末の PATH に GitHub CLI（gh）が見つかりません。",
+        en: "GitHub CLI (gh) was not found on this device’s PATH.",
+    }
     github_login {
-        ja: "この GitHub サーバーへの有効なログインを確認できません。",
-        en: "No active GitHub CLI login was confirmed for this server.",
+        ja: "この端末の GitHub CLI（gh）で対象のサーバーにログインしていません。",
+        en: "GitHub CLI (gh) is not signed in to the selected server on this device.",
+    }
+    github_status {
+        ja: "GitHub CLI（gh）のログイン状態を確認できませんでした。",
+        en: "Could not verify the GitHub CLI (gh) sign-in status.",
+    }
+    github_unavailable {
+        ja: "GitHub のリポジトリ情報を取得できませんでした。",
+        en: "Could not retrieve repository information from GitHub.",
     }
     github_missing {
         ja: "指定した GitHub リポジトリが見つからないか、アクセスできません。",

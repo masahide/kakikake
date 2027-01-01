@@ -121,17 +121,24 @@ fn actionable_hints_agree_in_json_and_both_languages() {
         step: "github",
         resume: false,
         command: "setup init",
-        git_url: None,
+        repository: None,
     };
     for lang in [Language::Ja, Language::En] {
         lang.scope(|| {
             for (err, code, reason, command, hint) in [
                 (
+                    Error::GitHubCliMissing,
+                    7,
+                    "github_cli_missing",
+                    "setup init",
+                    "gh --version",
+                ),
+                (
                     Error::GitHubLogin,
                     7,
                     "github_host_login_required",
                     "setup init",
-                    "gh auth login --hostname",
+                    "gh auth login --hostname github.com",
                 ),
                 (
                     Error::GitHubRepositoryNotEmpty,

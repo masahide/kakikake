@@ -3,8 +3,8 @@ Usage  kakikake [--lang en|ja] [--vault <folder>] <command> [--json]
 Language  Use --lang en for English or --lang ja for Japanese, or set KAKIKAKE_LANG.
 
 Getting started   kakikake setup  (for automation, see setup --help)
-  vault init <folder> --device <name>  Start recording on this device
-  vault join                           Join an existing vault on another device
+  GitHub setup needs git and gh. 1Password needs op. Check with kakikake setup doctor.
+  Start with vault init <folder> --device <name> or use vault join on another device.
   vault list shows registered folders. vault current shows the selected folder.
   For ignore rules, GitHub sync and 1Password (vault key-upload), run kakikake vault --help.
 

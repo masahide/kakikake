@@ -157,8 +157,15 @@ def publish(api, folder, tag, commit, manifest):
 
 if __name__ == "__main__":
     version = os.environ["KAKIKAKE_RELEASE"]
-    check_version(version)
     if sys.argv[1:] == ["--check-version"]:
+        # Normalize operator input once. Stored tags and release files still have
+        # to match the exact version emitted by this step.
+        version = version.strip()
+        try:
+            check_version(version)
+        except ValueError as error:
+            sys.exit(f"{error}. Select Run workflow to enter a corrected version.")
+        print(version)
         sys.exit(0)
     require(len(sys.argv) == 1 and os.environ.get("GITHUB_REF") == "refs/heads/main"
             and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch",

@@ -37,12 +37,12 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: kakikake-${{ inputs.version }}
+          name: kakikake-${{ needs.verify.outputs.version }}
           path: dist
           digest-mismatch: error
       - name: Check the exact build, upload a draft, verify and publish
         env:
           GH_TOKEN: ${{ github.token }}
-          KAKIKAKE_RELEASE: ${{ inputs.version }}
+          KAKIKAKE_RELEASE: ${{ needs.verify.outputs.version }}
           MANIFEST: ${{ needs.verify.outputs.manifest }}
         run: python3 .github/scripts/publish.py

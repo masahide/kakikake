@@ -52,7 +52,9 @@ gh workflow run publish.yml --ref main -f version=v1.2.3
 
 The workflow builds the selected commit and exercises installation, upgrade and removal on all three platforms. After the checks pass it creates the tag and attaches three archives, `install.ps1`, `install.sh` and `SHA256SUMS` to a draft. The [publisher](../../.github/scripts/publish.py) rechecks the tag and each asset digest before publishing and links the result in the run summary. Only a newer stable release updates `latest`.
 
-After an interruption, choose **Re-run failed jobs** on the same run. Existing assets are reused only if their hashes match. A moved tag or conflicting asset stops publication. Publish corrections under a new version.
+The workflow trims surrounding whitespace from the version. To correct the version, start a new run with **Run workflow**. **Re-run failed jobs** keeps the original inputs.
+
+After a network interruption, choose **Re-run failed jobs** on the same run. Existing assets are reused only if their hashes match. A moved tag or conflicting asset stops publication. Publish corrections under a new version.
 
 ### Test without publishing
 

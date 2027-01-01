@@ -1,9 +1,9 @@
-//! 作業フォルダごとの記録対象。ルールはローカルでだけ読み、履歴や同期先には保存しない。
+//! 作業フォルダごとの記録対象。ルールは端末上のファイルから読む。
 use super::{Error, Result, fs};
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use std::{io::ErrorKind, path::Path};
 
-const FILE: &str = ".kakikakeignore";
+pub(super) const FILE: &str = ".kakikakeignore";
 pub(super) const DIRECTORIES: &[&str] = &[
     "__MACOSX",
     "$RECYCLE.BIN",
@@ -14,25 +14,41 @@ pub(super) const DIRECTORIES: &[&str] = &[
 pub(super) const FILES: &[&str] = &["Thumbs.db", "ehthumbs.db", "desktop.ini"];
 
 #[derive(Default)]
-pub struct Rules(Option<Gitignore>);
+pub struct Rules {
+    matcher: Option<Gitignore>,
+    sync_file: bool,
+}
 
 impl Rules {
     pub fn custom_count(&self) -> usize {
-        self.0.as_ref().map_or(0, Gitignore::len)
+        self.matcher.as_ref().map_or(0, Gitignore::len)
     }
 
-    pub fn load(root: &Path) -> Result<Self> {
+    pub(super) fn needs_shared_file(&self) -> bool {
+        self.sync_file && self.matcher.is_none()
+    }
+
+    pub fn load(root: &Path, sync_file: bool) -> Result<Self> {
         // 通常の原本と同じくリンクをたどらず、読めない設定を「指定なし」と扱わない。
         let bytes = match fs::read(root, FILE) {
             Ok(snapshot) => snapshot.bytes,
-            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Self::default()),
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                return Ok(Self {
+                    matcher: None,
+                    sync_file,
+                });
+            }
             Err(_) => return Err(Error::IgnoreFile),
         };
-        let text = std::str::from_utf8(&bytes).map_err(|_| Error::IgnoreFile)?;
-        Self::parse(text.trim_start_matches('\u{feff}'))
+        Ok(Self {
+            matcher: Some(Self::parse(&bytes)?),
+            sync_file,
+        })
     }
 
-    fn parse(text: &str) -> Result<Self> {
+    fn parse(bytes: &[u8]) -> Result<Gitignore> {
+        let text = std::str::from_utf8(bytes).map_err(|_| Error::IgnoreFile)?;
+        let text = text.trim_start_matches('\u{feff}');
         if text.len() > 256 * 1024 || text.contains('\0') {
             return Err(Error::IgnoreFile);
         }
@@ -49,24 +65,37 @@ impl Rules {
                 .add_line(None, line)
                 .map_err(|_| Error::IgnoreFile)?;
         }
-        Ok(Self(Some(builder.build().map_err(|_| Error::IgnoreFile)?)))
+        builder.build().map_err(|_| Error::IgnoreFile)
+    }
+
+    pub(super) fn validate_file(path: &str, bytes: &[u8]) -> Result<()> {
+        if path == FILE {
+            Self::parse(bytes)?;
+        }
+        Ok(())
     }
 
     /// 走査中は親が対象であることが確定済み。無視するディレクトリには入らない。
     fn entry(&self, path: &str, dir: bool) -> bool {
+        if !dir && path == FILE {
+            return !self.sync_file;
+        }
         let name = path.rsplit('/').next().unwrap_or_default();
-        // 隠し項目・一時名は従来から記録できない。例外パターンでも有効にしない。
-        if name.starts_with('.') || (!dir && (name.starts_with('~') || name.ends_with('~'))) {
+        let vscode = dir && is_vscode(name);
+        // .vscode 以外の隠し項目と一時ファイルは、例外パターンでも記録しない。
+        if (name.starts_with('.') && !vscode)
+            || (!dir && (name.starts_with('~') || name.ends_with('~')))
+        {
             return true;
         }
-        if let Some(matcher) = &self.0 {
+        if let Some(matcher) = &self.matcher {
             let result = matcher.matched(path, dir);
             if !result.is_none() {
                 return result.is_ignore();
             }
         }
         let defaults = if dir { DIRECTORIES } else { FILES };
-        defaults.iter().any(|s| name.eq_ignore_ascii_case(s))
+        vscode || defaults.iter().any(|s| name.eq_ignore_ascii_case(s))
     }
 
     /// 単独の通知や同期では、走査と同じ順で親の除外も適用する。
@@ -88,15 +117,22 @@ impl Rules {
     }
 }
 
+pub(super) fn is_vscode(name: &str) -> bool {
+    name.eq_ignore_ascii_case(".vscode")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn full_paths_and_walks_apply_the_same_parent_and_file_rules() {
-        let rules = Rules::parse(
-            "/出力/*\n!/出力/見本.md\ncache/\n!cache/keep.md\n!node_modules/\n!.git/\n!.hidden/\n*.log\n!keep.log\n",
-        ).unwrap();
+        let rules = Rules {
+            matcher: Some(Rules::parse(
+                "/出力/*\n!/出力/見本.md\ncache/\n!cache/keep.md\n!node_modules/\n!.git/\n!.hidden/\n*.log\n!keep.log\n".as_bytes(),
+            ).unwrap()),
+            ..Rules::default()
+        };
         for (path, ignored) in [
             ("出力/見本.md", false),
             ("出力/sub/見本.md", true),
@@ -125,7 +161,10 @@ mod tests {
             &"#\n".repeat(4097),
             &"x".repeat(256 * 1024 + 1),
         ] {
-            assert!(matches!(Rules::parse(text), Err(Error::IgnoreFile)));
+            assert!(matches!(
+                Rules::parse(text.as_bytes()),
+                Err(Error::IgnoreFile)
+            ));
         }
     }
 }

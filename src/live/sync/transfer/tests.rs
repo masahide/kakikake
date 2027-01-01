@@ -56,6 +56,7 @@ fn fixture() -> (State, Catalog) {
             remote: None,
             default_path: None,
             excluded: vec!["private".into()],
+            sync_ignore: false,
             paused: false,
             generation: 0,
         },

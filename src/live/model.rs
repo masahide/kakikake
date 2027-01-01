@@ -131,6 +131,8 @@ pub struct Settings {
     pub remote: Option<super::storage::Remote>,
     pub default_path: Option<String>,
     pub excluded: Vec<String>,
+    #[serde(default)]
+    pub sync_ignore: bool,
     pub paused: bool,
     pub generation: u64,
 }
@@ -191,7 +193,7 @@ pub struct State {
     pub device: String,
     pub devices: BTreeMap<String, String>,
     pub settings: Settings,
-    // 端末上のルールを開くたびに再評価する。以前の記録の形式や検証条件は変えない。
+    // 端末上のルールを開くたびに再評価する。
     #[serde(skip)]
     pub ignore: super::ignore::Rules,
     pub versions: Vec<Entry>,

@@ -80,6 +80,8 @@ struct Plan {
     #[arg(long)]
     include_existing: bool,
     #[arg(long)]
+    sync_ignore: bool,
+    #[arg(long)]
     watch: bool,
 }
 
@@ -119,11 +121,11 @@ fn root_path(path: &Path) -> Result<PathBuf> {
     Ok(parent.join(leaf))
 }
 
-fn files(root: &Path) -> Result<usize> {
+fn files(root: &Path, sync_ignore: bool) -> Result<usize> {
     if !root.try_exists()? {
         return Ok(0);
     }
-    let listing = ignore::Rules::load(root)?.list(root)?;
+    let listing = ignore::Rules::load(root, sync_ignore)?.list(root)?;
     if listing.incomplete {
         return Err(Error::Io);
     }
@@ -369,7 +371,7 @@ impl Session {
             "フォルダ内の記録対象ファイルを数えています…",
             "Counting files to record in this folder…",
         );
-        let count = files(&root)?;
+        let count = files(&root, plan.sync_ignore)?;
         if count > 0 && !plan.include_existing {
             if !self.interactive {
                 return Err(Error::Scope);
@@ -471,6 +473,7 @@ impl Session {
             op: plan.op,
             default: None,
             include_existing: plan.include_existing,
+            sync_ignore: plan.sync_ignore,
             exclude: vec![],
         };
         if args.git.is_some() {

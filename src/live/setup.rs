@@ -46,7 +46,9 @@ enum Operation {
         exclude: Vec<String>,
         #[arg(long)]
         include: Vec<String>,
-        #[arg(long, conflicts_with_all = ["default", "include", "exclude"])]
+        #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true")]
+        sync_ignore: Option<bool>,
+        #[arg(long, conflicts_with_all = ["default", "include", "exclude", "sync_ignore"])]
         send_current: Option<String>,
         #[arg(long, conflicts_with = "confirm")]
         preview: bool,
@@ -83,6 +85,8 @@ struct Register {
     default: Option<String>,
     #[arg(long)]
     include_existing: bool,
+    #[arg(long)]
+    sync_ignore: bool,
     #[arg(long)]
     exclude: Vec<String>,
 }
@@ -197,6 +201,7 @@ fn register(args: Register, join: bool, json: bool, intent: Option<SetupIntent>)
         remote,
         default_path: args.default.as_deref().map(default_note).transpose()?,
         excluded,
+        sync_ignore: args.sync_ignore,
         paused: false,
         generation: 0,
     };
@@ -244,7 +249,7 @@ fn register(args: Register, join: bool, json: bool, intent: Option<SetupIntent>)
         std::fs::create_dir(parent.join(leaf))?;
     }
     let root = fs::root(&p)?;
-    let ignore = ignore::Rules::load(&root)?;
+    let ignore = ignore::Rules::load(&root, settings.sync_ignore)?;
     if let Some(path) = &settings.default_path {
         ignore.require_tracked(path)?;
     }
@@ -402,6 +407,7 @@ pub fn run(selected: Option<PathBuf>, setup: Setup, json: bool) -> Result<Output
             default,
             exclude,
             include,
+            sync_ignore,
             send_current,
             preview,
             confirm,
@@ -414,6 +420,9 @@ pub fn run(selected: Option<PathBuf>, setup: Setup, json: bool) -> Result<Output
                 return allow_current(&mut v, &reference, preview, confirm.as_deref(), json);
             }
             let mut next = v.state.settings.clone();
+            if let Some(enabled) = sync_ignore {
+                next.sync_ignore = enabled;
+            }
             if let Some(p) = default {
                 let path = default_note(&p)?;
                 v.state.ignore.require_tracked(&path)?;
@@ -475,6 +484,11 @@ pub fn run(selected: Option<PathBuf>, setup: Setup, json: bool) -> Result<Output
                 safe(next.default_path.as_deref().unwrap_or(msg::not_set())),
                 ignore::DIRECTORIES.join(common::list_separator()),
                 rules,
+                if next.sync_ignore {
+                    msg::on()
+                } else {
+                    msg::off()
+                },
                 excluded,
             );
             if next.remote.is_some() {
@@ -487,7 +501,7 @@ pub fn run(selected: Option<PathBuf>, setup: Setup, json: bool) -> Result<Output
                 "vault",
                 json,
                 json!({"default":next.default_path,"excluded":next.excluded,"paused":next.paused,
-                    "ignore":{"rules":rules,"default_directories":ignore::DIRECTORIES,"default_files":ignore::FILES,"dot_names":true},
+                    "ignore":{"rules":rules,"default_directories":ignore::DIRECTORIES,"default_files":ignore::FILES,"dot_names":true,"sync_file":next.sync_ignore},
                     "send_excluded_history":false,"confirmation_id":ticket}),
                 message,
             ))

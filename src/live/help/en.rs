@@ -52,7 +52,8 @@ for the receiving device. To print only one line, use --shell sh for bash or
 zsh, or --shell powershell for PowerShell 7.
 To skip both recording and sync, put patterns such as build/ or *.generated.json
 in .kakikakeignore at the root of the folder, one per line in UTF-8.
-These rules apply only on this device. Previously recorded history remains.
+Use !/.vscode/ to include the .vscode folder at the root. To share the rules file
+itself, pass --sync-ignore to vault or setup init/join on each participating device.
 
 For GitHub, we recommend a dedicated private repository. Check its visibility
 before passing --private. This flag is your confirmation. Earlier Git commits
@@ -85,6 +86,7 @@ uploads are encrypted. Keep the sync key outside the working folder.
 On Ubuntu and macOS the device key is in an owner-only file without OS encryption.
 
   kakikake vault scope [--default <relative-path>] [--exclude <relative-path>] [--include <relative-path>]
+  kakikake vault scope --sync-ignore[=false] --preview  Change whether .kakikakeignore syncs
   kakikake vault scope --send-current <version-id> --preview  Queue only the current version of a previously excluded file
   kakikake vault export --to <new-folder> [--history] [--deleted] --preview  Export plaintext files
   kakikake vault purge --file <version-id> --preview  Stop distribution without erasing all copies
@@ -171,6 +173,7 @@ pub(super) const SCAN: &str = r#"Kakikake  Record saved changes now
   kakikake --vault <folder> scan
 
 Wait for your editor to finish saving. Run kakikake log to see recorded versions.
+Run kakikake vault --help for recording rules.
 Use kakikake watch start for automatic recording and kakikake sync to sync now.
 "#;
 

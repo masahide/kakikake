@@ -49,7 +49,8 @@ pub(super) const VAULT: &str = r#"Kakikake  作業フォルダの登録と管理
 フォルダとキーファイルは参加する端末でのパスを指定します。1種類だけ出すには、bash・zsh は --shell sh、
 PowerShell 7 は --shell powershell を指定します。
 記録も同期も不要な場合は、登録フォルダ直下の .kakikakeignore に UTF-8 で1行ずつ
-build/ や *.generated.json などを書きます。設定は端末ごとで、以前の履歴は残ります。
+build/ や *.generated.json などを書きます。!/.vscode/ で直下の .vscode を対象にできます。
+設定ファイル自体も共有する端末では、vault または setup の init・join に --sync-ignore を付けます。
 GitHub は専用の非公開リポジトリを推奨します。公開範囲を確認して --private を付けます。
 --private は利用者による確認です。Git の過去のコミットには暗号文が残ります。
 試験用に URL 末尾に #trial-<小文字16進32桁> を付けたら、参加時も同じ末尾が必要です。
@@ -77,6 +78,7 @@ Windows はローカル NTFS、WSL は Linux 側、macOS はローカルの専�
 Ubuntu・macOS では端末用キーを本人だけが読めるファイルに保存します。OS による暗号化はありません。
 
   kakikake vault scope [--default <相対パス>] [--exclude <相対パス>] [--include <相対パス>]
+  kakikake vault scope --sync-ignore[=false] --preview  .kakikakeignore の同期を切り替える
   kakikake vault scope --send-current <バージョンID> --preview  除外したファイルの現在のバージョンだけを送信対象に戻す
   kakikake vault export --to <新規フォルダ> [--history] [--deleted] --preview  平文でエクスポート
   kakikake vault purge --file <バージョンID> --preview  配布停止を登録する。完全消去は未完了
@@ -151,7 +153,7 @@ pub(super) const SCAN: &str = r#"Kakikake  保存済みの変更を今すぐ記�
   kakikake --vault <フォルダ> scan
 
 保存が終わってから実行します。記録された内容は kakikake log で確認できます。
-ドットで始まる名前、node_modules などと .kakikakeignore に一致する項目は記録しません。
+記録対象の設定は kakikake vault --help で確認できます。
 自動記録は kakikake watch start、同期は kakikake sync で行います。
 "#;
 

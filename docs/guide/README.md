@@ -98,7 +98,7 @@ Paths to notes are relative to the registered folder. If you run `kakikake log` 
 
 ## Exclude files from recording
 
-In [development builds](../development/build.md), put a **`.kakikakeignore`** file at the root of the registered folder to exclude items from both history and sync. Create it before `vault init` or `vault join` to apply exclusions from the start. The file stays local, so create it on each device that needs these rules.
+In [development builds](../development/build.md), put a **`.kakikakeignore`** file at the root of the registered folder to exclude items from both history and sync. Create it before `vault init` or `vault join` to apply rules from the start. By default, each device manages its own rules file.
 
 ```gitignore
 # Ignore folders called build at any depth
@@ -110,17 +110,26 @@ build/
 # Keep a sample among the generated files
 *.generated.json
 !sample.generated.json
+
+# Record and sync supported files in the top-level .vscode folder
+!/.vscode/
 ```
 
 - Use UTF-8, one rule per line, up to 256 KiB and 4,096 lines. Use `/` even on Windows. Blank lines and lines starting with `#` are skipped.
 - `*` matches within a name, `**/` matches zero or more folder levels and a trailing `/` matches folders. Matching ignores ASCII letter case. Later rules take precedence. Start a rule with `!` to make an exception.
 - To bring back one file with `!`, keep its parent folder visible. For example, use `/output/*` followed by `!/output/sample.md` to record just the sample.
-- Kakikake ignores `.gitignore` files and nested `.kakikakeignore` files. An exception cannot add dotfiles or unsupported formats to the [set of files Kakikake records](./notes.md#files-kakikake-records).
+- Kakikake ignores `.gitignore` files and nested `.kakikakeignore` files. Of the names that start with a dot, only `.vscode` folders can be included through an exception. Their contents follow the [supported format rules](./notes.md#files-kakikake-records) and regular exclusions.
 
 Use `kakikake vault scope` to check the rule count and sync exclusions. Changes take effect on the next scan or sync, even with a running watcher. If Kakikake cannot read the rules, it stops recording and syncing. Fix the file and run `kakikake scan` to check it.
 
 Adding an exclusion preserves history and data already sent. Removing it includes any remaining files and unsent history again. To **keep local history and exclude files only from sync**, use [`--exclude`](./notes.md#sync-destinations).
 
 Kakikake skips ignored folders when checking for replacements. If you move a document into one and put a different document in its old location, [hold replacements](./sync.md#hold-replacements-for-specific-locations) first to keep their histories separate.
+
+### Share the rules file
+
+To sync `.kakikakeignore` itself, enable it on both the sending and receiving devices. Pass `--sync-ignore` to `vault init` or `setup init` on the first device and to `vault join` or `setup join` when joining. On a registered device, run `kakikake vault scope --sync-ignore --preview`, then replace `--preview` with `--confirm <confirmation-id>`. Use `--sync-ignore=false` to turn it off.
+
+When registering a folder with an existing `.kakikakeignore` to share, also pass `--include-existing`. When joining with an empty folder and `--sync-ignore`, Kakikake receives the shared rules file first and applies it to the remaining files during the same `join`. If devices manage their own rules, place `!/.vscode/` in the local `.kakikakeignore` before joining to receive `.vscode` on the first sync. Use a compatible build on every device that shares the sync destination.
 
 [Troubleshoot missing changes](./sync.md#troubleshoot-missing-changes) · [Uninstall](../../README.md#uninstall)

@@ -374,7 +374,7 @@ impl Vault {
     }
     pub fn open(root: &Path) -> Result<Self> {
         let mut v = Self::open_registered(root)?;
-        v.state.ignore = super::ignore::Rules::load(&v.root)?;
+        v.state.ignore = super::ignore::Rules::load(&v.root, v.state.settings.sync_ignore)?;
         Ok(v)
     }
     /// 履歴の閲覧では受信対象外の判定だけにルールを使う。ファイルを読めない場合も
@@ -382,7 +382,8 @@ impl Vault {
     pub(super) fn open_history(root: &Path) -> Result<Self> {
         let mut v = Self::open_registered(root)?;
         if !v.state.sync.awaiting.is_empty() {
-            v.state.ignore = super::ignore::Rules::load(&v.root).unwrap_or_default();
+            v.state.ignore = super::ignore::Rules::load(&v.root, v.state.settings.sync_ignore)
+                .unwrap_or_default();
         }
         Ok(v)
     }

@@ -1,8 +1,8 @@
-use super::super::{model::*, scan};
+use super::super::{ignore, model::*, scan};
 use super::{Error, Result, Stats, Vault};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(super) fn run(v: &mut Vault, stats: &mut Stats) -> Result<()> {
+pub(super) fn run(v: &mut Vault, stats: &mut Stats, only_ignore: bool) -> Result<()> {
     let mut groups: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for e in v
         .state
@@ -37,6 +37,13 @@ pub(super) fn run(v: &mut Vault, stats: &mut Stats) -> Result<()> {
         .collect::<BTreeSet<_>>();
     for (file, heads) in groups {
         let heads = heads.into_iter().collect::<Vec<_>>();
+        if only_ignore
+            && !heads
+                .iter()
+                .all(|id| v.state.entry(id).is_some_and(|e| e.h.path == ignore::FILE))
+        {
+            continue;
+        }
         if v.state.pending(&file)
             || v.state.candidates.contains_key(&file)
             || v.state.waiting(&file)
@@ -97,6 +104,11 @@ pub(super) fn run(v: &mut Vault, stats: &mut Stats) -> Result<()> {
             continue;
         }
         let data = v.bytes(&h)?;
+        if ignore::Rules::validate_file(&h.path, &data).is_err() {
+            v.state.holds.insert(file, "unverifiable".into());
+            stats.incomplete = true;
+            continue;
+        }
         if scan::detect(&h.path, &data).is_some() {
             return Err(Error::Withheld);
         }

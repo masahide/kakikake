@@ -15,11 +15,21 @@ pub enum Format {
     Image,
     Pdf,
 }
+pub(super) fn supported_directory(path: &str) -> bool {
+    path.split('/')
+        .all(|name| !name.starts_with('.') || super::ignore::is_vscode(name))
+}
+
 pub fn format(path: &str) -> Option<Format> {
+    if path == super::ignore::FILE {
+        return Some(Format::Text);
+    }
     let leaf = path.rsplit('/').next()?;
     if leaf.starts_with(['~', '.'])
         || leaf.ends_with('~')
-        || path.split('/').any(|p| p.starts_with('.'))
+        || path
+            .rsplit_once('/')
+            .is_some_and(|(dir, _)| !supported_directory(dir))
     {
         return None;
     }
@@ -283,6 +293,10 @@ impl Vault {
                     continue;
                 }
             };
+            if super::ignore::Rules::validate_file(&path, &snapshot.bytes).is_err() {
+                stats.incomplete = true;
+                continue;
+            }
             // 内容の変更通知だけでも実体が入れ替わることがある。部分走査の情報で
             // 判断せず、通常の更新を保存してから旧実体の別名などを全体で照合する。
             if !full

@@ -52,6 +52,7 @@ pub fn receive(
     backend: &mut Backend,
     c: &Catalog,
     expected: &Head,
+    files: Option<&BTreeSet<&str>>,
     received_count: &mut usize,
 ) -> Result<()> {
     let (wanted, generation) = {
@@ -59,6 +60,7 @@ pub fn receive(
         let ids = c
             .downloads(&v.state)
             .into_iter()
+            .filter(|o| files.is_none_or(|files| files.contains(o.h.file.as_str())))
             .map(|o| o.h.id.as_str())
             .collect::<BTreeSet<_>>();
         (ids, v.state.settings.generation)

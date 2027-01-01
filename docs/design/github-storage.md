@@ -56,15 +56,17 @@ ssh://git@github.com/OWNER/REPO.git
 
 対話時は [`gh auth status`](https://cli.github.com/manual/gh_auth_status) から有効なログインのホスト名だけを取得する。複数あればサーバーを先に選択する。手入力の `OWNER/REPO` は選択中のサーバー、明示コマンドの `--github OWNER/REPO` は常に GitHub.com とする。リポジトリの選択、再確認、作成では [`GH_HOST`](https://cli.github.com/manual/gh_help_environment) と API の `--hostname` に対象のホスト名を指定する。選んだリポジトリと端末間の参加コマンドにはホスト名付き URL を表示する。
 
-GitHub Enterprise Server は登録・参加と Git での同期に先立って、そのサーバーで有効な GitHub CLI のログインを確認する。登録済みのローカル状態の読み出しには通信を必要としない。HTTPS の Git 認証では `gh auth git-credential` を使う。GitHub.com は既存の Git Credential Manager または `KAKIKAKE_GIT_AUTH=gh` を使う。
+GitHub Enterprise Server では登録・参加と初回同期の再開時に対象ホストの GitHub CLI ログインを確認する。一覧、名前、Web ページの URL を指定した場合は、[`gh config get git_protocol --host HOST`](https://cli.github.com/manual/gh_config_get) でその端末の既定値を読む。`ssh` なら SSH、それ以外は HTTPS のクローン URL を使う。`--ssh`、SSH URL、末尾が `.git` の HTTPS URL で明示もできる。登録後の同期と再開は保存した URL を Git に渡す。別の端末への参加メモには Web ページの URL を使う。
 
-SSH では登録済みのホストと利用可能なキーを使う。バックグラウンド処理は認証入力を待たない。認証切れや権限不足では送信待ちを保ち、本人に Git の接続確認を案内する。
+`git ls-remote`、`git fetch`、`git push` はシステムとユーザーの Git 設定を読む。SSH クライアントや認証ヘルパーの選択は Git が行う。通常同期で Kakikake は `gh` のログインを再確認しない。Git 自身が `gh` を認証ヘルパーに使う設定も有効。端末への入力を無効にして実行時間を制限し、認証切れや権限不足では送信待ちを保つ。
 
-2台目は `vault join` で同じURL、Vault ID、保管していた同期キーを使う。Vault IDは復元情報に含める。キーは専用入力で受け取る。認証に成功しても一覧を復号できなければ参加を止める。読み取り失敗を空のリポジトリとみなさない。[2台目の参加手順](./user-spec.md#2台のpcで使い始める)はGCSと共通だ。
+送受信の直前に、一時的な remote を指定した `git remote -v` で Git の [`insteadOf` と `pushInsteadOf`](https://git-scm.com/docs/git-config#Documentation/git-config.txt-urlbaseinsteadOf) の適用結果を確認する。取得先と送信先はともに同じホスト・所有者・リポジトリの HTTPS または SSH URL に限る。書き換え後の値は保存も表示もしない。
+
+2台目は `vault join` で同じリポジトリ、Vault ID、保管していた同期キーを使う。Vault IDは復元情報に含める。キーは専用入力で受け取る。認証に成功しても一覧を復号できなければ参加を止める。読み取り失敗を空のリポジトリとみなさない。[2台目の参加手順](./user-spec.md#2台のpcで使い始める)はGCSと共通だ。
 
 ## 保存するもの
 
-作業フォルダ外の本人専用領域に、Vault別のベアリポジトリを作る。作業ツリーを展開せず、Gitのインデックス、利用者のGit設定、手元のプロジェクトのブランチやリモートとは切り離す。
+作業フォルダ外の本人専用領域に、Vault 別のベアリポジトリを作る。作業ツリーを展開せず、手元のプロジェクトのインデックス、ブランチ、リモート、ローカル設定を使わない。キャッシュ内のオブジェクト操作とローカル bare への転送はシステムとユーザーの Git 設定からも分離する。
 
 ```text
 専用ブランチの最新コミット
@@ -172,6 +174,6 @@ flowchart TB
 
 ## 実装と検証の境界
 
-[Git の接続処理](../../src/live/storage/git/repo.rs)はGitコマンドを引数配列で実行する。外部のフック、作業ツリーへの展開、任意のURLへの書き換えを使わない。エラーにはGitの生の診断を転記しない。実際のGitHubへの書き込み、非公開リポジトリの認証、端末をまたいだ転送、保持期間、長期間の容量と待ち時間は実機で確認する。
+[Git の接続処理](../../src/live/storage/git/repo.rs)はGitコマンドを引数配列で実行する。外部のフック、作業ツリーへの展開、別リポジトリへの URL 書き換えを使わない。エラーにはGitの生の診断を転記しない。実際のGitHubへの書き込み、非公開リポジトリの認証、端末をまたいだ転送、保持期間、長期間の容量と待ち時間は実機で確認する。
 
 テスト用のリモートは一時フォルダのベアリポジトリ。GitHubへの書き込みや利用者のリポジトリの変更は行わない。[テストの実行方法](../development/build-ja.md)も参照。

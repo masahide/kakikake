@@ -16,7 +16,6 @@ pub(super) struct Remote {
     pub(super) url: String,
     protocol: &'static str,
     branch: String,
-    enterprise: Option<String>,
 }
 
 impl Remote {
@@ -37,7 +36,6 @@ impl Remote {
                 url: repo.git_url(),
                 branch,
                 protocol: repo.protocol(),
-                enterprise: (repo.host != github::PUBLIC).then_some(repo.host),
             });
         }
         // 統合試験用。任意の URL、UNC、相対パス、作業ツリーは受け付けない。
@@ -65,7 +63,7 @@ impl Remote {
         Ok(Self {
             url: url.to_owned(),
             protocol: "file",
-            enterprise: None,
+
             branch: BRANCH.to_owned(),
         })
     }
@@ -206,13 +204,6 @@ fn check_local_remote(dir: &Path, branch: &str) -> Result<(), Fault> {
     Ok(())
 }
 
-fn https_helper(mode: Option<&std::ffi::OsStr>) -> &'static str {
-    match mode.and_then(|s| s.to_str()) {
-        Some("gh") => "credential.helper=!gh auth git-credential",
-        _ => "credential.helper=manager",
-    }
-}
-
 #[cfg(test)]
 #[test]
 fn trial_cache_is_bound_to_the_repository_and_the_exact_selector() {
@@ -225,19 +216,6 @@ fn trial_cache_is_bound_to_the_repository_and_the_exact_selector() {
     assert_eq!(a.cache(cache).unwrap(), normalized.cache(cache).unwrap());
     assert_ne!(a.cache(cache).unwrap(), b.cache(cache).unwrap());
     assert_eq!(normal.cache(cache).unwrap(), (cache.to_owned(), None));
-}
-
-#[cfg(test)]
-#[test]
-fn github_cli_command_is_fixed() {
-    assert_eq!(
-        https_helper(Some("gh".as_ref())),
-        "credential.helper=!gh auth git-credential"
-    );
-    assert_eq!(
-        https_helper(Some("gh other".as_ref())),
-        "credential.helper=manager"
-    );
 }
 
 pub(super) struct Repo {
@@ -256,16 +234,13 @@ impl Repo {
             Remote {
                 url: dir.with_extension("unused").to_string_lossy().into_owned(),
                 protocol: "file",
-                enterprise: None,
+
                 branch: BRANCH.to_owned(),
             },
         )
     }
 
     pub(super) fn open(cache: &Path, remote: Remote) -> Result<Self, Fault> {
-        if let Some(host) = &remote.enterprise {
-            github::require_login(host).map_err(|_| Fault::Auth)?;
-        }
         let cache = std::path::absolute(cache).map_err(|_| Fault::Invalid)?;
         let (dir, trial_key) = remote.cache(&cache)?;
         if remote.protocol == "file" && dir.starts_with(&remote.url) {
@@ -347,7 +322,7 @@ impl Repo {
         Ok(())
     }
 
-    pub(super) fn command(&self) -> Command {
+    fn base_command(&self) -> Command {
         let mut cmd = Command::new(&self.executable);
         cmd.current_dir(&self.dir)
             .env_clear()
@@ -383,13 +358,7 @@ impl Repo {
         }
         cmd.env("LC_ALL", "C")
             .env("TZ", "UTC")
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env(
-                "GIT_CONFIG_GLOBAL",
-                if cfg!(windows) { "NUL" } else { "/dev/null" },
-            )
             .env("GIT_TERMINAL_PROMPT", "0")
-            .env("GIT_ALLOW_PROTOCOL", self.remote.protocol)
             .env("GIT_NO_REPLACE_OBJECTS", "1")
             .env("GIT_AUTHOR_NAME", "Kakikake")
             .env("GIT_AUTHOR_EMAIL", "sync@kakikake.invalid")
@@ -405,58 +374,113 @@ impl Repo {
                 "-c",
                 "push.followTags=false",
             ]);
-        match self.remote.protocol {
-            "https" => {
-                // 認証情報をアプリで扱わない。GitHub CLI を明示した場合も
-                // 実行するコマンドは固定し、任意のヘルパー名や引数は受け取らない。
-                let helper = if let Some(host) = &self.remote.enterprise {
-                    cmd.env("GH_HOST", host);
-                    for name in ["GH_CONFIG_DIR", "XDG_CONFIG_HOME"] {
-                        if let Some(path) = env::var_os(name) {
-                            cmd.env(name, path);
-                        }
-                    }
-                    https_helper(Some("gh".as_ref()))
-                } else {
-                    https_helper(env::var_os("KAKIKAKE_GIT_AUTH").as_deref())
-                };
-                cmd.env("GCM_INTERACTIVE", "never")
-                    .env("GCM_GUI_PROMPT", "false")
-                    .env("GCM_MODAL_PROMPT", "false")
-                    .env("GH_PROMPT_DISABLED", "1")
-                    .args([
-                        "-c",
-                        "credential.helper=",
-                        "-c",
-                        helper,
-                        "-c",
-                        "http.followRedirects=false",
-                    ]);
-            }
-            "ssh" => {
-                if let Some(sock) = env::var_os("SSH_AUTH_SOCK") {
-                    cmd.env("SSH_AUTH_SOCK", sock);
-                }
-                cmd.env("GIT_SSH_VARIANT", "ssh")
-                    .env("SSH_ASKPASS_REQUIRE", "never")
-                    .env("GIT_SSH_COMMAND",
-                        "ssh -F none -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ConnectTimeout=15");
-            }
-            _ => {}
-        }
         cmd
+    }
+
+    // Object plumbing and local bare tests stay independent of user config.
+    pub(super) fn command(&self) -> Command {
+        let mut cmd = self.base_command();
+        cmd.env("GIT_CONFIG_NOSYSTEM", "1")
+            .env(
+                "GIT_CONFIG_GLOBAL",
+                if cfg!(windows) { "NUL" } else { "/dev/null" },
+            )
+            .env("GIT_ALLOW_PROTOCOL", "file");
+        cmd
+    }
+
+    // Read the user's system/global Git configuration for network operations.
+    // Keep the calling repository, tracing and injected config out of the cache.
+    pub(super) fn network_command(&self) -> Command {
+        let mut cmd = self.base_command();
+        for key in [
+            "XDG_CONFIG_HOME",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_CONFIG_NOSYSTEM",
+            "GIT_SSH",
+            "GIT_SSH_COMMAND",
+            "GIT_SSH_VARIANT",
+            "SSH_AUTH_SOCK",
+            "GH_CONFIG_DIR",
+            "DBUS_SESSION_BUS_ADDRESS",
+            "GIT_SSL_CAINFO",
+            "GIT_SSL_CAPATH",
+            "HTTPS_PROXY",
+            "https_proxy",
+            "ALL_PROXY",
+            "all_proxy",
+            "NO_PROXY",
+            "no_proxy",
+        ] {
+            if let Some(value) = env::var_os(key) {
+                cmd.env(key, value);
+            }
+        }
+        cmd.env("GIT_ALLOW_PROTOCOL", "https:ssh").args([
+            "-c",
+            "credential.interactive=false",
+            "-c",
+            "http.followRedirects=false",
+        ]);
+        cmd
+    }
+
+    // Have Git expand both insteadOf and pushInsteadOf, without connecting
+    // or writing a remote to disk. Rewrites may change the transport but
+    // must still reach the private repository checked during setup.
+    fn check_destination(&self) -> Result<(), Fault> {
+        let mut cmd = self.network_command();
+        cmd.args([
+            "--git-dir=.",
+            "-c",
+            &format!("remote.kakikake.url={}", self.remote.url),
+            "remote",
+            "-v",
+        ]);
+        let output =
+            process::run(&mut cmd, &[], 64 * 1024, None, TIMEOUT)?.ok_or(Fault::Invalid)?;
+        let expected = github::Repository::url(&self.remote.url).map_err(|_| Fault::Invalid)?;
+        let mut fetch = false;
+        let mut push = false;
+        for line in std::str::from_utf8(&output)
+            .map_err(|_| Fault::Invalid)?
+            .lines()
+        {
+            let Some(entry) = line.strip_prefix("kakikake\t") else {
+                continue;
+            };
+            let (url, direction) = entry.rsplit_once(' ').ok_or(Fault::Invalid)?;
+            let repo = github::Repository::url(url).map_err(|_| Fault::Invalid)?;
+            if repo.host != expected.host || !repo.name.eq_ignore_ascii_case(&expected.name) {
+                return Err(Fault::Invalid);
+            }
+            match direction {
+                "(fetch)" if !fetch => fetch = true,
+                "(push)" if !push => push = true,
+                _ => return Err(Fault::Invalid),
+            }
+        }
+        if !fetch || !push {
+            return Err(Fault::Invalid);
+        }
+        Ok(())
     }
 
     fn prepare(&self, args: &[&str]) -> Result<Command, Fault> {
         // 自動記録中に設定が変更された場合も、その設定で外部プロセスを起動しない。
         self.check_cache()?;
-        if self.remote.protocol == "file"
-            && matches!(args.first(), Some(&"ls-remote" | &"fetch" | &"push"))
-        {
-            check_local_remote(Path::new(&self.remote.url), self.remote.branch())
-                .map_err(|_| Fault::Unavailable)?;
-        }
-        let mut cmd = self.command();
+        let transfer = matches!(args.first(), Some(&"ls-remote" | &"fetch" | &"push"));
+        let mut cmd = if transfer && self.remote.protocol != "file" {
+            self.check_destination()?;
+            self.network_command()
+        } else {
+            if transfer {
+                check_local_remote(Path::new(&self.remote.url), self.remote.branch())
+                    .map_err(|_| Fault::Unavailable)?;
+            }
+            self.command()
+        };
         cmd.arg("--git-dir=.").args(args);
         Ok(cmd)
     }

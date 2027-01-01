@@ -1,4 +1,4 @@
-//! Run the real setup command with only the fixture CLI on PATH.
+//! Exercise setup with a local GitHub CLI fixture and no network access.
 use super::support::{Pc, mock_cli};
 use serde_json::{Value, json};
 use std::{fs, sync::OnceLock};
@@ -294,4 +294,159 @@ fn preview_is_offline_and_doctor_lists_only_valid_hosts() {
         doctor["github_hosts"],
         json!(["ghe.example.test", "github.com"])
     );
+}
+
+#[test]
+fn choose_clone_url_from_host_config_unless_explicit() {
+    let temp = tempfile::tempdir().unwrap();
+    mock_cli(&temp, "gh", &BINARY);
+    let dir = temp.path();
+    let pc = Pc::local(&temp);
+    fs::write(dir.join("host"), "ghe.example.test").unwrap();
+    for (preference, value, expected) in [
+        ("ssh", "ghe.example.test/owner/notes", "ssh"),
+        ("ssh", "https://ghe.example.test/owner/notes", "ssh"),
+        ("ssh", "https://ghe.example.test/owner/notes.git", "https"),
+        ("https", "git@ghe.example.test:owner/notes.git", "ssh"),
+        ("https", "ssh://git@ghe.example.test/owner/notes.git", "ssh"),
+        ("https", "ghe.example.test/owner/notes", "https"),
+        ("invalid", "ghe.example.test/owner/notes", "https"),
+    ] {
+        fs::write(dir.join("protocol"), preference).unwrap();
+        let out = pc
+            .command()
+            .env("PATH", dir)
+            .args(["setup", "init"])
+            .arg(&pc.root)
+            .args(["--github", value, "--dry-run", "--json", "--key-file"])
+            .arg(dir.join("unused.key"))
+            .output()
+            .unwrap();
+        let plan: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(plan["github_url"], "https://ghe.example.test/owner/notes");
+        assert_eq!(plan["git_protocol"], expected, "{value} ({preference})");
+    }
+    assert!(!dir.join("calls").exists());
+    assert!(!dir.join("auth.log").exists());
+}
+
+#[test]
+fn git_config_drives_initial_sync_resume_and_join_on_another_device() {
+    use super::support::Fixture;
+    use std::env;
+    static SSH: OnceLock<Vec<u8>> = OnceLock::new();
+    let temp = tempfile::tempdir().unwrap();
+    mock_cli(&temp, "gh", &BINARY);
+    mock_cli(&temp, "test-ssh", &SSH);
+    let dir = temp.path();
+    let f = Fixture::new();
+    let (a, b) = (f.pc("A"), f.pc("B"));
+    let path = env::join_paths(
+        std::iter::once(dir.to_owned()).chain(env::split_paths(&env::var_os("PATH").unwrap())),
+    )
+    .unwrap();
+    let config = dir.join("gitconfig");
+    let settings = "[core]\n sshCommand = test-ssh\n[ssh]\n variant = ssh\n";
+    let web = "https://ghe.example.test/owner/notes";
+    fs::write(dir.join("bare"), f.remote.to_str().unwrap()).unwrap();
+    fs::write(dir.join("host"), "ghe.example.test").unwrap();
+    fs::write(dir.join("hosts.json"), r#"["ghe.example.test"]"#).unwrap();
+    fs::write(dir.join("protocol"), "ssh").unwrap();
+    fs::write(&config, settings).unwrap();
+    for index in 0..5 {
+        let mut info = repository();
+        if index >= 3 {
+            info["sync"] = json!({"name":"kakikake-v1"});
+        }
+        let response = json!({"data":{"repositoryOwner":{"repository":info}}});
+        fs::write(dir.join(format!("{index}.json")), response.to_string()).unwrap();
+    }
+    let run = |pc: &Pc, action: &str, expected| {
+        let mut cmd = pc.command();
+        cmd.env("PATH", &path)
+            .env("GIT_CONFIG_GLOBAL", &config)
+            .args(["setup", action])
+            .arg(&pc.root)
+            .args(["--non-interactive", "--json", "--yes"]);
+        if action != "resume" {
+            cmd.args(["--github", web, "--include-existing", "--key-file"])
+                .arg(&f.key);
+        }
+        let out = cmd.output().unwrap();
+        let reply: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(out.status.code(), Some(expected), "{reply}");
+        reply
+    };
+    fs::write(a.root.join("example.md"), "test document").unwrap();
+    fs::write(dir.join("deny"), "").unwrap();
+    let interrupted = run(&a, "init", 7);
+    assert_eq!(interrupted["step"], "initial_sync");
+    assert_eq!(interrupted["next_action"]["command"], "setup resume");
+    assert!(
+        interrupted["next_action"]["hint"]
+            .as_str()
+            .unwrap()
+            .contains("git ls-remote git@ghe.example.test:owner/notes.git HEAD")
+    );
+    fs::remove_file(dir.join("deny")).unwrap();
+    fs::write(dir.join("protocol"), "https").unwrap();
+    let resumed = run(&a, "resume", 0);
+    assert_eq!(resumed["git_protocol"], "ssh");
+    assert_eq!(resumed["status"], "ready");
+    // B uses an HTTPS clone URL. Git itself rewrites it to the local SSH fixture.
+    fs::write(
+        &config,
+        format!(
+            "{settings}[url \"git@ghe.example.test:\"]\n insteadOf = https://ghe.example.test/\n"
+        ),
+    )
+    .unwrap();
+    let joined = run(&b, "join", 0);
+    assert_eq!(joined["git_protocol"], "https");
+    assert_eq!(joined["vault_id"], resumed["vault_id"]);
+    assert_eq!(
+        fs::read_to_string(b.root.join("example.md")).unwrap(),
+        "test document"
+    );
+
+    // A registered device needs only Git for transfers. In particular, the
+    // helper selected by Git can work independently of gh's API session.
+    fs::write(dir.join("hosts.json"), "[]").unwrap();
+    let sync = |pc: &Pc, expected| {
+        let out = pc
+            .command()
+            .env("PATH", &path)
+            .env("GIT_CONFIG_GLOBAL", &config)
+            .arg("--vault")
+            .arg(&pc.root)
+            .args(["sync", "--json"])
+            .output()
+            .unwrap();
+        let result: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(out.status.code(), Some(expected), "{result}");
+        result
+    };
+    b.create("reply.md", "sending from B");
+    assert_eq!(sync(&b, 0)["sent"], 1);
+    assert_eq!(sync(&a, 0)["applied"], 1);
+    assert_eq!(
+        fs::read_to_string(a.root.join("reply.md")).unwrap(),
+        "sending from B"
+    );
+
+    // Verify both directions before contacting a rewritten destination.
+    for (key, base) in [
+        ("insteadOf", "git@other.example.test:"),
+        ("pushInsteadOf", "git@ghe.example.test:other/"),
+        ("insteadOf", "file:///unexpected/"),
+    ] {
+        fs::write(
+            &config,
+            format!("{settings}[url \"{base}\"]\n {key} = https://ghe.example.test/\n"),
+        )
+        .unwrap();
+        let failure = sync(&b, 2);
+        assert_eq!(failure["error"]["code"], "invalid_argument");
+        assert!(!failure.to_string().contains(base));
+    }
 }

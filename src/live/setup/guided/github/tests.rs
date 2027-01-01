@@ -121,6 +121,7 @@ fn actionable_hints_agree_in_json_and_both_languages() {
         step: "github",
         resume: false,
         command: "setup init",
+        git_url: None,
     };
     for lang in [Language::Ja, Language::En] {
         lang.scope(|| {

@@ -12,7 +12,7 @@ Run `kakikake setup` in a terminal. Use the arrow keys and Enter to select an op
 
 If you select a registered folder, you can check its status or resume setup. **Manage settings** also lets you diagnose connections or archive local history. Stop the watcher before archiving.
 
-## Choose a GitHub server and Git transport
+## Choose a GitHub server
 
 Kakikake supports GitHub.com and GitHub Enterprise Server. To use your organization’s server, replace `ghe.example.com` with its hostname and sign in on each device.
 
@@ -21,9 +21,11 @@ gh auth login --hostname ghe.example.com
 kakikake setup doctor
 ```
 
-The **GitHub** field shows the repository URL including the server name. Kakikake transfers data with Git. The **Git transport** field shows HTTPS or SSH. Choose HTTPS or SSH when you confirm the repository. Entering an SSH URL such as `git@ghe.example.com:OWNER/REPO.git` puts SSH first. See [Git connection settings](./notes.md#sync-destinations).
+The **GitHub** field shows the repository’s web page. Choose the repository once. Kakikake uses Git on this device for transfers without asking you to select HTTPS or SSH.
 
-Enterprise Server sync also checks your [GitHub CLI login](https://cli.github.com/manual/gh_auth_status). Use a hostname without a custom port or path. Keep passwords and tokens out of the URL.
+For a list selection, repository name or web page URL, setup builds the clone URL using the server’s [GitHub CLI `git_protocol` setting](https://cli.github.com/manual/gh_config). The default is HTTPS. Git applies [this device’s URL rewrites and authentication settings](./notes.md#sync-destinations).
+
+To specify a clone URL, enter `git@ghe.example.com:OWNER/REPO.git` or `https://ghe.example.com/OWNER/REPO.git`. Use a hostname without a custom port or path. Keep passwords and tokens out of the URL.
 
 ## What happens when you choose a repository
 
@@ -40,7 +42,7 @@ Public, internal and archived repositories are ineligible. After reinstalling, y
 
 ## AI agents and scripts
 
-Create the sync on Windows and join on another device. Replace `github.com` and `OWNER/REPO` with your server and repository. Omit `--create-private-repo` for an existing repository. Add `--ssh` to use Git over SSH.
+Create the sync on Windows and join on another device. Replace `github.com` and `OWNER/REPO` with your server and repository. Omit `--create-private-repo` for an existing repository. The optional `--ssh` flag passes an SSH URL to Git.
 
 ```powershell
 kakikake setup init "$HOME\notes" --github https://github.com/OWNER/REPO --create-private-repo --1password --include-existing --watch --non-interactive --json
@@ -50,7 +52,7 @@ kakikake setup init "$HOME\notes" --github https://github.com/OWNER/REPO --creat
 kakikake setup join "$HOME/notes" --github https://github.com/OWNER/REPO --1password --watch --non-interactive --json
 ```
 
-You can also pass `--github HOST/OWNER/REPO`. The short argument `--github OWNER/REPO` refers to GitHub.com. In the wizard, a short name uses the selected server. JSON output includes `github_url` and `git_protocol`. The doctor command lists signed-in servers in `github_hosts`.
+You can also pass `--github HOST/OWNER/REPO`. The short argument `--github OWNER/REPO` refers to GitHub.com. In the wizard, a short name uses the selected server. In JSON, `github_url` is the web page and `git_protocol` describes the clone URL before Git applies any rewrites. The doctor command lists signed-in servers in `github_hosts`.
 
 Either `--non-interactive` or `--json` disables terminal prompts. 1Password may still ask you to authenticate. Use `--dry-run` with `setup init` or `setup join` to preview local imports and key storage. Setup checks GitHub when you apply the plan.
 
@@ -65,6 +67,8 @@ kakikake setup doctor --json
 kakikake setup status "$HOME/notes" --json
 kakikake setup resume "$HOME/notes" --non-interactive --json
 ```
+
+If authentication fails during the first sync, run the displayed `git ls-remote` command to check read access to the same repository. The first push also needs write access. After fixing your Git settings, run `setup resume` to continue with the saved URL and sync key.
 
 Doctor checks for Git, GitHub authentication and access to the 1Password account list. Check the exit code and the JSON fields `status`, `step` and `next_action`. Resume checks the saved key against the local registration. If the create response was lost, setup can recover using the same Document. Only pass `--op-create` to `resume` after confirming the Document is absent. Resume remembers the original `--watch` request.
 

@@ -30,10 +30,10 @@ pub(super) fn document_note(
     };
     let repo = crate::cli::live::github::Repository::url(url).ok()?;
     let web = repo.web_url();
-    let transport = if repo.ssh() { " --ssh" } else { "" };
+    // The joining device chooses its own clone URL and Git credentials.
     ids.validate_read().ok()?;
     let args = format!(
-        "--github {web}{transport} --1password --op-account {} --op-vault {} --op-document {}",
+        "--github {web} --1password --op-account {} --op-vault {} --op-document {}",
         ids.op_account.as_deref()?,
         ids.op_vault.as_deref()?,
         ids.op_document.as_deref()?,

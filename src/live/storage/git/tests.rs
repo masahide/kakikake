@@ -757,103 +757,95 @@ fn git_output_and_elapsed_time_are_bounded() {
 }
 
 #[test]
-fn https_uses_only_selected_noninteractive_helper_without_global_config() {
+fn network_git_respects_user_settings_without_selecting_an_auth_helper() {
     use std::ffi::OsStr;
-    // 実行せずに引数と環境の指定だけ確認する。認証ヘルパーにも接続先にも触れない。
     let mut f = Fixture::new();
-    f.server.remote = Remote::parse("https://github.com/example/vault.git").unwrap();
-    let command = f.server.command();
-    assert!(Path::new(command.get_program()).is_absolute());
-    let args: Vec<_> = command.get_args().collect();
-    let (pairs, remaining) = args.as_chunks::<2>();
-    assert!(remaining.is_empty());
-    let options: Vec<_> = pairs
-        .iter()
-        .map(|arg| {
-            assert_eq!(arg[0], "-c");
-            arg[1].to_str().unwrap()
-        })
-        .collect();
-    assert!(options.contains(&"core.hooksPath=/dev/null"));
-    assert!(options.contains(&"http.followRedirects=false"));
-    let helpers: Vec<_> = options
-        .iter()
-        .filter_map(|s| s.strip_prefix("credential.helper="))
-        .collect();
-    let expected = if std::env::var_os("KAKIKAKE_GIT_AUTH").is_some_and(|v| v == "gh") {
-        "!gh auth git-credential"
-    } else {
-        "manager"
-    };
-    assert_eq!(helpers, ["", expected]);
-    let requested = |key: &str| {
-        command
-            .get_envs()
-            .find(|(k, _)| *k == OsStr::new(key))
-            .and_then(|(_, v)| v)
-    };
-    for (name, value) in [
+    let config = f.tmp.path().join("user.gitconfig");
+    fs::write(
+        &config,
+        "[credential]\n helper = user-helper\n[core]\n sshCommand = user-ssh\n",
+    )
+    .unwrap();
+    for url in [
+        "https://github.com/example/vault.git",
+        "https://ghe.example.test/example/vault.git",
+        "git@ghe.example.test:example/vault.git",
+    ] {
+        f.server.remote = Remote::parse(url).unwrap();
+        let command = f.server.network_command();
+        assert!(Path::new(command.get_program()).is_absolute());
+        let options: Vec<_> = command.get_args().map(|s| s.to_str().unwrap()).collect();
+        assert!(options.contains(&"core.hooksPath=/dev/null"));
+        assert!(options.contains(&"http.followRedirects=false"));
+        assert!(!options.iter().any(|s| s.starts_with("credential.helper=")));
+        let requested = |name: &str| {
+            command
+                .get_envs()
+                .find(|(k, _)| *k == OsStr::new(name))
+                .and_then(|(_, v)| v)
+        };
+        assert_eq!(requested("GIT_TERMINAL_PROMPT"), Some(OsStr::new("0")));
+        assert_eq!(
+            requested("GIT_ALLOW_PROTOCOL"),
+            Some(OsStr::new("https:ssh"))
+        );
+        for key in [
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_CONFIG_NOSYSTEM",
+            "GIT_SSH_COMMAND",
+            "GIT_SSH",
+            "GIT_SSH_VARIANT",
+            "SSH_AUTH_SOCK",
+        ] {
+            assert_eq!(requested(key), std::env::var_os(key).as_deref(), "{key}");
+        }
+        for key in [
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_CONFIG_COUNT",
+            "GIT_DIR",
+            "GIT_TRACE",
+            "GIT_TRACE_CURL",
+            "GCM_TRACE",
+            "GCM_TRACE_SECRETS",
+            "GIT_ASKPASS",
+            "GH_HOST",
+            "GITHUB_TOKEN",
+            "GH_TOKEN",
+            "GH_ENTERPRISE_TOKEN",
+            "GITHUB_ENTERPRISE_TOKEN",
+        ] {
+            assert!(requested(key).is_none(), "{key}");
+        }
+        for (key, expected) in [
+            ("credential.helper", "user-helper"),
+            ("core.sshCommand", "user-ssh"),
+        ] {
+            let out = f
+                .server
+                .network_command()
+                .env("GIT_CONFIG_GLOBAL", &config)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .args(["--git-dir=.", "config", "--get", key])
+                .output()
+                .unwrap();
+            assert!(out.status.success());
+            assert_eq!(out.stdout.trim_ascii(), expected.as_bytes());
+        }
+    }
+    let local = f.server.command();
+    for (key, value) in [
         ("GIT_CONFIG_NOSYSTEM", "1"),
         (
             "GIT_CONFIG_GLOBAL",
             if cfg!(windows) { "NUL" } else { "/dev/null" },
         ),
-        ("GIT_TERMINAL_PROMPT", "0"),
-        ("GIT_ALLOW_PROTOCOL", "https"),
-        ("GCM_INTERACTIVE", "never"),
-        ("GCM_GUI_PROMPT", "false"),
-        ("GCM_MODAL_PROMPT", "false"),
+        ("GIT_ALLOW_PROTOCOL", "file"),
     ] {
-        assert!(requested(name) == Some(OsStr::new(value)));
+        assert!(
+            local
+                .get_envs()
+                .any(|(k, v)| k == key && v == Some(OsStr::new(value)))
+        );
     }
-    for name in [
-        "GIT_CONFIG_PARAMETERS",
-        "GIT_CONFIG_COUNT",
-        "GIT_TRACE",
-        "GIT_TRACE_CURL",
-        "GCM_TRACE",
-        "GCM_TRACE_SECRETS",
-        "GIT_ASKPASS",
-        "SSH_AUTH_SOCK",
-        "GITHUB_TOKEN",
-        "GH_TOKEN",
-    ] {
-        assert!(requested(name).is_none());
-    }
-    f.server.remote = Remote::parse("https://ghe.example.test/example/vault.git").unwrap();
-    let enterprise = f.server.command();
-    assert!(
-        enterprise
-            .get_envs()
-            .any(|(k, v)| k == "GH_HOST" && v == Some(OsStr::new("ghe.example.test")))
-    );
-    assert!(
-        enterprise
-            .get_args()
-            .any(|arg| arg == "credential.helper=!gh auth git-credential")
-    );
-    assert!(
-        !enterprise
-            .get_args()
-            .any(|arg| arg == "credential.helper=manager")
-    );
-    assert!(
-        !enterprise
-            .get_envs()
-            .any(|(k, _)| k == "GH_ENTERPRISE_TOKEN" || k == "GITHUB_ENTERPRISE_TOKEN")
-    );
-    f.server.remote = Remote::parse("git@ghe.example.test:example/vault.git").unwrap();
-    let ssh = f.server.command();
-    assert!(!ssh.get_args().any(|arg| arg == "credential.helper=manager"));
-    let line = ssh
-        .get_envs()
-        .find(|(k, _)| *k == "GIT_SSH_COMMAND")
-        .unwrap()
-        .1
-        .unwrap();
-    assert!(
-        line.to_str()
-            .unwrap()
-            .contains("BatchMode=yes -o StrictHostKeyChecking=yes")
-    );
 }

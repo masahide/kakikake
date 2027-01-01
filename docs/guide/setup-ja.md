@@ -12,7 +12,7 @@
 
 登録済みのフォルダを指定すると、登録状況を確認するか、中断した設定を再開できます。「設定を管理する」からは接続の診断や登録と履歴の退避もできます。退避の前に自動記録を停止してください。
 
-## GitHub のサーバーと接続方式を選ぶ
+## GitHub のサーバーを選ぶ
 
 GitHub.com と GitHub Enterprise Server に対応しています。社内サーバーを使う場合は、各端末で `ghe.example.com` を実際のホスト名に置き換えてログインします。
 
@@ -21,9 +21,11 @@ gh auth login --hostname ghe.example.com
 kakikake setup doctor
 ```
 
-確認画面の **GitHub** はサーバー名を含むリポジトリの URL です。実際の送受信には Git を使い、**Git の接続方式** に HTTPS または SSH と表示します。同期先の確認時に HTTPS か SSH を選べます。`git@ghe.example.com:OWNER/REPO.git` のような URL を入力すると、SSH が先頭になります。[Git の接続設定](./notes-ja.md#同期先)も確認してください。
+確認画面の **GitHub** はリポジトリのページです。同期先を選ぶと、Kakikake はその端末の Git で送受信します。SSH と HTTPS を選ぶ質問はありません。
 
-Enterprise Server は同期時にも [GitHub CLI のログイン状態](https://cli.github.com/manual/gh_auth_status)を確認します。ホスト名にはポート番号やパスを付けません。URL にパスワードやトークンは含めないでください。
+一覧、リポジトリ名、Web ページの URL から設定するときは、サーバーごとの [GitHub CLI の `git_protocol`](https://cli.github.com/manual/gh_config) を使って Git に渡す URL を決めます。未設定なら HTTPS です。Git の URL 書き換えと認証には[この端末の Git 設定](./notes-ja.md#同期先)を使います。
+
+特定の URL を使う場合は `git@ghe.example.com:OWNER/REPO.git` または `https://ghe.example.com/OWNER/REPO.git` のようにクローン用 URL を入力します。ホスト名にはポート番号やパスを付けず、URL にパスワードやトークンを含めないでください。
 
 ## 同期先を選ぶとどうなるか
 
@@ -40,7 +42,7 @@ Enterprise Server は同期時にも [GitHub CLI のログイン状態](https://
 
 ## AI エージェントやスクリプトで使う
 
-以下は Windows で作成し、別の端末から参加する例です。`github.com` と `OWNER/REPO` を同期先に合わせて置き換えます。作成済みなら `--create-private-repo` を省きます。SSH を使う場合は `--ssh` を追加します。
+以下は Windows で作成し、別の端末から参加する例です。`github.com` と `OWNER/REPO` を同期先に合わせて置き換えます。作成済みなら `--create-private-repo` を省きます。`--ssh` を指定すると、Git に SSH 用の URL を渡します。
 
 ```powershell
 kakikake setup init "$HOME\notes" --github https://github.com/OWNER/REPO --create-private-repo --1password --include-existing --watch --non-interactive --json
@@ -50,7 +52,7 @@ kakikake setup init "$HOME\notes" --github https://github.com/OWNER/REPO --creat
 kakikake setup join "$HOME/notes" --github https://github.com/OWNER/REPO --1password --watch --non-interactive --json
 ```
 
-`--github HOST/OWNER/REPO` でも指定できます。コマンド引数でホスト名を省略した `--github OWNER/REPO` は GitHub.com を指します。対話画面での手入力は、選んだサーバーが初期値です。JSON では `github_url` と `git_protocol`、診断では `github_hosts` を確認できます。
+`--github HOST/OWNER/REPO` でも指定できます。コマンド引数でホスト名を省略した `--github OWNER/REPO` は GitHub.com を指します。対話画面での手入力は、選んだサーバーが初期値です。JSON の `github_url` は Web ページの URL、`git_protocol` は Git に渡す URL の方式です。Git による書き換え前の値です。診断では `github_hosts` を確認できます。
 
 `--non-interactive` または `--json` で端末の対話入力を省きます。1Password のアプリでは本人確認が必要な場合があります。`setup init` と `setup join` の `--dry-run` は取り込み予定とキーの保存先を確認します。GitHub の状態は実行時に確認します。
 
@@ -65,6 +67,8 @@ kakikake setup doctor --json
 kakikake setup status "$HOME/notes" --json
 kakikake setup resume "$HOME/notes" --non-interactive --json
 ```
+
+初回同期の認証で止まったら、表示された `git ls-remote` を実行して、同じリポジトリを読み取れるか確認します。初回送信には書き込み権限も必要です。Git の設定を直して `setup resume` を実行すると、登録した URL と同期キーを使って続行します。
 
 `doctor` は Git の有無、GitHub の認証、1Password のアカウント取得を確認します。JSON の `status`、`step`、`next_action` と終了コードを確認します。登録済みのキーがあるときは再開時に照合します。作成の応答が失われた場合も、同じ Document があればそのまま再開できます。保管庫に対象がないと確認した場合だけ `resume` に `--op-create` を追加します。初期設定で指定した `--watch` は再開時にも適用されます。
 

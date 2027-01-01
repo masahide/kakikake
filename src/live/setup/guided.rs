@@ -64,7 +64,7 @@ struct Plan {
     github: Option<String>,
     #[arg(long)]
     git: Option<String>,
-    /// Use Git over SSH instead of HTTPS.
+    /// Request an SSH clone URL regardless of the host default.
     #[arg(long, requires = "github")]
     ssh: bool,
     #[arg(long, requires = "github")]
@@ -137,6 +137,7 @@ struct Session {
     step: &'static str,
     resume: bool,
     command: &'static str,
+    git_url: Option<String>,
 }
 
 impl Guided {
@@ -151,6 +152,7 @@ impl Guided {
             step: "options",
             resume: false,
             command: "setup",
+            git_url: None,
         };
         match session.execute(self.action) {
             Ok(data) => {
@@ -170,7 +172,21 @@ impl Session {
     }
 
     fn failure(&self, error: Error, json: bool) -> Output {
-        let hint = tui::hint(self.step, error);
+        let hint = match self.git_url.as_deref() {
+            Some(url)
+                if matches!(self.step, "initial_sync" | "find_document")
+                    && matches!(error, Error::Auth | Error::Offline) =>
+            {
+                format!(
+                    "{}\ngit ls-remote {url} HEAD",
+                    text(
+                        "次のコマンドで Git から読み取れるか確認してください。送信には書き込み権限も必要です。",
+                        "Check Git read access with this command. Pushing also requires write access.",
+                    )
+                )
+            }
+            _ => tui::hint(self.step, error).to_owned(),
+        };
         let retryable = matches!(
             error,
             Error::Busy
@@ -202,7 +218,7 @@ impl Session {
                 out.stderr = text("中止しました。\n", "Cancelled.\n").to_owned();
                 return out;
             }
-            out.stderr.push_str(hint);
+            out.stderr.push_str(&hint);
             out.stderr.push('\n');
             if self.resume {
                 out.stderr.push_str(text(
@@ -278,16 +294,14 @@ impl Session {
         {
             return Err(Error::Invalid);
         }
-        let mut github = plan
+        let github = plan
             .github
             .as_deref()
-            .map(|value| hosts::Repository::input(value, hosts::PUBLIC))
+            .map(|value| github::destination(value, hosts::PUBLIC, plan.ssh))
             .transpose()?;
-        let git = if let Some(repo) = &mut github {
-            if plan.ssh || repo.ssh() {
-                repo.set_ssh(true);
-            }
-            Some(repo.git_url())
+        let git = if let Some(repo) = &github {
+            self.git_url = Some(repo.git_url());
+            self.git_url.clone()
         } else {
             if plan
                 .git
@@ -381,13 +395,13 @@ impl Session {
                     "GitHub のリポジトリと同期ブランチを確認しています…",
                     "Checking the GitHub repository and sync branch…",
                 );
-                let mut target = github::inspect(repo)?;
+                let target = github::inspect(repo)?;
                 target.check_operation(join, plan.create_private_repo)?;
                 if target.kind == github::Kind::WithContent && !self.yes {
                     if !self.interactive {
                         return Err(Error::GitHubRepositoryNotEmpty);
                     }
-                    if !tui::accept_target(&mut target, false)? {
+                    if !tui::accept_target(&target, false)? {
                         return Err(Error::Confirm);
                     }
                 }

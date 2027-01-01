@@ -34,7 +34,11 @@ Kakikake は [`op document` の標準入出力](https://www.1password.dev/cli/re
 kakikake vault init "$HOME/notes" --device Windows --git https://github.com/OWNER/REPO.git --private --op-account アカウントID --op-vault 保管庫ID
 ```
 
-新しく作成した同期キーの **Document ID** を控えます。`--json` では `op_document` に表示されます。Mac では、同じアカウント・保管庫とこの ID を指定します。Kakikake が同期先とキーの対応を確認してから登録します。
+**別の端末では 1Password のメモから1行をコピーできます。** GitHub の同期キーを `setup init`、`vault init`、`vault key-upload` で新しく保存すると、Kakikake Sync の Document のメモ欄に `kakikake setup join` コマンドを書き込みます。新しい端末で GitHub CLI と 1Password CLI を準備し、同期先と `"$HOME/notes"` を確認して実行します。必要ならフォルダを変更し、自動記録も開始するなら `--watch` を追加します。
+
+メモにはリポジトリ名と各 ID が含まれます。キーの内容や元の端末のパスは含みません。メモを編集できなかったときも、キーは保存済みです。表示された1行を自分で貼り付けられます。`--json` では `op_note_saved` が `false` のときに `join_command` が返ります。確認のため読み込んだ既存の項目やバックアップには書き込みません。
+
+手動で参加する場合は、作成時に表示された **Document ID**（`--json` の `op_document`）を使います。Mac では、同じアカウント・保管庫とこの ID を指定します。Kakikake が同期先とキーの対応を確認してから登録します。
 
 ```sh
 kakikake vault join "$HOME/notes" --device Mac --git git@github.com:OWNER/REPO.git --private --op-account アカウントID --op-vault 保管庫ID --op-document 同期キーのDocumentID

@@ -48,12 +48,60 @@ fn pending(v: &Vault, options: &op::Options, error: Error, json: bool) -> Result
     Ok(out)
 }
 
+struct JoinNote {
+    command: String,
+    saved: bool,
+}
+
+impl JoinNote {
+    fn prepare(v: &Vault, options: &op::Options, created: bool) -> Option<Self> {
+        let command = join_command::document_note(v.state.settings.remote.as_ref(), options)?;
+        // A recovered create response may refer to a Document the user has
+        // since edited. Only write when this call created and verified it.
+        let saved = created && options.write_join_note(&command).is_ok();
+        Some(Self { command, saved })
+    }
+}
+
+pub(super) fn note_message(saved: bool, command: Option<&str>) -> String {
+    if saved {
+        msg::op_note_saved().to_owned()
+    } else {
+        command.map(msg::op_note_manual).unwrap_or_default()
+    }
+}
+
+fn report(
+    options: &op::Options,
+    out: Output,
+    note: Option<JoinNote>,
+    json: bool,
+) -> Result<Output> {
+    let document = options.op_document.as_deref().ok_or(Error::Corrupt)?;
+    let mut out = options.annotate(out, document, json)?;
+    if let Some(note) = note {
+        if json {
+            let mut data: serde_json::Value = serde_json::from_str(&out.stdout)?;
+            data["op_note_saved"] = json!(note.saved);
+            if !note.saved {
+                data["join_command"] = json!(note.command);
+            }
+            out.stdout = format!("{data}\n");
+        } else {
+            out.stdout
+                .push_str(&note_message(note.saved, Some(&note.command)));
+        }
+    }
+    Ok(out)
+}
+
 pub(super) fn initialize(mut v: Vault, mut options: op::Options, json: bool) -> Result<Output> {
     // 新規作成時は CLI 起動に先立って同じキーを端末の通常の保護領域に確保済み。
     // 参加時は読み取りと同期先の検証を登録前に終えている。
+    let mut note = None;
     if options.op_document.is_none() {
-        let doc = match options.save(&v.shared, &v.state.vault, op::Purpose::Sync) {
-            Ok(id) => id,
+        let (doc, created) = match options.save(&v.shared, &v.state.vault, op::Purpose::Sync) {
+            Ok(id) => (id, true),
             Err(Error::OpUncertain) if v.state.setup.is_some() => {
                 // The create response can be lost even though the Document exists.
                 // Never issue a second create during recovery.
@@ -62,7 +110,7 @@ pub(super) fn initialize(mut v: Vault, mut options: op::Options, json: bool) -> 
                     .ok_or(Error::OpUncertain)?;
                 options.op_document = Some(id.clone());
                 options.verify(&v.shared, &v.state.vault)?;
-                id
+                (id, false)
             }
             Err(err) if v.state.setup.is_some() => return Err(err),
             Err(err) => return pending(&v, &options, err, json),
@@ -70,8 +118,8 @@ pub(super) fn initialize(mut v: Vault, mut options: op::Options, json: bool) -> 
         options.op_document = Some(doc);
         v.state.op_registration = Some(options.registration()?);
         v.save()?;
+        note = JoinNote::prepare(&v, &options, created);
     }
-    let document = options.op_document.as_deref().ok_or(Error::Corrupt)?;
     let guided = v.state.setup.is_some();
     let result = (|| {
         let root = v.root.clone();
@@ -94,7 +142,7 @@ pub(super) fn initialize(mut v: Vault, mut options: op::Options, json: bool) -> 
     } else {
         result.unwrap_or_else(|e| e.output("vault", json))
     };
-    options.annotate(out, document, json)
+    report(&options, out, note, json)
 }
 
 pub(super) fn retry(selected: Option<&Path>, args: Retry, json: bool) -> Result<Output> {
@@ -126,7 +174,7 @@ pub(super) fn retry(selected: Option<&Path>, args: Retry, json: bool) -> Result<
     initialize(v, options, json)
 }
 
-pub(super) fn upload(selected: Option<&Path>, args: Upload, json: bool) -> Result<Output> {
+pub(super) fn upload(selected: Option<&Path>, mut args: Upload, json: bool) -> Result<Output> {
     let scope = args.op.registration()?;
     let root = ledger::select(selected)?;
     let mut v = Vault::open(&root)?;
@@ -168,27 +216,31 @@ pub(super) fn upload(selected: Option<&Path>, args: Upload, json: bool) -> Resul
         &binding,
         args.confirm.as_deref().ok_or(Error::Confirm)?,
     )?;
-    let doc = if let Some(doc) = scope.document {
+    let note = if scope.document.is_some() {
         args.op.verify(&key, &vault)?;
-        doc
+        None
     } else {
         args.op.check_executable()?;
         // 応答が不明でも、同じ確認 ID で重複作成しない。
         v.state.epoch = id()?;
         v.save()?;
         match args.op.save(&key, &vault, op::Purpose::Sync) {
-            Ok(id) => id,
+            Ok(id) => {
+                args.op.op_document = Some(id);
+                JoinNote::prepare(&v, &args.op, true)
+            }
             Err(err) => return pending(&v, &args.op, err, json),
         }
     };
-    args.op.annotate(
+    report(
+        &args.op,
         success(
             "vault",
             json,
             json!({"vault_id":vault, "verified":true}),
             msg::op_verified().to_owned(),
         ),
-        &doc,
+        note,
         json,
     )
 }

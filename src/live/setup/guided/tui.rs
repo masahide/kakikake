@@ -351,6 +351,12 @@ pub(super) fn report(data: &Value) -> String {
         };
         out.push_str(&format!("{}  {value}\n", text(ja, en)));
     }
+    if let Some(saved) = data["op_note_saved"].as_bool() {
+        out.push_str(&one_password::note_message(
+            saved,
+            data["join_command"].as_str(),
+        ));
+    }
     if data["next_action"]["command"] == "setup resume" {
         out.push_str(text(
             "kakikake setup resume <フォルダ> で再開できます。\n",

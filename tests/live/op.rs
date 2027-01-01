@@ -40,6 +40,8 @@ fn compile_mock() -> Vec<u8> {
 #[derive(Default)]
 struct Store {
     docs: BTreeMap<String, Zeroizing<Vec<u8>>>,
+    note: Option<String>,
+    reject_edit: bool,
     calls: Vec<&'static str>,
     reject_create: bool,
     rejected: Option<Zeroizing<Vec<u8>>>,
@@ -66,6 +68,20 @@ impl Store {
                 write!(socket, "{}", json!({"uuid":id})).unwrap();
             } else if !self.lose_reply {
                 write!(socket, "{}", json!({"id":id})).unwrap();
+            }
+        } else if let Some(data) = request.strip_prefix(b"note") {
+            self.calls.push("edit");
+            let (id, line) = std::str::from_utf8(data).unwrap().split_at(26);
+            assert!(self.docs.contains_key(id));
+            if !self.reject_edit {
+                self.note = Some(line.into());
+                serde_json::to_writer(
+                    socket,
+                    &json!({
+                        "id": id, "fields": [{"id":"notesPlain","value":line}]
+                    }),
+                )
+                .unwrap();
             }
         } else if request == b"list" {
             self.calls.push("list");
@@ -138,7 +154,7 @@ impl Op {
                     .set_read_timeout(Some(Duration::from_secs(5)))
                     .unwrap();
                 let mut request = Zeroizing::new(Vec::new());
-                if (&socket).take(256).read_to_end(&mut request).is_err() {
+                if (&socket).take(1024).read_to_end(&mut request).is_err() {
                     continue;
                 }
                 if *request == b"stop" {
@@ -533,6 +549,74 @@ fn lost_backup_reply_leaves_a_verifiable_encrypted_backup_and_recovery_step() {
     assert!(!dir.exists());
     op.calls(&["create", "get"]);
     check_files(tmp.path());
+}
+
+#[test]
+fn github_sync_document_contains_a_portable_join_command_even_before_initial_push() {
+    for (url, ssh, reject) in [
+        ("https://github.com/example/notes.git", "", false),
+        ("git@github.com:example/notes.git", " --ssh", true),
+    ] {
+        let f = Fixture::new();
+        let (a, b) = (f.pc("A"), f.pc("B"));
+        let op = Op::new();
+        op.store.lock().unwrap().reject_edit = reject;
+        // No git or gh on PATH. Initial sync stops locally after saving the key.
+        let run = |pc: &Pc, args: &[&str]| {
+            let output = pc
+                .command()
+                .env("PATH", op.exe.parent().unwrap())
+                .args(args)
+                .arg("--json")
+                .output()
+                .unwrap();
+            let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+            op.check_output(&value);
+            value
+        };
+        let out = run(
+            &a,
+            &[
+                &[
+                    "vault",
+                    "init",
+                    path(&a.root),
+                    "--device",
+                    "Source",
+                    "--git",
+                    url,
+                    "--private",
+                ][..],
+                &op.args(),
+            ]
+            .concat(),
+        );
+        assert_eq!(out["op_note_saved"], !reject, "{out}");
+        let id = document(&out);
+        op.calls(&["create", "get", "edit"]);
+        let note = op.store.lock().unwrap().note.clone();
+        let command = if reject {
+            assert!(note.is_none());
+            out["join_command"].as_str().unwrap()
+        } else {
+            assert!(out.get("join_command").is_none());
+            note.as_deref().unwrap()
+        };
+        assert_eq!(
+            command,
+            format!(
+                r#"kakikake setup join "$HOME/notes" --github example/notes{ssh} --1password --op-account {ACCOUNT} --op-vault {VAULT} --op-document {id}"#
+            )
+        );
+        let mut args = command.split_ascii_whitespace().skip(1).collect::<Vec<_>>();
+        args[2] = path(&b.root);
+        args.push("--dry-run");
+        let plan = run(&b, &args);
+        assert_eq!(plan["operation"], "join", "{plan}");
+        assert_eq!(plan["github"], "example/notes");
+        assert_eq!(plan["watch"], false);
+        op.calls(&[]);
+    }
 }
 
 #[test]

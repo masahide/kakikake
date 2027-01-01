@@ -60,7 +60,7 @@ fn identity(file: &File) -> Result<String> {
 
 #[cfg(windows)]
 fn identity(file: &File) -> Result<String> {
-    super::super::crypto::check_file_owner(file)?;
+    super::super::crypto::check_file_owner(file).map_err(|_| Error::Conflict)?;
     Ok(super::super::fs::executable_id(file)?)
 }
 
@@ -114,19 +114,37 @@ pub(super) struct Binary {
     pub hash: String,
 }
 
+fn read_binary(file: File) -> Result<Vec<u8>> {
+    const MAX: u64 = 256 * 1024 * 1024;
+    if file.metadata()?.len() > MAX {
+        return Err(Error::Conflict);
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX {
+        return Err(Error::Conflict);
+    }
+    Ok(bytes)
+}
+
+// Only read the already running download. The install target and its replacement
+// must independently pass the stricter owner and link checks in Binary::inspect.
+pub(super) fn download_version(source: &Path, expected: &str) -> Result<Version> {
+    let bytes = read_binary(open(source, false)?)?;
+    let found = identify(&bytes)?;
+    if super::super::model::digest(&bytes) != expected
+        || found.to_string() != version().trim_start_matches('v')
+    {
+        return Err(Error::Corrupt);
+    }
+    Ok(found)
+}
+
 impl Binary {
     pub fn inspect(path: &Path) -> Result<Self> {
         let file = open(path, false)?;
         let id = identity(&file)?;
-        const MAX: u64 = 256 * 1024 * 1024;
-        if file.metadata()?.len() > MAX {
-            return Err(Error::Conflict);
-        }
-        let mut bytes = Vec::new();
-        file.take(MAX + 1).read_to_end(&mut bytes)?;
-        if bytes.len() as u64 > MAX {
-            return Err(Error::Conflict);
-        }
+        let bytes = read_binary(file)?;
         Ok(Self {
             id,
             version: identify(&bytes)?,
@@ -159,9 +177,12 @@ impl Binary {
 
 pub(super) fn stage(source: &Path, dest: &Path, expected: &str) -> Result<tempfile::NamedTempFile> {
     let dir = dest.parent().ok_or(Error::Invalid)?;
-    let mut stage = tempfile::Builder::new()
-        .prefix(".kakikake-")
-        .tempfile_in(dir)?;
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(".kakikake-");
+    #[cfg(windows)]
+    let mut stage = builder.make_in(dir, super::super::crypto::create_owned_file)?;
+    #[cfg(not(windows))]
+    let mut stage = builder.tempfile_in(dir)?;
     std::io::copy(&mut File::open(source)?, &mut stage)?;
     stage.flush()?;
     #[cfg(unix)]

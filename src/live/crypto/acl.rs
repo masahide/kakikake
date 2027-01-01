@@ -93,7 +93,7 @@ pub(super) fn check(file: &File, directory: bool) -> Result<()> {
     check_security(file, Some(directory))
 }
 
-// The installed command inherits the bin directory's ACL. It is not a key.
+// Check ownership independently of the ACL used to protect data and keys.
 pub(crate) fn check_file_owner(file: &File) -> Result<()> {
     check_security(file, None)
 }

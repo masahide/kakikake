@@ -78,10 +78,7 @@ pub(super) fn install(hash: &str, json: bool) -> Result<Output> {
         return Err(Error::Invalid);
     }
     let source = std::env::current_exe()?;
-    let next = Binary::inspect(&source)?;
-    if next.hash != hash || next.version.to_string() != binary::version().trim_start_matches('v') {
-        return Err(Error::Corrupt);
-    }
+    let next = binary::download_version(&source, hash)?;
     let dest = binary::destination(true)?;
     let update = || -> Result<Output> {
         let old = match fs::symlink_metadata(&dest) {
@@ -90,10 +87,10 @@ pub(super) fn install(hash: &str, json: bool) -> Result<Output> {
             Ok(_) => Some(Binary::inspect(&dest)?),
         };
         if let Some(old) = &old {
-            if old.hash == next.hash {
+            if old.hash == hash {
                 return Ok(installed(&dest, "unchanged", json, 0));
             }
-            if old.version >= next.version {
+            if old.version >= next {
                 return Err(Error::Conflict);
             }
         }

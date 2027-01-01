@@ -176,16 +176,35 @@ impl Trial {
         fs::remove_file(&self.exe)?;
 
         if let Some(old) = baseline {
-            fs::copy(old, &self.exe)?;
+            // Install the fixture exactly as a verified download. A plain copy
+            // can receive a group owner on elevated Windows runners.
+            let trial = self
+                .home
+                .join(format!("trial{}", std::env::consts::EXE_SUFFIX));
+            fs::copy(old, &trial)?;
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
-                fs::set_permissions(&self.exe, fs::Permissions::from_mode(0o755))?;
+                fs::set_permissions(&trial, fs::Permissions::from_mode(0o700))?;
             }
+            let hash = digest(fs::read(&trial)?);
+            let installed = cli::json(
+                cli::run(
+                    self.command(&trial)
+                        .args(["self-install", "--sha256", &hash, "--json"]),
+                    &[],
+                    180,
+                )?,
+                0,
+                "install fixture",
+            )?;
             ensure!(
-                digest(fs::read(&self.exe)?) != expected,
-                "test builds must differ"
+                installed["status"] == "installed"
+                    && hash != expected
+                    && digest(fs::read(&self.exe)?) == hash,
+                "wrong upgrade fixture"
             );
+            fs::remove_file(&trial)?;
         } else {
             self.install(&self.archive, true)?;
         }

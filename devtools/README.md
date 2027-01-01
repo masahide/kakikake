@@ -1,12 +1,12 @@
-# Release tools and additional tests
+# Development tools
 
 English · [日本語](./README-ja.md)
 
-Run these commands at the repository root. This Rust package has its own manifest and lockfile. Dependencies used only by the development tools stay out of the product's dependency list.
+The `kakikake-devtools` Rust package in `devtools/` builds Kakikake, assembles and verifies release files, and runs additional tests. It has its own manifest and lockfile so development dependencies stay out of the product. Run these commands at the repository root.
 
 ```sh
-cargo test --locked --manifest-path probes/Cargo.toml
-cargo run --locked --manifest-path probes/Cargo.toml -- --help
+cargo test --locked --manifest-path devtools/Cargo.toml
+cargo run --locked --manifest-path devtools/Cargo.toml -- --help
 ```
 
 Append `--help` to a subcommand to see its arguments on the current OS. See [building from source](../docs/development/build.md) for the main application and its tests.
@@ -26,14 +26,14 @@ A manual run of the [GitHub Actions workflow](../.github/workflows/release.yml) 
 | macOS arm64 | `aarch64-apple-darwin` |
 
 ```sh
-cargo run --locked --manifest-path probes/Cargo.toml -- build-release TARGET
+cargo run --locked --manifest-path devtools/Cargo.toml -- build-release TARGET
 ```
 
 ```sh
 rustup component add rust-src
 cargo fetch --locked
-cargo test --locked --manifest-path probes/Cargo.toml -- --include-ignored
-cargo run --locked --manifest-path probes/Cargo.toml -- package-release
+cargo test --locked --manifest-path devtools/Cargo.toml -- --include-ignored
+cargo run --locked --manifest-path devtools/Cargo.toml -- package-release
 ```
 
 `--include-ignored` also exercises license collection from the product dependencies and standard library. `package-release` checks the inputs, generates three archives, two install scripts, and `SHA256SUMS`, then verifies the files on disk. Use `--inputs` and `--output` to override the directories. This command never creates a tag or publishes files.
@@ -45,10 +45,10 @@ Use `verify` to check the six downloads and `test-install` on any of the three p
 Replace `EXE` with the path to a trusted executable, such as `target/release/kakikake` or `target\release\kakikake.exe`. These tests create temporary data and local sync destinations. Git tests require a local Git installation.
 
 ```sh
-cargo run --locked --manifest-path probes/Cargo.toml -- live-packs EXE git
-cargo run --locked --manifest-path probes/Cargo.toml -- live-packs EXE gcs
-cargo run --locked --manifest-path probes/Cargo.toml -- live-packs-recovery EXE
-cargo run --locked --manifest-path probes/Cargo.toml -- live-endurance EXE --seconds 60
+cargo run --locked --manifest-path devtools/Cargo.toml -- live-packs EXE git
+cargo run --locked --manifest-path devtools/Cargo.toml -- live-packs EXE gcs
+cargo run --locked --manifest-path devtools/Cargo.toml -- live-packs-recovery EXE
+cargo run --locked --manifest-path devtools/Cargo.toml -- live-endurance EXE --seconds 60
 ```
 
 - [Sync pack tests](../docs/development/sync-packs.md) use 1,000 notes by default. Pass `--count` to change the number. The GCS and pack recovery cases use a built-in local HTTP server.
@@ -60,11 +60,11 @@ cargo run --locked --manifest-path probes/Cargo.toml -- live-endurance EXE --sec
 Use a verified release archive for `ZIP`. Replace `ZIP_HASH` and `EXE_HASH` with the SHA-256 digests of the ZIP and its `kakikake.exe` respectively.
 
 ```powershell
-cargo run --locked --manifest-path probes/Cargo.toml -- windows-manual ZIP --sha256 ZIP_HASH
-cargo run --locked --manifest-path probes/Cargo.toml -- windows-save-contention ZIP --sha256 ZIP_HASH --no-retry
-cargo run --locked --manifest-path probes/Cargo.toml -- windows-editor ZIP --sha256 ZIP_HASH --exe-sha256 EXE_HASH
-cargo run --locked --manifest-path probes/Cargo.toml -- windows-recovery --check
-cargo run --locked --manifest-path probes/Cargo.toml -- output-interruption --check
+cargo run --locked --manifest-path devtools/Cargo.toml -- windows-manual ZIP --sha256 ZIP_HASH
+cargo run --locked --manifest-path devtools/Cargo.toml -- windows-save-contention ZIP --sha256 ZIP_HASH --no-retry
+cargo run --locked --manifest-path devtools/Cargo.toml -- windows-editor ZIP --sha256 ZIP_HASH --exe-sha256 EXE_HASH
+cargo run --locked --manifest-path devtools/Cargo.toml -- windows-recovery --check
+cargo run --locked --manifest-path devtools/Cargo.toml -- output-interruption --check
 ```
 
 `--check` inspects stop sites and expectations. See [Windows interruption and recovery tests](./windows_recovery/README.md) to build isolated copies and run 98 recovery cases and 100 output interruptions.

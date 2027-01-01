@@ -12,7 +12,7 @@ WindowsのローカルNTFSを対象に、[Rust 2024 Edition](https://doc.rust-la
 
 今の試作では [`live/watch.rs`](../../src/live/watch.rs) が監視と定期照合、[`live/ipc.rs`](../../src/live/ipc.rs) が本人用の名前付きパイプを担当する。自動記録の停止中は呼び出したプロセス内で同じ [履歴データベース](../../src/live/ledger.rs) と [書き込み処理](../../src/live/writer.rs) を使う。ファイル操作を含む更新はVaultごとの排他ファイルで直列化する。[同期処理](../../src/live/sync.rs) は別の排他を持ち、受信、配布、[原本への反映](../../src/live/sync/apply.rs) を分ける。保存先固有の処理は [Git](../../src/live/storage/git.rs) と [GCS](../../src/live/storage/gcs.rs) に置く。
 
-以下の表と起動の流れは今後の分割案も含む。[`probes/`](../../probes/) には配布と検証用のツールがある。
+以下の表と起動の流れは今後の分割案も含む。[`devtools/`](../../devtools/) には配布と検証用のツールがある。
 
 | `src/` 内の担当 | 引き受ける処理 | 境界 |
 | --- | --- | --- |
@@ -213,8 +213,8 @@ rustdoc --edition=2024 --test docs/design/rust-design.md
 | 段階 | Rust の実装で確認すること | 参照する検証 |
 | --- | --- | --- |
 | 1　履歴と読み取り | 1,026件を20件ずつたどり、遅着を混ぜず52ページ目の `r2` を通常表示とJSONの両方から開く。非表示への変更で古いカーソルが失効する | [履歴と検索](../../tests/live/read.rs)・[表示例](./cli-spec.md#jsonと終了コード) |
-| 2　ローカル保存 | 別プロセスの保存と置換、[6か所での強制終了](../development/verification.md#保存と停止)、同じ依頼の再送、容量不足、接続ごとの外部キー、二重起動を試す | [ローカル試験](../../tests/live/local.rs)・[監視](../../probes/windows_checks.ps1) |
-| 3　同期 | メモリ、GCSエミュレーター、ローカルのベアリポジトリで、競合・応答喪失・削除との競合を試す。別の2台で `r2` を読み、`r4` を返す | [競合解決](../../tests/live/resolve.rs)・[GCS](../../probes/src/gcs/mod.rs)・[Git](../../tests/live/git.rs) |
+| 2　ローカル保存 | 別プロセスの保存と置換、[6か所での強制終了](../development/verification.md#保存と停止)、同じ依頼の再送、容量不足、接続ごとの外部キー、二重起動を試す | [ローカル試験](../../tests/live/local.rs)・[監視](../../devtools/windows_checks.ps1) |
+| 3　同期 | メモリ、GCSエミュレーター、ローカルのベアリポジトリで、競合・応答喪失・削除との競合を試す。別の2台で `r2` を読み、`r4` を返す | [競合解決](../../tests/live/resolve.rs)・[GCS](../../devtools/src/gcs/mod.rs)・[Git](../../tests/live/git.rs) |
 | 4　復元と日常利用 | 空のPCへの復元、隔離の救出、検出値の非表示、エクスポートと消去確認を実機で試す | [バックアップ](../../tests/live/recovery.rs)・[受け入れ条件](./cli-spec.md#受け入れ条件) |
 
 最初の実装は `history` と `policy` のテストから始める。時刻、ID生成、スキャナー、ファイル操作、同期先を試験時に差し替え、架空のデータで再現する。Pythonの検証結果と製品仕様の範囲が違う場合は、[CLI仕様](./cli-spec.md)と[製品で追加する記録](./data-model.md#製品で追加する記録)を優先する。

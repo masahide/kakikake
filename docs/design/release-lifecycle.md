@@ -122,7 +122,7 @@ Windows は[実行中の exe の削除が拒否され得る](https://learn.micro
 gh workflow run publish.yml --ref main -f version=v1.2.3
 ```
 
-1. [既存の3環境のビルド](../../.github/workflows/release.yml)を同じコミットで実行する。[配布ツール](../../probes/src/release/mod.rs)は今回の3アーカイブ、導入用スクリプト2本、`SHA256SUMS` の計6点を作る。ガイドとライセンス表示はアーカイブに同梱し、標準の導入先に置くのは本体だけとする。
+1. [既存の3環境のビルド](../../.github/workflows/release.yml)を同じコミットで実行する。[配布ツール](../../devtools/src/release/mod.rs)は今回の3アーカイブ、導入用スクリプト2本、`SHA256SUMS` の計6点を作る。ガイドとライセンス表示はアーカイブに同梱し、標準の導入先に置くのは本体だけとする。
 2. 各 OS で下表を試験する。合格した一式からタグと [Release の下書き](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)を作り、全添付を照合して公開する。正式版だけが `latest` を更新する。試走とタグ push では公開しない。
 3. 公開 URL を照合して結果を表示する。中断時は[同じ実行を再試行](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)し、同じコミット・同じ内容の分だけ再利用する。公開済みの版を差し替えず、後続版に進んだ `latest` を戻さない。
 
@@ -148,6 +148,6 @@ CI 内の試験用の版と隔離した保存先を使う。
 
 ### 固定パスでの動作確認
 
-[CLI の試験](../../tests/live/lifecycle.rs)に加え、[配布時の試験](../../probes/src/install.rs)で、生成したスクリプトの取得先だけをローカルの配布アーカイブに置き換え、実際に同じホームへインストール・更新・再実行・削除する。試験用の低い版番号を付けた本体は同じコミットからビルドする。
+[CLI の試験](../../tests/live/lifecycle.rs)に加え、[配布時の試験](../../devtools/src/install.rs)で、生成したスクリプトの取得先だけをローカルの配布アーカイブに置き換え、実際に同じホームへインストール・更新・再実行・削除する。試験用の低い版番号を付けた本体は同じコミットからビルドする。
 
 Windows の隔離試験では、対象の2件が監視・同期間隔（750ミリ秒・45秒、850ミリ秒・46秒）を維持して再開した。停止中の1件と別の本体で稼働中の1件は状態を維持した。同じ版の再実行でセッションは変わらず、削除時の確認で Enter を押すと本体が残った。削除実行後は残した場所を照合し、終了後の一時ファイルの削除も確認した。

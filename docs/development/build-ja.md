@@ -35,7 +35,7 @@ Windows、WSL の Ubuntu、Apple Silicon の Mac で、初回の登録と参加�
 
 メッセージは [`src/cli/i18n/`](../../src/cli/i18n/) に英語と日本語を対にして書きます。`messages!` マクロでは両方の訳が必須で、名前付き引数の過不足はコンパイル時に検査されます。利用者のデータや ID は翻訳する文言と分けます。[コマンド別ヘルプ](../../src/live/help/)も両言語を更新します。全体のヘルプ [`help.txt`](../../src/live/help.txt) と [`help-ja.txt`](../../src/live/help-ja.txt) は配布物に同梱するガイドにも使われます。
 
-Markdown は標準のファイル名を英語版とし、日本語版は `.md` の直前に `-ja` を付けます。各ページの冒頭で別言語版にリンクします。CLI は `cargo test --locked`、ガイドと配布物は `cargo test --locked --manifest-path probes/Cargo.toml` で確認できます。
+Markdown は標準のファイル名を英語版とし、日本語版は `.md` の直前に `-ja` を付けます。各ページの冒頭で別言語版にリンクします。CLI は `cargo test --locked`、ガイドと配布物は `cargo test --locked --manifest-path devtools/Cargo.toml` で確認できます。
 
 ## GitHub Actions で配布ファイルを作る
 
@@ -58,10 +58,10 @@ gh workflow run publish.yml --ref main -f version=v1.2.3
 
 [Build and test](https://github.com/masahide/kakikake/actions/workflows/release.yml) を手動で実行します。ブランチと検証用の版を選ぶと、公開と同じ試験が実行されます。タグもリリースも作成しません。**Artifacts** の `kakikake-<バージョン>` は7日間保存されます。未公開版の導入は[ローカルの配布試験](./release-validation-ja.md)を使います。
 
-## 配布ツールと追加テスト
+## 開発ツールと追加テスト
 
-配布ファイルの生成・検証と、ビルド済み CLI を使う追加テストは [Rust の開発用ツール](../../probes/README-ja.md)にまとめています。本体とは別の `Cargo.toml` と `Cargo.lock` を使います。
+ビルド、配布ファイルの生成・検証、ビルド済み CLI を使う追加テストは [`kakikake-devtools`](../../devtools/README-ja.md) にまとめています。本体とは別の `Cargo.toml` と `Cargo.lock` を使います。
 
-- [ワークフロー](../../.github/workflows/release.yml)は各 OS でツールのテストと[ビルド](../../probes/src/release/build.rs)を実行し、Linux で3環境分を[パッケージにまとめます](../../probes/src/release/mod.rs)。
+- [ワークフロー](../../.github/workflows/release.yml)は各 OS でツールのテストと[ビルド](../../devtools/src/release/build.rs)を実行し、Linux で3環境分を[パッケージにまとめます](../../devtools/src/release/mod.rs)。
 - [配布ファイルの検証](./release-validation-ja.md)では、ダウンロードした6ファイルの照合と各 OS でのインストールを確認します。
 - [GCS のローカルテスト](./live-validation.md#回帰試験の実行)には `live-gcs`、`live-gcs-recovery` と `fake-gcs-server` を使います。

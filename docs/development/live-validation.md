@@ -55,11 +55,11 @@
 
 ### GCSエミュレーター
 
-[実行ファイルを呼ぶ試験](../../probes/src/gcs/mod.rs)では、ループバックに限定した空の一時バケットを使った。3環境での送受信、同時更新、競合解決、除外、受信確認、暗号文の保存を確かめた。同期一覧を破損させると検証に失敗し、手元の原本が残った。実際のバケットに対する認証や書き込みは実行していない。
+[実行ファイルを呼ぶ試験](../../devtools/src/gcs/mod.rs)では、ループバックに限定した空の一時バケットを使った。3環境での送受信、同時更新、競合解決、除外、受信確認、暗号文の保存を確かめた。同期一覧を破損させると検証に失敗し、手元の原本が残った。実際のバケットに対する認証や書き込みは実行していない。
 
 ### 書き込み中の強制終了
 
-[停止・復旧試験](../../probes/windows_recovery/README-ja.md)は、書き込み途中の位置を特定できるように、複製したソースだけに停止点を入れてビルドする。試験中に自分で起動した子プロセスだけを終了した。配布用の実行ファイルには停止点を含めていない。
+[停止・復旧試験](../../devtools/windows_recovery/README-ja.md)は、書き込み途中の位置を特定できるように、複製したソースだけに停止点を入れてビルドする。試験中に自分で起動した子プロセスだけを終了した。配布用の実行ファイルには停止点を含めていない。
 
 **rc3 のソースで停止点を入れた96件すべて合格。** 1,764回の子プロセス起動で、原本の全バイト、実体ID、更新時刻、履歴データベースの整合性、重複記録、送信可否を調べた。リネーム後の取り下げ16件もこの件数に含む。
 
@@ -99,12 +99,12 @@ cargo build --release --locked
 
 GCS のテストでは [fake-gcs-server v1.56.1](https://github.com/fsouza/fake-gcs-server/releases/tag/v1.56.1) の実行ファイルを `--server` で指定する。以下は `target\tools` に置いた場合の例。
 
-停止試験には [Windows での停止・復旧試験](../../probes/windows_recovery/README-ja.md)の手順を使う。下の `--check` は停止位置と試験条件の検査だけを行う。
+停止試験には [Windows での停止・復旧試験](../../devtools/windows_recovery/README-ja.md)の手順を使う。下の `--check` は停止位置と試験条件の検査だけを行う。
 
 ```powershell
-cargo run --locked --manifest-path probes/Cargo.toml -- live-gcs .\target\release\kakikake.exe --server .\target\tools\fake-gcs-server.exe
-cargo run --locked --manifest-path probes/Cargo.toml -- live-gcs-recovery .\target\release\kakikake.exe --server .\target\tools\fake-gcs-server.exe
-cargo run --locked --manifest-path probes/Cargo.toml -- windows-recovery --source . --check
+cargo run --locked --manifest-path devtools/Cargo.toml -- live-gcs .\target\release\kakikake.exe --server .\target\tools\fake-gcs-server.exe
+cargo run --locked --manifest-path devtools/Cargo.toml -- live-gcs-recovery .\target\release\kakikake.exe --server .\target\tools\fake-gcs-server.exe
+cargo run --locked --manifest-path devtools/Cargo.toml -- windows-recovery --source . --check
 ```
 
 GitHub 実通信は通常のテストには含めていない。再実施には、書き込みが許可された専用の非公開リポジトリと[参加手順](../guide/sync-ja.md#github-で同期する)を使う。

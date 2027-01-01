@@ -16,7 +16,7 @@ use clap::{Parser, Subcommand};
 use std::path::{Path, PathBuf};
 
 #[derive(Parser)]
-#[command(about = "Kakikake release tools and isolated CLI tests")]
+#[command(about = "Build Kakikake, package and verify releases, and run isolated CLI tests")]
 struct Args {
     #[command(subcommand)]
     command: Task,

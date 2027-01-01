@@ -9,8 +9,8 @@ Use local NTFS on Windows, the Rust toolchain specified by the repository and MS
 Start PowerShell at the root of a trusted checkout. Use a dedicated local test directory. Avoid network drives and reparse points.
 
 ```powershell
-cargo build --locked --manifest-path probes/Cargo.toml
-$tool = ".\probes\target\debug\kakikake-probes.exe"
+cargo build --locked --manifest-path devtools/Cargo.toml
+$tool = ".\devtools\target\debug\kakikake-devtools.exe"
 $work = (New-Item -ItemType Directory -Force -Path .\target\recovery).FullName
 $probe = @("windows-recovery", "--source", ".", "--work", $work)
 & $tool @probe --check
@@ -92,8 +92,8 @@ These tests cover forced process termination. Power loss, disk failure, actual r
 [The output interruption test](../src/windows/recovery/output.rs) checks 100 cases at 28 stop sites during export, backup, restore, and rescue, release or disposal of quarantined edits. Checks cover partial files, incomplete markers, uncommitted keys, retries at the same destination and preservation of original records. Each case uses its own local Git remote.
 
 ```powershell
-cargo run --locked --manifest-path probes/Cargo.toml -- output-interruption --check
-cargo run --locked --manifest-path probes/Cargo.toml -- output-interruption --run
+cargo run --locked --manifest-path devtools/Cargo.toml -- output-interruption --check
+cargo run --locked --manifest-path devtools/Cargo.toml -- output-interruption --run
 ```
 
 `--check` validates the stop sites. `--run` creates a fresh workspace under `target/output-checks/` and builds separate normal and interruptible executables.

@@ -20,6 +20,7 @@ use super::{Access, CryptoError, Kind, Result};
 
 #[path = "acl.rs"]
 mod acl;
+pub(crate) use acl::check_file_owner;
 #[path = "dpapi.rs"]
 mod dpapi;
 pub(super) use dpapi::{FORMAT, protect, unprotect};

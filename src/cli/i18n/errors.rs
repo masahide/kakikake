@@ -1,4 +1,12 @@
 messages! {
+    confirm_uninstall {
+        ja: "対話端末で kakikake uninstall を実行してください。確認を省くには --force を指定します。",
+        en: "Run kakikake uninstall in a terminal or use --force to skip confirmation.",
+    }
+    foreground_watch {
+        ja: "手動で起動した watch が動いています。該当フォルダで kakikake watch stop を実行してからやり直してください。",
+        en: "A foreground watch is running. Run kakikake watch stop in that folder and try again.",
+    }
     invalid_language {
         ja: "表示言語は --lang ja または --lang en で一度だけ指定してください。",
         en: "Specify the display language once with --lang en or --lang ja.",

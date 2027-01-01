@@ -21,5 +21,5 @@ Kakikake  ファイルの変更を記録し、以前のバージョンを開く
   search <キーワード>   メモを検索する（過去のバージョンも含めるには --history）
   show <バージョンID>   指定したバージョンを開く
 
-追記は add、バックアップは backup、復元は restore を使います。
-詳しい使い方は kakikake <コマンド> --help で確認できます。
+追記は add、バックアップは backup、復元は restore。詳しくは kakikake <コマンド> --help。
+バージョン確認は kakikake --version、本体だけを削除するには kakikake uninstall。

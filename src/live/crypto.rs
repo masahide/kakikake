@@ -17,6 +17,8 @@ mod platform;
 #[path = "crypto/windows.rs"]
 mod platform;
 
+#[cfg(windows)]
+pub(crate) use platform::check_file_owner;
 pub use platform::{check_private_dir, create_private_dir};
 
 const ENVELOPE: &[u8; 4] = b"KKG1";

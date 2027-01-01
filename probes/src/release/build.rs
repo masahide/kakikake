@@ -250,6 +250,24 @@ pub fn build(triple: &str) -> Result<()> {
             .success(),
         "cargo fetch"
     );
+    let binary = root()
+        .join("target")
+        .join(triple)
+        .join("release")
+        .join(target.exe);
+    // Exercise a real version change without any dependency on older releases.
+    // The trial binary stays in the private build input, never in the release.
+    let mut trial = cargo();
+    environment(&mut trial, triple)?;
+    ensure!(
+        trial
+            .env("KAKIKAKE_RELEASE", "v0.0.0-0")
+            .args(["build", "--release", "--frozen", "--target", triple])
+            .status()?
+            .success(),
+        "build upgrade fixture"
+    );
+    let baseline = fs::read(&binary)?;
     for action in ["build", "test"] {
         let mut cmd = cargo();
         environment(&mut cmd, triple)?;
@@ -260,11 +278,12 @@ pub fn build(triple: &str) -> Result<()> {
             "cargo {action}"
         );
     }
-    let binary = root()
-        .join("target")
-        .join(triple)
-        .join("release")
-        .join(target.exe);
+    let version = Command::new(&binary).arg("--version").output()?;
+    ensure!(
+        version.status.success()
+            && String::from_utf8(version.stdout)?.trim() == format!("kakikake {}", source.version),
+        "wrong embedded version"
+    );
     ensure!(
         Command::new(&binary)
             .arg("--help")
@@ -274,6 +293,10 @@ pub fn build(triple: &str) -> Result<()> {
         "CLI help"
     );
     let data = fs::read(binary)?;
+    ensure!(
+        data != baseline,
+        "upgrade fixture must differ from the release"
+    );
     target.check_binary(&data)?;
     check_paths(&data)?;
     let record = Build {
@@ -283,6 +306,7 @@ pub fn build(triple: &str) -> Result<()> {
         dependencies: dependencies(triple)?,
     };
     fs::create_dir(&stage)?;
+    write_new(&stage.join(format!("trial-{}", target.exe)), &baseline)?;
     write_new(&stage.join(target.exe), &data)?;
     write_new(&stage.join("build.json"), &serde_json::to_vec(&record)?)?;
     println!("{}  {}", record.sha256, target.exe);

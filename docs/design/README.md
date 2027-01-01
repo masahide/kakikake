@@ -9,7 +9,7 @@ The [architecture diagrams](./design.md) follow a note as you record it on one d
 - The [concept](./concept.md) explains how a single recorded line can help you pick up a task again.
 - The [user specification](./user-spec.md) and [CLI specification](./cli-spec.md) cover workflows, JSON formats, exit codes and acceptance criteria.
 - [Recording and disclosure](./secret-access.md) describes access to original files and the conditions for displaying and sharing detected information.
-- The [release and installation proposal](./release-lifecycle.md) covers publishing, installation, upgrades and removal.
+- The [release and installation design](./release-lifecycle.md) covers publishing, installation, upgrades and removal.
 
 ## Implementation
 

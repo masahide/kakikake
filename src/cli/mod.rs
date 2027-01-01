@@ -19,6 +19,8 @@ pub struct Output {
 #[derive(Parser)]
 #[command(name = "kakikake", disable_help_subcommand = true)]
 struct Cli {
+    #[arg(long, short = 'V')]
+    version: bool,
     #[arg(long, global = true)]
     json: bool,
     #[arg(long, global = true, value_enum)]
@@ -31,6 +33,15 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    Uninstall {
+        #[arg(long)]
+        force: bool,
+    },
+    #[command(hide = true)]
+    SelfInstall {
+        #[arg(long)]
+        sha256: String,
+    },
     Setup(Box<live::Guided>),
     Vault(live::Setup),
     Restore(live::Restore),
@@ -131,6 +142,12 @@ fn dispatch(args: Vec<OsString>, served: Option<live::Served<'_>>, default: Lang
             // clap の診断には入力した検索語やパスが含まれるので、固定文で返す。
             Err(_) => return live::Error::Invalid.output(name, json),
         };
+        if cli.version {
+            if cli.command.is_some() || cli.vault.is_some() || served.is_some() {
+                return live::Error::Invalid.output(name, json);
+            }
+            return live::lifecycle::version(json);
+        }
         let Some(command) = cli.command else {
             return live::help(name, cli.json);
         };
@@ -157,6 +174,8 @@ fn command_name<'a>(mut args: impl Iterator<Item = &'a std::ffi::OsStr>) -> &'st
             Some("status") => return "status",
             Some("vault") => return "vault",
             Some("setup") => return "setup",
+            Some("uninstall") => return "uninstall",
+            Some("self-install") => return "self-install",
             Some("restore") => return "restore",
             Some("backup") => return "backup",
             Some("watch") => return "watch",

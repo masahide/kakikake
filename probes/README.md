@@ -15,8 +15,8 @@ Append `--help` to a subcommand to see its arguments on the current OS. See [bui
 
 A manual run of the [GitHub Actions workflow](../.github/workflows/release.yml) builds all three packages without publishing. To reproduce it locally, use the same commit, Rust version and `KAKIKAKE_RELEASE` environment variable, such as `v0.2.0-preview.1`, throughout.
 
-1. Run the native build on each OS. Replace `TARGET` with the value below. The tool builds and tests the CLI, checks its help output and writes the executable and `build.json` to `target/release-input/`.
-2. Collect the results under `target/release-builds/build-TARGET/`. Each directory should directly contain its executable and `build.json`.
+1. Run the native build on each OS. Replace `TARGET` with the value below. The tool builds and tests the CLI, checks its help output and writes the executable, `build.json` and an upgrade fixture named `trial-kakikake` (with `.exe` on Windows) to `target/release-input/`.
+2. Collect the results under `target/release-builds/build-TARGET/`. The fixture stays out of the release archives.
 3. On Linux, install `rust-src`, fetch the locked dependencies and package the release. The build and packaging steps each require a fresh output directory. They refuse to overwrite `target/release-input/` and `target/dist/` respectively.
 
 | Platform | `TARGET` |
@@ -36,9 +36,9 @@ cargo test --locked --manifest-path probes/Cargo.toml -- --include-ignored
 cargo run --locked --manifest-path probes/Cargo.toml -- package-release
 ```
 
-`--include-ignored` also exercises license collection from the product dependencies and standard library. `package-release` checks the inputs, generates three archives, four installation and removal scripts, and `SHA256SUMS`, then verifies the files on disk. Use `--inputs` and `--output` to override the directories. This command never creates a tag or publishes files.
+`--include-ignored` also exercises license collection from the product dependencies and standard library. `package-release` checks the inputs, generates three archives, two install scripts, and `SHA256SUMS`, then verifies the files on disk. Use `--inputs` and `--output` to override the directories. This command never creates a tag or publishes files.
 
-Use `verify` to check the eight downloads. For installation and removal tests in a temporary environment, use `unix-install` on Unix or [windows_install.ps1](./windows_install.ps1) on Windows. See [release verification](../docs/development/release-validation.md) for examples and the source of the expected digest.
+Use `verify` to check the six downloads and `test-install` on any of the three platforms to exercise the installer in isolation. See [release verification](../docs/development/release-validation.md) for examples and the source of the expected digest.
 
 ## Test a compiled CLI
 

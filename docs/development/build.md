@@ -39,32 +39,29 @@ Use the standard Markdown filename for English and append `-ja` before `.md` for
 
 ## Package a release with GitHub Actions
 
-[Build and release](https://github.com/masahide/kakikake/actions/workflows/release.yml) builds and tests on Windows x64, Apple Silicon Mac and Linux x86_64. Once all three succeed, the workflow creates and [verifies](./release-validation.md) eight files consisting of three archives, four install and uninstall scripts, and `SHA256SUMS`.
+### Publish a release or prerelease
 
-### Publish by pushing a tag
+1. Check **Build and test** on the pull request for Windows x64, Apple Silicon Mac and Linux x86_64. Merge the reviewed changes into `main`. Merging does not publish.
+2. Open [Publish in Actions](https://github.com/masahide/kakikake/actions/workflows/publish.yml), select **Run workflow**, choose `main` and enter a new version such as `v1.2.3`. Use a suffix such as `v1.2.3-preview.1` for a prerelease.
 
-Before a stable release, verify the preceding stable distribution and add its row to `probes/src/release/previous.txt` if missing. Columns are the tag followed by lowercase SHA-256 digests of the Windows executable, notices, Japanese guide, English guide (`-` if absent), Linux archive and executable, then Mac archive and executable. All four generated scripts use this list to verify earlier installations.
-
-Create a new tag on the commit to publish and push the tag. For example, to release `v0.2.0` from the current commit, run
+You can also do step 2 with GitHub CLI using the same [Publish workflow](../../.github/workflows/publish.yml).
 
 ```sh
-git tag v0.2.0
-git push origin refs/tags/v0.2.0
+gh workflow run publish.yml --ref main -f version=v1.2.3
 ```
 
-Once verification succeeds, the workflow attaches the eight files to a [GitHub Release](https://github.com/masahide/kakikake/releases) with the same tag. Publication stops if the tag changes during the build.
+The workflow builds the selected commit and exercises installation, upgrade and removal on all three platforms. After the checks pass it creates the tag and attaches three archives, `install.ps1`, `install.sh` and `SHA256SUMS` to a draft. The [publisher](../../.github/scripts/publish.py) rechecks the tag and each asset digest before publishing and links the result in the run summary. Only a newer stable release updates `latest`.
 
-- A stable version such as `v0.2.0` updates the `latest` release used in the [installation instructions](../../README.md#install) if it is the first stable version or newer than the current one.
-- A tag with a hyphen and a suffix, such as `v0.2.0-preview.1`, creates a prerelease and leaves `latest` unchanged.
+After an interruption, choose **Re-run failed jobs** on the same run. Existing assets are reused only if their hashes match. A moved tag or conflicting asset stops publication. Publish corrections under a new version.
 
 ### Test without publishing
 
-Choose **Run workflow** and specify the branch and version. Manual runs create no tag or release. Download `kakikake-<version>` from **Artifacts** within seven days. The archive URLs in generated installers become available when that version is published.
+Run [Build and test](https://github.com/masahide/kakikake/actions/workflows/release.yml) manually with a branch and version. It runs the same checks without creating tags or releases. Download `kakikake-<version>` from **Artifacts** for seven days. Use the [offline installation test](./release-validation.md) for unpublished versions.
 
 ## Packaging tools and additional tests
 
 The [Rust release tools and CLI tests](../../probes/README.md) have their own `Cargo.toml` and `Cargo.lock`, separate from the application.
 
 - The [workflow](../../.github/workflows/release.yml) tests the tools and [builds the CLI](../../probes/src/release/build.rs) on each OS, then [packages all three builds](../../probes/src/release/mod.rs) on Linux.
-- [Release verification](./release-validation.md) checks the eight downloaded files and tests installation on each platform.
+- [Release verification](./release-validation.md) checks the six downloaded files and tests installation on each platform.
 - [Local GCS tests in Japanese](./live-validation.md#回帰試験の実行) use `live-gcs`, `live-gcs-recovery` and `fake-gcs-server`.

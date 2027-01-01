@@ -75,6 +75,28 @@ fn upgrade_filters_by_executable_and_refuses_a_replaced_session() {
     assert_eq!(pc.detached(&list, 0)["items"], serde_json::json!([]));
 }
 
+#[test]
+fn upgrade_leaves_foreground_watch_running() {
+    let tmp = tempfile::tempdir().unwrap();
+    let pc = Pc::local(&tmp);
+    pc.local_init(&[], 0);
+    let mut child = pc
+        .command()
+        .arg("--vault")
+        .arg(&pc.root)
+        .args(["watch", "run"])
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let guard = Watch(&pc);
+    eventually(|| pc.run(&["watch", "status"])["running"] == true);
+    let list = ["watch", "upgrade-list", env!("CARGO_BIN_EXE_kakikake")];
+    assert_eq!(pc.detached(&list, 6)["error"]["code"], "conflict");
+    assert_eq!(pc.run(&["watch", "status"])["running"], true);
+    drop(guard);
+    assert!(child.wait().unwrap().success());
+}
+
 fn eventually(mut predicate: impl FnMut() -> bool) {
     let start = Instant::now();
     while !predicate() {
@@ -335,6 +357,8 @@ fn stopping_during_launch_never_reports_an_idle_service() {
             .unwrap();
         lease.try_lock().unwrap();
         pc.fails(&["watch", "stop"], "", 1, "io_error");
+        let list = ["watch", "upgrade-list", env!("CARGO_BIN_EXE_kakikake")];
+        assert_eq!(pc.detached(&list, 1)["error"]["code"], "io_error");
         drop(lease);
     }
     assert_eq!(pc.run(&["watch", "stop"])["running"], false);

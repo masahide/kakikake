@@ -90,6 +90,15 @@ pub(super) fn with_attributes<T>(
 }
 
 pub(super) fn check(file: &File, directory: bool) -> Result<()> {
+    check_security(file, Some(directory))
+}
+
+// The installed command inherits the bin directory's ACL. It is not a key.
+pub(crate) fn check_file_owner(file: &File) -> Result<()> {
+    check_security(file, None)
+}
+
+fn check_security(file: &File, private: Option<bool>) -> Result<()> {
     current_user(|sid| {
         let mut descriptor = null_mut();
         let mut owner = null_mut();
@@ -111,6 +120,19 @@ pub(super) fn check(file: &File, directory: bool) -> Result<()> {
         if status != ERROR_SUCCESS {
             return Err(CryptoError::Locked);
         }
+        let Some(directory) = private else {
+            // SAFETY: owner and descriptor were returned by GetSecurityInfo.
+            let owned = unsafe {
+                let owned = !owner.is_null() && EqualSid(owner, sid) != 0;
+                LocalFree(descriptor);
+                owned
+            };
+            return if owned {
+                Ok(())
+            } else {
+                Err(CryptoError::Locked)
+            };
+        };
         let mut ace = null_mut();
         let mut control = 0;
         let mut revision = 0;

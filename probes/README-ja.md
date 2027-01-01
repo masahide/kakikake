@@ -15,8 +15,8 @@ cargo run --locked --manifest-path probes/Cargo.toml -- --help
 
 [GitHub Actions](../.github/workflows/release.yml) の手動実行では公開せずに3環境分をまとめて作れます。手元で再現する場合は、同じコミット、Rust のバージョン、環境変数 `KAKIKAKE_RELEASE`（例 `v0.2.0-preview.1`）を全工程で使います。
 
-1. 各 OS で下記の `TARGET` を対象の値に置き換えて実行します。本体をビルドしてテストとヘルプの起動を確認し、`target/release-input/` に実行ファイルと `build.json` を作ります。
-2. 3環境の出力をそれぞれ `target/release-builds/build-TARGET/` に置きます。各フォルダに実行ファイルと `build.json` が直接入る形です。
+1. 各 OS で下記の `TARGET` を対象の値に置き換えて実行します。本体をビルドしてテストとヘルプの起動を確認し、`target/release-input/` に配布用の実行ファイル、`build.json`、更新試験専用の `trial-kakikake`（Windows では `.exe` 付き）を作ります。
+2. 3環境の出力をそれぞれ `target/release-builds/build-TARGET/` に置きます。試験用の本体は配布アーカイブには入りません。
 3. Linux で `rust-src` と本体の依存パッケージを用意し、配布物を作ります。出力先の `target/release-input/` と `target/dist/` は各工程で新規作成します。既存の出力は上書きしません。
 
 | 環境 | `TARGET` |
@@ -36,9 +36,9 @@ cargo test --locked --manifest-path probes/Cargo.toml -- --include-ignored
 cargo run --locked --manifest-path probes/Cargo.toml -- package-release
 ```
 
-`--include-ignored` は実際の依存パッケージと標準ライブラリからライセンス表示を作るテストも実行します。`package-release` は入力を照合し、3アーカイブ、インストール・削除用の4スクリプト、`SHA256SUMS` を作って読み戻します。`--inputs` と `--output` で別の場所も指定できます。タグの作成や公開は行いません。
+`--include-ignored` は実際の依存パッケージと標準ライブラリからライセンス表示を作るテストも実行します。`package-release` は入力を照合し、3アーカイブ、インストール用スクリプト2本、`SHA256SUMS` を作って読み戻します。`--inputs` と `--output` で別の場所も指定できます。タグの作成や公開は行いません。
 
-ダウンロードした8ファイルの照合には `verify`、一時環境での導入と削除には Unix で `unix-install`、Windows で [windows_install.ps1](./windows_install.ps1) を使います。ハッシュの入手元と実行例は[配布ファイルの検証](../docs/development/release-validation-ja.md)にあります。
+ダウンロードした6ファイルの照合には `verify`、一時環境での導入・更新・削除には全 OS 共通の `test-install` を使います。ハッシュの入手元と実行例は[配布ファイルの検証](../docs/development/release-validation-ja.md)にあります。
 
 ## ビルド済み CLI で試験する
 

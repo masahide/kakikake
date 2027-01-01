@@ -22,7 +22,7 @@ Use fresh working and data folders for development builds. Install the same buil
 
 - Use a local folder you control and keep a separate backup of your originals. Avoid links, other automatic sync services on the same folder and moving the folder after registration. In WSL, work outside `/mnt/c`.
 - The maximum size is 16 MiB per file. Full-text search supports UTF-8 files with the extensions `txt md markdown mdown org rst adoc text csv tsv log json yaml yml`. You can search images and PDFs by name.
-- Kakikake skips files and folders whose names start with a dot, including `.git`, `.DS_Store`, `.Spotlight-V100`, `.Trashes` and `.venv`. It also skips files whose names start or end with `~`.
+- Kakikake skips files and folders whose names start with a dot by default, including `.git`, `.DS_Store`, `.Spotlight-V100`, `.Trashes` and `.venv`. In development builds, you can opt in to [`.vscode` and `.kakikakeignore`](./README.md#exclude-files-from-recording). Kakikake also skips files whose names start or end with `~`.
 - Development builds also skip `__MACOSX`, `$RECYCLE.BIN`, `System Volume Information`, `node_modules` and `__pycache__` folders, plus `Thumbs.db`, `ehthumbs.db` and `desktop.ini` at any depth. Add your own rules in [`.kakikakeignore`](./README.md#exclude-files-from-recording).
 - Kakikake can record only what it reads after a save. Unsaved typing and intermediate versions between rapid saves may be missing. If a save fails, keep the editor open, stop automatic recording and save a copy under a different name.
 - A new document at the same path can sync as a change to the old document. To keep their histories separate or review the change before sending, [hold replacements](./sync.md#hold-replacements-for-specific-locations) in advance.

@@ -168,6 +168,9 @@ impl Vault {
             _ => return self.cancel(req, Error::Stale),
         };
         let bytes = self.bytes(h)?;
+        if let Err(e) = super::ignore::Rules::validate_file(&h.path, &bytes) {
+            return self.cancel(req, e);
+        }
         if scan::detect(&h.path, &bytes).is_some() || scan::detect(&h.path, &expected).is_some() {
             return self.cancel(req, Error::Withheld);
         }

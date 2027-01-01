@@ -238,7 +238,11 @@ pub fn run(root: &Path, options: Replacement, json: bool, gap: &AtomicBool) -> R
     if scan::detect_text(&path).is_some() {
         return Err(Error::Withheld);
     }
-    if path.split('/').any(|p| p.starts_with('.')) || (!folder && !scan::supported(&path)) {
+    if !(if folder {
+        scan::supported_directory(&path)
+    } else {
+        scan::supported(&path)
+    }) {
         return Err(Error::Scope);
     }
     // ファイル作成前にも設定できる。改名・削除後もルールは指定した場所に残す。

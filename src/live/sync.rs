@@ -7,6 +7,7 @@ use super::{
     Error, Result,
     crypto::Key,
     error::success,
+    ignore,
     ledger::{self, Vault},
     model::*,
     resolve, scan,
@@ -15,7 +16,7 @@ use super::{
 use crate::cli::i18n::{common, sync as msg};
 use catalog::Catalog;
 use serde_json::json;
-use std::{path::Path, sync::atomic::AtomicBool, time::Duration};
+use std::{collections::BTreeSet, path::Path, sync::atomic::AtomicBool, time::Duration};
 pub(super) use transfer::rewrite;
 
 #[derive(clap::Args)]
@@ -296,7 +297,31 @@ impl Cycle<'_> {
             changed = false;
         }
         if let Some(ref head) = current {
-            transfer::receive(root, self.backend, &c, head, &mut stats.received)?;
+            if self.initial == Some(true) && Vault::open(root)?.state.ignore.needs_shared_file() {
+                // 空の参加先では、共有されたルールをほかのファイルより先に反映する。
+                let files = c
+                    .entries
+                    .iter()
+                    .filter(|entry| entry.h.path == ignore::FILE)
+                    .map(|entry| entry.h.file.as_str())
+                    .collect::<BTreeSet<_>>();
+                if !files.is_empty() {
+                    transfer::receive(
+                        root,
+                        self.backend,
+                        &c,
+                        head,
+                        Some(&files),
+                        &mut stats.received,
+                    )?;
+                    let mut v = Vault::open(root)?;
+                    let mut rules = Stats::default();
+                    apply::run(&mut v, &mut rules, true)?;
+                    stats.applied += rules.applied;
+                    v.save()?;
+                }
+            }
+            transfer::receive(root, self.backend, &c, head, None, &mut stats.received)?;
         }
         {
             let v = Vault::open(root)?;
@@ -324,7 +349,7 @@ impl Cycle<'_> {
         transfer::cancel_unused(root, self.backend, &c)?;
         let mut v = Vault::open(root)?;
         v.recover()?;
-        apply::run(&mut v, stats)?;
+        apply::run(&mut v, stats, false)?;
         super::retention::apply_pending(&mut v)?;
         stats.unsent = Unsent::from_state(&v.state);
         v.state.initializing = None;

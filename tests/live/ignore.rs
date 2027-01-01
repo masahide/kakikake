@@ -67,6 +67,84 @@ fn defaults_and_local_patterns_apply_before_initial_import() {
 }
 
 #[test]
+fn vscode_can_sync_when_each_device_enables_it() {
+    const SETTINGS: &str = ".vscode/settings.json";
+    const RULE: &str = "!/.vscode/\n";
+    let f = Fixture::new();
+    let a = f.init();
+    write(&a, SETTINGS, r#"{"files.eol":"\n"}"#);
+    write(&a, ".vscode/.hidden.json", "{}");
+    write(&a, ".vscode/project.code-workspace", "{}");
+    write(&a, "sub/.vscode/settings.json", "{}");
+    assert_eq!(a.run(&["scan"])["recorded"], 0);
+    write(&a, ".kakikakeignore", RULE);
+    assert_eq!(a.run(&["scan"])["recorded"], 1);
+    assert_eq!(a.run(&["sync"])["sent"], 1);
+
+    let b = f.pc("事前に設定した端末");
+    write(&b, ".kakikakeignore", RULE);
+    b.register(&f, "join", &[], 0);
+    assert_eq!(
+        fs::read(a.root.join(SETTINGS)).unwrap(),
+        fs::read(b.root.join(SETTINGS)).unwrap()
+    );
+    assert_eq!(b.ids(), a.ids());
+
+    let c = f.join("あとから設定する端末");
+    assert!(!c.root.join(SETTINGS).exists());
+    assert!(!c.root.join(".kakikakeignore").exists());
+    write(&c, ".kakikakeignore", RULE);
+    assert_eq!(c.run(&["sync"])["applied"], 1);
+    assert_eq!(c.ids(), a.ids());
+}
+
+#[test]
+fn syncing_the_rules_file_is_a_per_device_choice() {
+    const RULES: &str = ".kakikakeignore";
+    const SETTINGS: &str = ".vscode/settings.json";
+    const SHARED: &str = "!/.vscode/\n/private/\n";
+    const UPDATED: &str = "!/.vscode/\n/private/\n/drafts/\n";
+
+    let f = Fixture::new();
+    let a = f.pc("共有元");
+    write(&a, RULES, "!/.vscode/\n");
+    write(&a, SETTINGS, "{}");
+    write(&a, "private/old.md", "以前の同期対象");
+    a.register(&f, "init", &["--sync-ignore", "--include-existing"], 0);
+    assert_eq!(a.ids().len(), 3);
+    write(&a, RULES, SHARED);
+    assert_eq!(a.run(&["sync"])["sent"], 1);
+
+    let b = f.pc("設定も受信する端末");
+    b.register(&f, "join", &["--sync-ignore"], 0);
+    assert_eq!(fs::read_to_string(b.root.join(RULES)).unwrap(), SHARED);
+    assert!(b.root.join(SETTINGS).is_file());
+    assert!(!b.root.join("private/old.md").exists());
+    assert_eq!(b.ids().len(), 3);
+
+    let c = f.join("設定は自分で管理する端末");
+    assert!(!c.root.join(RULES).exists());
+    assert_eq!(c.ids().len(), 1);
+    assert_eq!(
+        c.confirm(&["vault", "scope", "--sync-ignore"])["ignore"]["sync_file"],
+        true
+    );
+    c.run(&["sync"]);
+    assert_eq!(fs::read_to_string(c.root.join(RULES)).unwrap(), SHARED);
+    assert_eq!(
+        c.confirm(&["vault", "scope", "--sync-ignore=false"])["ignore"]["sync_file"],
+        false
+    );
+
+    write(&a, RULES, UPDATED);
+    assert_eq!(a.run(&["sync"])["sent"], 1);
+    b.run(&["sync"]);
+    assert_eq!(fs::read_to_string(b.root.join(RULES)).unwrap(), UPDATED);
+    c.run(&["sync"]);
+    assert_eq!(fs::read_to_string(c.root.join(RULES)).unwrap(), SHARED);
+}
+
+#[test]
 fn later_ignore_does_not_delete_history_or_snapshot_ignored_edits() {
     let temp = tempfile::tempdir().unwrap();
     let pc = Pc::local(&temp);

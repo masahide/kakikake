@@ -25,6 +25,7 @@ fn history(path: &str, shared: bool, deleted: bool) -> State {
             remote: shared.then(|| Remote::Git("unused".into())),
             default_path: None,
             excluded: vec![],
+            sync_ignore: false,
             paused: false,
             generation: 0,
         },

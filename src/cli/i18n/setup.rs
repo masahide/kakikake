@@ -51,9 +51,17 @@ messages! {
         ja: "指定なし",
         en: "None",
     }
-    scope(path, directories, rules, excluded) {
-        ja: "デフォルトのメモ  {path}\n標準で記録しない項目  ドットで始まる名前、一時ファイル、{directories} など\n.kakikakeignore  {rules} 件のルール\n同期だけを除外（--exclude）  {excluded}\n",
-        en: "Default note  {path}\nIgnored by default  Names starting with a dot, temporary files, {directories} and others\n.kakikakeignore rules  {rules}\nExcluded from sync only (--exclude)  {excluded}\n",
+    scope(path, directories, rules, sync_ignore, excluded) {
+        ja: "デフォルトのメモ  {path}\n標準で記録しない項目  ドットで始まる名前、一時ファイル、{directories} など\n.kakikakeignore  {rules} 件のルール／ファイルの同期 {sync_ignore}\n同期だけを除外（--exclude）  {excluded}\n",
+        en: "Default note  {path}\nIgnored by default  Names starting with a dot, temporary files, {directories} and others\n.kakikakeignore  {rules} rules / file sync {sync_ignore}\nExcluded from sync only (--exclude)  {excluded}\n",
+    }
+    on {
+        ja: "有効",
+        en: "enabled",
+    }
+    off {
+        ja: "無効",
+        en: "disabled",
     }
     scope_history {
         ja: "--exclude で除外中のバージョンは、対象に戻しても自動送信しません。現在のバージョンを送るには kakikake vault scope --send-current <バージョンID> --preview を使います。\n除外前に送信したバージョンは同期先に残ります。\n",

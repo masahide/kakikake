@@ -105,7 +105,9 @@ impl Session {
                 "GitHub の同期先を再確認しています…",
                 "Rechecking the GitHub repository…",
             );
-            self.git_url = Some(github::recheck(url)?.git_url());
+            let repo = hosts::Repository::url(url)?;
+            self.repository = Some(repo.clone());
+            github::recheck(&repo)?;
         }
         let watch = watch || state.setup.as_ref().is_some_and(|intent| intent.watch);
         let mut retry = one_password::Retry {

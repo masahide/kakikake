@@ -14,6 +14,8 @@
 | macOS 27.2、Apple Silicon | arm64 の bash または zsh、curl、tar、shasum |
 | WSL Ubuntu 24.04 x86_64 | Linux 側の領域、glibc 2.39 以上、bash または zsh、curl、tar、sha256sum |
 
+GitHub 同期や 1Password を使う場合は、[端末ごとに必要なコマンドとログイン状態](../../README-ja.md#使う端末ごとに準備するもの)も確認してください。
+
 開発ビルドを試す場合は、新しい作業フォルダとデータフォルダを使ってください。同期する端末には同じビルドを入れ、専用の空の同期先で始めます。
 
 ## 記録するファイル

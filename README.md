@@ -8,15 +8,29 @@ Kakikake records the notes you save in your usual editor. Search for a line you 
 
 ## Install
 
+### Requirements on each device
+
+| Use | What you need | How to check |
+| --- | --- | --- |
+| Record on this device only | Kakikake alone | `kakikake --version` |
+| Start or join a GitHub sync | [Git](https://git-scm.com/install/) and [GitHub CLI](https://cli.github.com/) | `git --version`, `gh --version`, `gh auth status --hostname github.com` |
+| Store or retrieve a GitHub sync key in 1Password | Also set up the [1Password CLI and desktop app integration](./docs/guide/1password.md) | `op --version`, `op account list` |
+
+**Sign in on each device, including any device joining an existing sync.** If GitHub CLI is signed out, run `gh auth login --hostname github.com`. For GitHub Enterprise Server, replace `github.com` with your hostname. See [GitHub setup](./docs/guide/setup.md#choose-a-github-server).
+
+### Install Kakikake
+
 **Use the same command for a first install and every upgrade.** It installs the [latest stable release](https://github.com/masahide/kakikake/releases/latest) for your user account. To try an unreleased feature, [build from source](./docs/development/build.md).
 
-**Windows x64** · PowerShell
+**Windows x64** · 64-bit Windows PowerShell 5.1 or PowerShell 7
 
 ```powershell
 irm -UseBasicParsing https://github.com/masahide/kakikake/releases/latest/download/install.ps1 | iex
 ```
 
 **Apple Silicon Mac and Linux x86_64** · bash or zsh
+
+The installer uses `curl` and `tar`. Mac also requires `shasum`. Linux requires `sha256sum` and glibc 2.39 or later. See [supported platforms](./docs/guide/notes.md#supported-platforms-and-versions).
 
 ```sh
 curl -fsSL https://github.com/masahide/kakikake/releases/latest/download/install.sh | sh

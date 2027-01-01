@@ -3,8 +3,8 @@ Kakikake  ファイルの変更を記録し、以前のバージョンを開く
 表示言語  日本語は --lang ja、English は --lang en。環境変数 KAKIKAKE_LANG でも指定できます。
 
 はじめに   kakikake setup で対話式の設定（自動化は setup --help）
-  vault init <フォルダ> --device <端末名>  この端末で記録を始める
-  vault join                               別の端末から同期に参加する
+  GitHub の設定には git と gh、1Password には op が必要です。確認は kakikake setup doctor
+  vault init <フォルダ> --device <端末名> で記録開始、別の端末からの参加は vault join
   vault list で登録一覧、vault current で今の場所で選ばれるフォルダを確認
   無視設定、GitHub 同期、1Password（vault key-upload）は kakikake vault --help
 

@@ -14,12 +14,23 @@
 
 ## GitHub のサーバーを選ぶ
 
-GitHub.com と GitHub Enterprise Server に対応しています。社内サーバーを使う場合は、各端末で `ghe.example.com` を実際のホスト名に置き換えてログインします。
+最初の端末と参加する端末のそれぞれで [Git と GitHub CLI を準備](../../README-ja.md#使う端末ごとに準備するもの)します。`gh` は非公開リポジトリと同期ブランチの確認に、`git` は実際の送受信に使います。Git で接続できる端末でも、セットアップ時には GitHub CLI へのログインが必要です。
+
+GitHub.com では以下で確認します。GitHub Enterprise Server では `github.com` を実際のホスト名に置き換えてください。
 
 ```sh
-gh auth login --hostname ghe.example.com
-kakikake setup doctor
+git --version
+gh --version
+gh auth status --hostname github.com
 ```
+
+[ログイン状態](https://cli.github.com/manual/gh_auth_status)を確認し、未ログインのときだけ次を実行します。
+
+```sh
+gh auth login --hostname github.com
+```
+
+ログイン後は、元の `kakikake setup` または 1Password メモの `setup join` を再実行します。登録前に止まった場合、`setup resume` は不要です。
 
 確認画面の **GitHub** はリポジトリのページです。同期先を選ぶと、Kakikake はその端末の Git で送受信します。SSH と HTTPS を選ぶ質問はありません。
 
@@ -68,9 +79,18 @@ kakikake setup status "$HOME/notes" --json
 kakikake setup resume "$HOME/notes" --non-interactive --json
 ```
 
+`step` が `github` なら、登録やキーの作成をやり直す前に `error.reason` と `next_action.hint` を確認します。
+
+| `error.reason` | 対処 |
+| --- | --- |
+| `github_cli_missing` | GitHub CLI をインストールし、同じターミナルで `gh --version` を確認します。 |
+| `github_host_login_required` | 画面に表示された `gh auth login --hostname …` で対象サーバーにログインします。 |
+| `github_auth_status_unavailable` | 通信環境を確認し、`gh auth status` でログイン状態を、`gh --version` で GitHub CLI のバージョンを確認します。 |
+| `github_repository_unavailable` | ネットワークとリポジトリのアクセス権を確認します。 |
+
 初回同期の認証で止まったら、表示された `git ls-remote` を実行して、同じリポジトリを読み取れるか確認します。初回送信には書き込み権限も必要です。Git の設定を直して `setup resume` を実行すると、登録した URL と同期キーを使って続行します。
 
-`doctor` は Git の有無、GitHub の認証、1Password のアカウント取得を確認します。JSON の `status`、`step`、`next_action` と終了コードを確認します。登録済みのキーがあるときは再開時に照合します。作成の応答が失われた場合も、同じ Document があればそのまま再開できます。保管庫に対象がないと確認した場合だけ `resume` に `--op-create` を追加します。初期設定で指定した `--watch` は再開時にも適用されます。
+`kakikake setup doctor` は `git` と `gh` の有無、GitHub のログイン状態、1Password のアカウント取得を確認します。JSON の `github_cli` は `gh` の有無、`github` は有効なログインの有無、`github_hosts` はログイン済みのサーバー一覧です。JSON の `status`、`step`、`next_action` と終了コードを確認します。登録済みのキーがあるときは再開時に照合します。作成の応答が失われた場合も、同じ Document があればそのまま再開できます。保管庫に対象がないと確認した場合だけ `resume` に `--op-create` を追加します。初期設定で指定した `--watch` は再開時にも適用されます。
 
 ## テスト用の登録を退避する
 

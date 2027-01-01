@@ -36,7 +36,7 @@ kakikake vault init "$HOME/notes" --device Windows --git https://github.com/OWNE
 
 **別の端末では、1Password のメモから OS に合う1行をコピーします。** `setup init`、`vault init`、`vault key-upload` で GitHub の同期キーを新しく保存すると、Kakikake Sync の Document に Markdown のメモが付きます。
 
-1. 参加する端末で GitHub CLI と 1Password CLI を準備し、メモにあるサーバー名とリポジトリ名を確認します。
+1. 参加する端末で `git`、`gh`、`op` を[準備します](../../README-ja.md#使う端末ごとに準備するもの)。メモの同期先を確認し、GitHub.com なら `gh auth status --hostname github.com` を実行します。未ログインなら `gh auth login --hostname github.com` でログインします。社内サーバーではメモのホスト名を使います。
 2. **Windows（PowerShell）** または **Linux / macOS（bash・zsh）** の `kakikake setup join` をコピーします。接続には参加する端末の [Git と GitHub CLI の設定](./setup-ja.md#github-のサーバーを選ぶ)を使います。
 3. 保存先を確認して実行します。たとえば登録元が `C:\Users\user\my-notes` なら、参加先の候補は `"$HOME\my-notes"` または `"$HOME/my-notes"` です。両方の環境で安全に使えない名前は `notes` になります。別の場所に変更できます。自動記録を始める場合は `--watch` を追加します。
 

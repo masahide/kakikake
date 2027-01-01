@@ -14,12 +14,23 @@ If you select a registered folder, you can check its status or resume setup. **M
 
 ## Choose a GitHub server
 
-Kakikake supports GitHub.com and GitHub Enterprise Server. To use your organization’s server, replace `ghe.example.com` with its hostname and sign in on each device.
+[Install Git and GitHub CLI](../../README.md#requirements-on-each-device) on the first device and on each joining device. Setup uses `gh` to verify the private repository and sync branch. Transfers use `git`. Sign in to GitHub CLI for setup even if Git already connects successfully.
+
+Run these checks for GitHub.com. For GitHub Enterprise Server, replace `github.com` with your hostname.
 
 ```sh
-gh auth login --hostname ghe.example.com
-kakikake setup doctor
+git --version
+gh --version
+gh auth status --hostname github.com
 ```
+
+Check the [sign-in status](https://cli.github.com/manual/gh_auth_status). If you are signed out, run the following command.
+
+```sh
+gh auth login --hostname github.com
+```
+
+After signing in, repeat `kakikake setup` or the `setup join` command from 1Password. Use `setup resume` only if registration already started.
 
 The **GitHub** field shows the repository’s web page. Choose the repository once. Kakikake uses Git on this device for transfers without asking you to select HTTPS or SSH.
 
@@ -68,9 +79,18 @@ kakikake setup status "$HOME/notes" --json
 kakikake setup resume "$HOME/notes" --non-interactive --json
 ```
 
+If `step` is `github`, check `error.reason` and `next_action.hint` before changing any registration or key.
+
+| `error.reason` | What to do |
+| --- | --- |
+| `github_cli_missing` | Install GitHub CLI and check `gh --version` in the same terminal. |
+| `github_host_login_required` | Run the displayed `gh auth login --hostname …` command for your server. |
+| `github_auth_status_unavailable` | Check your connection, then run `gh auth status` and `gh --version` to check sign-in and the GitHub CLI version. |
+| `github_repository_unavailable` | Check your connection and repository permissions. |
+
 If authentication fails during the first sync, run the displayed `git ls-remote` command to check read access to the same repository. The first push also needs write access. After fixing your Git settings, run `setup resume` to continue with the saved URL and sync key.
 
-Doctor checks for Git, GitHub authentication and access to the 1Password account list. Check the exit code and the JSON fields `status`, `step` and `next_action`. Resume checks the saved key against the local registration. If the create response was lost, setup can recover using the same Document. Only pass `--op-create` to `resume` after confirming the Document is absent. Resume remembers the original `--watch` request.
+`kakikake setup doctor` checks for `git` and `gh`, GitHub sign-in and access to the 1Password account list. In JSON, `github_cli` indicates whether `gh` was found, `github` indicates a verified login and `github_hosts` lists signed-in servers. Check the exit code and the JSON fields `status`, `step` and `next_action`. Resume checks the saved key against the local registration. If the create response was lost, setup can recover using the same Document. Only pass `--op-create` to `resume` after confirming the Document is absent. Resume remembers the original `--watch` request.
 
 ## Archive a test registration
 

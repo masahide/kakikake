@@ -271,17 +271,20 @@ fn repository(plan: &mut Plan) -> Result<bool> {
         } else {
             &servers[0]
         };
-        let target = match repository_name(&plan.folder, host).and_then(|repo| {
-            if !servers.contains(&repo.host) {
-                return Err(Error::GitHubLogin);
+        let candidate = repository_name(&plan.folder, host);
+        let inspected = match &candidate {
+            Err(error) => Err(*error),
+            Ok(repo) if !servers.contains(&repo.host) => Err(Error::GitHubLogin),
+            Ok(repo) => {
+                eprintln!(
+                    "  {}  {}",
+                    text("同期先を確認しています…", "Checking repository…"),
+                    repo.web_url()
+                );
+                github::inspect_signed_in(repo)
             }
-            eprintln!(
-                "  {}  {}",
-                text("同期先を確認しています…", "Checking repository…"),
-                repo.web_url()
-            );
-            github::inspect(&repo)
-        }) {
+        };
+        let target = match inspected {
             Ok(target) => target,
             Err(
                 error @ (Error::GitHubPrivate
@@ -289,16 +292,19 @@ fn repository(plan: &mut Plan) -> Result<bool> {
                 | Error::GitHubLogin
                 | Error::Invalid),
             ) => {
-                let message = if error == Error::Invalid {
+                let message = if error == Error::GitHubLogin {
+                    login_hint(Some(candidate.as_ref().map_or(host, |r| &r.host)))
+                } else if error == Error::Invalid {
                     text(
                         "GitHub の所有者名/リポジトリ名、または URL を入力してください。",
                         "Enter a GitHub owner/repo or repository URL.",
                     )
+                    .to_owned()
                 } else {
-                    error.info().2
+                    error.info().2.to_owned()
                 };
                 let choice = choose(
-                    message,
+                    &message,
                     &[
                         text("別のリポジトリを選ぶ", "Choose another repository").into(),
                         text("キャンセル", "Cancel").into(),
@@ -513,7 +519,12 @@ pub(super) fn report(data: &Value) -> String {
         ("vault_root", "フォルダ", "Folder"),
         ("device", "端末", "Device"),
         ("github_url", "GitHub", "GitHub"),
-        ("github", "GitHub CLI", "GitHub CLI"),
+        ("github_cli", "GitHub CLI（gh）", "GitHub CLI (gh)"),
+        (
+            "github",
+            "GitHub ログイン確認済み",
+            "GitHub sign-in verified",
+        ),
         ("github_hosts", "ログイン中のサーバー", "Signed-in servers"),
         ("github_state", "同期ブランチ", "Sync branch"),
         (
@@ -588,6 +599,10 @@ pub(super) fn report(data: &Value) -> String {
         };
         out.push_str(&format!("{}  {value}\n", text(ja, en)));
     }
+    if let Some(hint) = data["github_hint"].as_str() {
+        out.push_str(hint);
+        out.push('\n');
+    }
     if let Some(saved) = data["op_note_saved"].as_bool() {
         out.push_str(&one_password::note_message(
             saved,
@@ -603,12 +618,61 @@ pub(super) fn report(data: &Value) -> String {
     out
 }
 
-pub(super) fn hint(step: &str, error: Error) -> &'static str {
+fn login_hint(host: Option<&str>) -> String {
+    let command = format!("gh auth login --hostname {}", host.unwrap_or(hosts::PUBLIC));
+    let intro = text(
+        "この端末でログインしてから、先ほどの kakikake コマンドをもう一度実行してください。",
+        "Sign in on this device, then run the same kakikake command again.",
+    );
+    if host.is_some() {
+        return format!("{intro}\n{command}");
+    }
+    let enterprise = text(
+        "社内サーバーを使う場合は github.com をそのホスト名に置き換えてください。",
+        "For GitHub Enterprise Server, replace github.com with your server's hostname.",
+    );
+    format!("{intro}\n{enterprise}\n{command}")
+}
+
+pub(super) fn hint(step: &str, error: Error, repo: Option<&hosts::Repository>) -> String {
+    match (step, error) {
+        (_, Error::GitHubLogin) => return login_hint(repo.map(|r| r.host.as_str())),
+        (_, Error::GitHubStatus) | ("github", Error::Auth) => {
+            let cmd = match repo {
+                Some(r) => format!("gh auth status --hostname {}", r.host),
+                None => "gh auth status".to_owned(),
+            };
+            return format!(
+                "{}\n{cmd}",
+                text(
+                    "通信環境と GitHub CLI のログイン状態を確認してください。",
+                    "Check your connection and GitHub CLI sign-in status.",
+                )
+            );
+        }
+        ("initial_sync" | "find_document", Error::Auth | Error::Offline) => {
+            if let Some(repo) = repo {
+                return format!(
+                    "{}\ngit ls-remote {} HEAD",
+                    text(
+                        "次のコマンドで Git から読み取れるか確認してください。送信には書き込み権限も必要です。",
+                        "Check Git read access with this command. Pushing also requires write access.",
+                    ),
+                    repo.git_url()
+                );
+            }
+        }
+        _ => {}
+    }
+    static_hint(step, error).to_owned()
+}
+
+fn static_hint(step: &str, error: Error) -> &'static str {
     match error {
-        Error::GitHubLogin => {
+        Error::GitHubCliMissing => {
             return text(
-                "gh auth login --hostname <サーバー名> でログインしてから、もう一度実行してください。",
-                "Run gh auth login --hostname <host> and try again.",
+                "https://cli.github.com/ から GitHub CLI をインストールし、gh --version で確認してください。",
+                "Install GitHub CLI from https://cli.github.com/ and check it with gh --version.",
             );
         }
         Error::GitHubRepositoryNotEmpty => {
@@ -675,8 +739,8 @@ pub(super) fn hint(step: &str, error: Error) -> &'static str {
             "Specify the sync key with --op-document.",
         ),
         "github" => text(
-            "gh auth status と非公開リポジトリを確認してください。",
-            "Check gh auth status and the private repository.",
+            "通信環境と非公開リポジトリへのアクセス権を確認してから、もう一度実行してください。",
+            "Check your connection and access to the private repository, then try again.",
         ),
         "reset" => text(
             "watch を停止し、--dry-run で確認した --vault-id と --yes を指定してください。",

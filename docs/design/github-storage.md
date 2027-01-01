@@ -56,7 +56,9 @@ ssh://git@github.com/OWNER/REPO.git
 
 対話時は [`gh auth status`](https://cli.github.com/manual/gh_auth_status) から有効なログインのホスト名だけを取得する。複数あればサーバーを先に選択する。手入力の `OWNER/REPO` は選択中のサーバー、明示コマンドの `--github OWNER/REPO` は常に GitHub.com とする。リポジトリの選択、再確認、作成では [`GH_HOST`](https://cli.github.com/manual/gh_help_environment) と API の `--hostname` に対象のホスト名を指定する。選んだリポジトリと端末間の参加コマンドにはホスト名付き URL を表示する。
 
-GitHub Enterprise Server では登録・参加と初回同期の再開時に対象ホストの GitHub CLI ログインを確認する。一覧、名前、Web ページの URL を指定した場合は、[`gh config get git_protocol --host HOST`](https://cli.github.com/manual/gh_config_get) でその端末の既定値を読む。`ssh` なら SSH、それ以外は HTTPS のクローン URL を使う。`--ssh`、SSH URL、末尾が `.git` の HTTPS URL で明示もできる。登録後の同期と再開は保存した URL を Git に渡す。別の端末への参加メモには Web ページの URL を使う。
+GitHub.com と GitHub Enterprise Server のどちらも、`setup` の新規登録・参加と初回同期の再開時に対象ホストの GitHub CLI ログインを確認する。`gh auth status --active --json hosts` の成功終了だけではログイン済みと判断しない。`--jq` で確認できたホスト名と確認失敗の印だけを受け取り、アカウント名・トークン・診断の生データを受け取らない。未インストール、未ログイン、状態確認の失敗、リポジトリ照会の失敗を区別する。[エラーごとの対処](../guide/setup-ja.md#中断したとき)を表示する。
+
+一覧、名前、Web ページの URL を指定した場合は、[`gh config get git_protocol --host HOST`](https://cli.github.com/manual/gh_config_get) でその端末の既定値を読む。`ssh` なら SSH、それ以外は HTTPS のクローン URL を使う。`--ssh`、SSH URL、末尾が `.git` の HTTPS URL で明示もできる。登録後の同期と再開は保存した URL を Git に渡す。別の端末への参加メモには Web ページの URL を使う。
 
 `git ls-remote`、`git fetch`、`git push` はシステムとユーザーの Git 設定を読む。SSH クライアントや認証ヘルパーの選択は Git が行う。通常同期で Kakikake は `gh` のログインを再確認しない。Git 自身が `gh` を認証ヘルパーに使う設定も有効。端末への入力を無効にして実行時間を制限し、認証切れや権限不足では送信待ちを保つ。
 

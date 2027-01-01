@@ -19,9 +19,11 @@ If kakikake-v1 exists, use join with the original sync key.
   kakikake setup init notes --github https://github.com/OWNER/REPO --create-private-repo --1password --include-existing --watch
   kakikake setup join notes --github https://github.com/OWNER/REPO --1password --watch
 
-Use --device <name> to override the device label. With --github, gh checks the
-private repository and Git uses this device's settings. Use --ssh to request an
-SSH URL or --git <absolute-bare-path> for local Git.
+Use --device <name> to override the device label. --github requires git and gh.
+Sign in on each device with gh auth login --hostname github.com or substitute
+your server's hostname. --1password requires op.
+Git uses this device's settings. Use --ssh to request an SSH URL or
+--git <absolute-bare-path> for local Git.
 Choose --key-file <path> or --1password. Override discovery with --op-account <id>,
 --op-vault-name <name> or --op-vault <id>, --op-document <id> (join/resume), and
 --op-exe <absolute-path>. Resume checks existing Documents first. Only use

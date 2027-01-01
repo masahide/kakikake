@@ -112,7 +112,7 @@ impl Repository {
 }
 
 fn base() -> Result<Command> {
-    let path = external::executable("gh").ok_or(Error::Offline)?;
+    let path = external::executable("gh").ok_or(Error::GitHubCliMissing)?;
     let mut cmd = Command::new(&path);
     cmd.current_dir(path.parent().ok_or(Error::Invalid)?)
         .env_remove("GH_HOST")
@@ -133,8 +133,9 @@ pub(super) fn command(host: &str, args: &[&str]) -> Result<Command> {
     Ok(cmd)
 }
 
-// gh auth status --json may exit successfully even for expired logins. Have
-// gh select just the host names so no account or token fields enter the app.
+// gh auth status --json can succeed even when a check failed. Return only
+// host names and a null marker for unverified logins. No account or token
+// fields should reach the app, even when the server returns an error.
 pub(super) fn hosts(only: Option<&str>) -> Result<Vec<String>> {
     let mut cmd = base()?;
     cmd.args([
@@ -144,7 +145,7 @@ pub(super) fn hosts(only: Option<&str>) -> Result<Vec<String>> {
         "--json",
         "hosts",
         "--jq",
-        r#"[.hosts[][] | select(.active == true and .state == "success") | .host]"#,
+        r#"[.hosts[][] | select(.active == true) | if .state == "success" then .host else null end]"#,
     ]);
     if let Some(host) = only {
         if !valid_host(host) {
@@ -152,16 +153,29 @@ pub(super) fn hosts(only: Option<&str>) -> Result<Vec<String>> {
         }
         cmd.args(["--hostname", host]);
     }
-    let bytes = external::capture(cmd, None, 64 * 1024, Error::GitHubLogin)?;
-    let mut names: Vec<String> = serde_json::from_slice(&bytes).map_err(|_| Error::GitHubLogin)?;
-    names.retain(|host| valid_host(host) && only.is_none_or(|h| host.eq_ignore_ascii_case(h)));
-    for host in &mut names {
-        host.make_ascii_lowercase();
+    let bytes = external::capture(cmd, None, 64 * 1024, Error::GitHubStatus)?;
+    let entries: Vec<Option<String>> =
+        serde_json::from_slice(&bytes).map_err(|_| Error::GitHubStatus)?;
+    let mut names = Vec::new();
+    let mut unverified = false;
+    for entry in entries {
+        let Some(mut host) = entry.filter(|host| valid_host(host)) else {
+            unverified = true;
+            continue;
+        };
+        if only.is_none_or(|h| host.eq_ignore_ascii_case(h)) {
+            host.make_ascii_lowercase();
+            names.push(host);
+        }
     }
     names.sort();
     names.dedup();
     if names.is_empty() {
-        return Err(Error::GitHubLogin);
+        return Err(if unverified {
+            Error::GitHubStatus
+        } else {
+            Error::GitHubLogin
+        });
     }
     Ok(names)
 }
@@ -169,7 +183,7 @@ pub(super) fn hosts(only: Option<&str>) -> Result<Vec<String>> {
 pub(super) fn require_login(host: &str) -> Result<()> {
     // Preserve the existing GitHub.com path for users with Git-only auth.
     if host != PUBLIC {
-        hosts(Some(host)).map_err(|_| Error::GitHubLogin)?;
+        hosts(Some(host))?;
     }
     Ok(())
 }

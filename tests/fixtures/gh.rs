@@ -7,7 +7,7 @@ fn main() -> ExitCode {
     let host = fs::read_to_string(dir.join("host")).unwrap_or_else(|_| "github.com".into());
     if args.first().is_some_and(|cmd|cmd=="auth") {
         assert_eq!(&args[..6], ["auth","status","--active","--json","hosts","--jq"]);
-        assert!(args[6].contains(".active == true") && args[6].contains(".state == \"success\""));
+        assert_eq!(args[6], r#"[.hosts[][] | select(.active == true) | if .state == "success" then .host else null end]"#);
         assert!(env::var_os("GH_HOST").is_none());
         let mut auth=fs::OpenOptions::new().create(true).append(true).open(dir.join("auth.log")).unwrap();
         if args.len()==7 {
@@ -15,6 +15,10 @@ fn main() -> ExitCode {
         } else {
             assert_eq!(&args[7..], ["--hostname",host.as_str()]);
             writeln!(auth,"{host}").unwrap();
+        }
+        if dir.join("auth-failure").exists() {
+            eprintln!("authentication diagnostic must stay private");
+            return ExitCode::FAILURE;
         }
         let hosts=fs::read_to_string(dir.join("hosts.json")).unwrap_or_else(|_|r#"["github.com"]"#.into());
         println!("{hosts}");

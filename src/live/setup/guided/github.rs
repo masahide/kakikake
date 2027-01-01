@@ -114,6 +114,9 @@ const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 fn decode(expected: &hosts::Repository, ok: bool, bytes: &[u8]) -> Result<Target> {
     let response: Value = serde_json::from_slice(bytes).map_err(|_| Error::Offline)?;
+    if !ok && (response["status"] == "401" || response["status"] == 401) {
+        return Err(Error::GitHubLogin);
+    }
     let repo = response
         .pointer("/data/repositoryOwner/repository")
         .ok_or(Error::Offline)?;
@@ -180,7 +183,13 @@ fn decode(expected: &hosts::Repository, ok: bool, bytes: &[u8]) -> Result<Target
 }
 
 pub(super) fn inspect(repo: &hosts::Repository) -> Result<Target> {
-    hosts::require_login(&repo.host)?;
+    // Both GitHub.com and Enterprise setup use gh to verify privacy.
+    // A working Git transport alone cannot perform this metadata check.
+    hosts::hosts(Some(&repo.host))?;
+    inspect_signed_in(repo)
+}
+
+pub(super) fn inspect_signed_in(repo: &hosts::Repository) -> Result<Target> {
     let (owner, name) = repo.name.split_once('/').ok_or(Error::Invalid)?;
     let cmd = hosts::command(
         &repo.host,
@@ -220,7 +229,7 @@ impl Target {
     // Revalidate the exact choice under the setup lock after the operator's
     // confirmation. A different repository at the same name is a different target.
     pub fn prepare(&self) -> Result<()> {
-        if inspect(&self.repository)? != *self {
+        if inspect_signed_in(&self.repository)? != *self {
             return Err(Error::GitHubChanged);
         }
         if self.kind == Kind::Missing {
@@ -228,7 +237,7 @@ impl Target {
                 &self.repository.host,
                 &["repo", "create", &self.repository.name, "--private"],
             )?;
-            if inspect(&self.repository)?.kind != Kind::Empty {
+            if inspect_signed_in(&self.repository)?.kind != Kind::Empty {
                 return Err(Error::GitHubChanged);
             }
         }
@@ -236,13 +245,12 @@ impl Target {
     }
 }
 
-pub(super) fn recheck(url: &str) -> Result<hosts::Repository> {
+pub(super) fn recheck(repo: &hosts::Repository) -> Result<()> {
     // A previous attempt may already have completed the first push.
-    let repo = hosts::Repository::url(url)?;
-    if inspect(&repo)?.kind == Kind::Missing {
+    if inspect(repo)?.kind == Kind::Missing {
         return Err(Error::GitHubMissing);
     }
-    Ok(repo)
+    Ok(())
 }
 
 #[cfg(test)]

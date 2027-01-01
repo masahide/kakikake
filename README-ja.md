@@ -6,15 +6,29 @@
 
 ## インストール
 
+### 使う端末ごとに準備するもの
+
+| 使い方 | 必要なもの | 確認コマンド |
+| --- | --- | --- |
+| この端末だけで記録 | Kakikake 本体のみ | `kakikake --version` |
+| GitHub で同期を始める・既存の同期に参加する | [Git](https://git-scm.com/install/) と [GitHub CLI](https://cli.github.com/) | `git --version`、`gh --version`、`gh auth status --hostname github.com` |
+| 同期キーを 1Password で保存・読み込み | 上記に加え、[1Password CLI とデスクトップアプリの連携](./docs/guide/1password-ja.md) | `op --version`、`op account list` |
+
+**別の端末から参加するときも、その端末でログインが必要です。** GitHub CLI が未ログインなら `gh auth login --hostname github.com` を実行します。社内サーバーの場合は `github.com` を実際のホスト名に置き換えます。[セットアップの確認手順](./docs/guide/setup-ja.md#github-のサーバーを選ぶ)
+
+### 本体をインストールする
+
 **初回もアップグレードも同じ1行です。** [最新の正式版](https://github.com/masahide/kakikake/releases/latest)をユーザーごとにインストールします。
 
-**Windows x64** · PowerShell
+**Windows x64** · 64 ビット版の Windows PowerShell 5.1 または PowerShell 7
 
 ```powershell
 irm -UseBasicParsing https://github.com/masahide/kakikake/releases/latest/download/install.ps1 | iex
 ```
 
-**Apple Silicon Mac・Linux x86_64** · bash / zsh
+**Apple Silicon Mac・Linux x86_64** · bash または zsh
+
+`curl` と `tar` を使います。Mac は `shasum`、Linux は `sha256sum` と glibc 2.39 以上が必要です。[対応環境](./docs/guide/notes-ja.md#対応環境とバージョン)
 
 ```sh
 curl -fsSL https://github.com/masahide/kakikake/releases/latest/download/install.sh | sh

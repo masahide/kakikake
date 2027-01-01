@@ -14,6 +14,8 @@ The [installation instructions](../../README.md#install) target the latest stabl
 | macOS 27.2 on Apple Silicon | arm64 bash or zsh, curl, tar, shasum |
 | WSL Ubuntu 24.04 x86_64 | Linux filesystem, glibc 2.39 or later, bash or zsh, curl, tar, sha256sum |
 
+For GitHub sync or 1Password, check the [commands and sign-in requirements for each device](../../README.md#requirements-on-each-device).
+
 Use fresh working and data folders for development builds. Install the same build on all devices that sync together and start with a dedicated empty remote.
 
 ## Files Kakikake records

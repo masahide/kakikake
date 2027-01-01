@@ -208,6 +208,140 @@ fn enterprise_uses_selected_host_for_private_creation_rechecks_and_join() {
 }
 
 #[test]
+fn diagnose_gh_on_the_joining_device_before_contacting_the_repo_or_one_password() {
+    let temp = tempfile::tempdir().unwrap();
+    let pc = Pc::local(&temp);
+    let dir = temp.path();
+    let join = |code: &str, reason: &str, hint: &str| {
+        let out = pc
+            .command()
+            .env("PATH", dir)
+            .args(["setup", "join"])
+            .arg(&pc.root)
+            .args([
+                "--github",
+                "https://github.com/owner/notes",
+                "--1password",
+                "--non-interactive",
+                "--json",
+            ])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(7));
+        assert!(out.stderr.is_empty());
+        let reply: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(reply["step"], "github");
+        assert_eq!(reply["status"], "blocked");
+        assert_eq!(reply["error"]["code"], code);
+        assert_eq!(reply["error"]["reason"], reason);
+        assert_eq!(reply["next_action"]["command"], "setup join");
+        assert!(
+            reply["next_action"]["hint"]
+                .as_str()
+                .unwrap()
+                .contains(hint),
+            "{reply}"
+        );
+        if code != "sync_unavailable" {
+            assert_eq!(reply["next_action"]["requires_user"], true);
+            assert_eq!(reply["error"]["retryable"], false);
+        }
+        assert!(!reply.to_string().contains("diagnostic must stay private"));
+        assert!(!reply.to_string().contains("接続回復後に再試行"));
+        assert!(!dir.join("calls").exists());
+        assert!(!pc.home.exists());
+    };
+    let doctor = |installed, hint: &str| {
+        let out = pc
+            .command()
+            .env("PATH", dir)
+            .args(["setup", "doctor", "--json"])
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        let data: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(data["github_cli"], Value::Bool(installed));
+        assert_eq!(data["github"], false);
+        assert_eq!(data["github_hosts"], json!([]));
+        assert!(data["github_hint"].as_str().unwrap().contains(hint));
+    };
+    join("gh_unavailable", "github_cli_missing", "gh --version");
+    doctor(false, "gh --version");
+    mock_cli(&temp, "gh", &BINARY);
+    fs::write(dir.join("hosts.json"), "[]").unwrap();
+    let login = "gh auth login --hostname github.com";
+    join("auth_expired", "github_host_login_required", login);
+    doctor(true, login);
+    for lang in ["en", "ja"] {
+        let out = pc
+            .command()
+            .env("PATH", dir)
+            .env("KAKIKAKE_LANG", lang)
+            .args(["setup", "init"])
+            .arg(&pc.root)
+            .args([
+                "--github",
+                "owner/notes",
+                "--create-private-repo",
+                "--key-file",
+            ])
+            .arg(dir.join("unused.key"))
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(7));
+        let message = String::from_utf8(out.stderr).unwrap();
+        assert!(message.lines().any(|line| line == login), "{message}");
+        assert!(!message.contains("sync_unavailable"));
+        assert!(!dir.join("unused.key").exists());
+        assert!(!dir.join("calls").exists());
+    }
+    // An unverified login, malformed JSON and CLI failure are inconclusive.
+    let status = "gh auth status --hostname github.com";
+    for response in ["[null]", "not-json", r#"["not/a/host"]"#] {
+        fs::write(dir.join("hosts.json"), response).unwrap();
+        join("sync_unavailable", "github_auth_status_unavailable", status);
+    }
+    fs::write(dir.join("auth-failure"), "").unwrap();
+    join("sync_unavailable", "github_auth_status_unavailable", status);
+}
+
+#[test]
+fn repository_access_failure_after_sign_in_does_not_mean_signed_out() {
+    let temp = tempfile::tempdir().unwrap();
+    mock_cli(&temp, "gh", &BINARY);
+    let pc = Pc::local(&temp);
+    let dir = temp.path();
+    for (index, (status, reason)) in [
+        (403, "github_repository_unavailable"),
+        (401, "github_host_login_required"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let response =
+            json!({"errors":[{"message":"server diagnostic must stay private"}],"status":status});
+        fs::write(dir.join(format!("{index}.json")), response.to_string()).unwrap();
+        let out = pc
+            .command()
+            .env("PATH", dir)
+            .env("KAKIKAKE_LANG", "en")
+            .args(["setup", "join"])
+            .arg(&pc.root)
+            .args(["--github", "owner/notes", "--1password", "--json"])
+            .output()
+            .unwrap();
+        let reply: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(out.status.code(), Some(7));
+        assert_eq!(reply["error"]["reason"], reason);
+        let text = reply.to_string();
+        assert_eq!(text.contains("gh auth login"), status == 401);
+        assert!(!text.contains("Sync will retry"));
+        assert!(!text.contains("diagnostic must stay private"));
+        assert!(!pc.home.exists());
+    }
+}
+
+#[test]
 fn require_exact_enterprise_login_before_registering_or_using_a_key() {
     let temp = tempfile::tempdir().unwrap();
     mock_cli(&temp, "gh", &BINARY);
@@ -239,6 +373,14 @@ fn require_exact_enterprise_login_before_registering_or_using_a_key() {
         let reply: Value = serde_json::from_slice(&out.stdout).unwrap();
         assert_eq!(out.status.code(), Some(7), "{reply}");
         assert_eq!(reply["error"]["reason"], "github_host_login_required");
+        if action == "setup" {
+            assert!(
+                reply["next_action"]["hint"]
+                    .as_str()
+                    .unwrap()
+                    .contains("gh auth login --hostname ghe.example.test")
+            );
+        }
         assert!(!key.exists());
         assert!(!dir.join("calls").exists());
     }
@@ -279,7 +421,7 @@ fn preview_is_offline_and_doctor_lists_only_valid_hosts() {
     assert!(!dir.join("auth.log").exists());
     fs::write(
         dir.join("hosts.json"),
-        r#"["github.com","GHE.example.test","not/a/host","github.com"]"#,
+        r#"["github.com",null,"GHE.example.test","not/a/host","github.com"]"#,
     )
     .unwrap();
     let out = pc
@@ -289,6 +431,8 @@ fn preview_is_offline_and_doctor_lists_only_valid_hosts() {
         .output()
         .unwrap();
     let doctor: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(doctor["github_cli"], true);
+    assert!(doctor["github_hint"].is_null());
     assert_eq!(doctor["github"], true);
     assert_eq!(
         doctor["github_hosts"],
@@ -389,6 +533,17 @@ fn git_config_drives_initial_sync_resume_and_join_on_another_device() {
             .contains("git ls-remote git@ghe.example.test:owner/notes.git HEAD")
     );
     fs::remove_file(dir.join("deny")).unwrap();
+    fs::write(dir.join("hosts.json"), "[]").unwrap();
+    let signed_out = run(&a, "resume", 7);
+    assert_eq!(signed_out["step"], "github");
+    assert_eq!(signed_out["next_action"]["command"], "setup resume");
+    assert!(
+        signed_out["next_action"]["hint"]
+            .as_str()
+            .unwrap()
+            .contains("gh auth login --hostname ghe.example.test")
+    );
+    fs::write(dir.join("hosts.json"), r#"["ghe.example.test"]"#).unwrap();
     fs::write(dir.join("protocol"), "https").unwrap();
     let resumed = run(&a, "resume", 0);
     assert_eq!(resumed["git_protocol"], "ssh");

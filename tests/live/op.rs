@@ -1,13 +1,12 @@
 //! 模擬 op の呼び出しを数え、作成された Document は各試験のメモリ内だけに置く。
-use super::support::{Fixture, Pc};
+use super::support::{Fixture, Pc, mock_cli};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
-    env, fs,
+    fs,
     io::{Read, Write},
     net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream},
     path::{Path, PathBuf},
-    process::Command,
     sync::{Arc, Mutex, OnceLock},
     thread::{self, JoinHandle},
     time::Duration,
@@ -21,20 +20,6 @@ const UNKNOWN: &str = "zzzzzzzzzzzzzzzzzzzzzzzzzz";
 
 fn path(p: &Path) -> &str {
     p.to_str().unwrap()
-}
-
-fn compile_mock() -> Vec<u8> {
-    let tmp = tempfile::tempdir().unwrap();
-    let exe = tmp.path().join(format!("op{}", env::consts::EXE_SUFFIX));
-    let result = Command::new(env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
-        .arg("--edition=2024")
-        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/op.rs"))
-        .arg("-o")
-        .arg(&exe)
-        .status()
-        .unwrap();
-    assert!(result.success());
-    fs::read(exe).unwrap()
 }
 
 #[derive(Default)]
@@ -130,14 +115,7 @@ impl Op {
     fn new() -> Self {
         static BINARY: OnceLock<Vec<u8>> = OnceLock::new();
         let dir = tempfile::tempdir().unwrap();
-        let exe = dir.path().join(format!("op{}", env::consts::EXE_SUFFIX));
-        fs::write(&exe, BINARY.get_or_init(compile_mock)).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
-            fs::set_permissions(&exe, fs::Permissions::from_mode(0o700)).unwrap();
-        }
+        let exe = mock_cli(&dir, "op", &BINARY);
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let addr = listener.local_addr().unwrap();
         let mut tag = [0; 16];

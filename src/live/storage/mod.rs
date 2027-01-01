@@ -1,6 +1,7 @@
 //! 保存先には暗号文しか渡さない。Git はツリー全体、GCS は個々のオブジェクトを条件付きで更新する。
 mod gcs;
 mod git;
+pub(super) use git::BRANCH as SYNC_BRANCH;
 
 use super::{Error, Result};
 use serde::{Deserialize, Serialize};

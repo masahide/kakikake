@@ -6,7 +6,7 @@ Run `vault init` on the first device and `vault join` on each additional device.
 
 ## Sync with GitHub
 
-Create an **empty private repository** on GitHub just for Kakikake. Make sure Git can connect to it from each device. Replace `OWNER/REPO` below with your GitHub owner and repository names.
+We recommend a dedicated **private repository**. [Guided setup](./setup.md) checks the repository and offers to start or join a sync. For the commands below, prepare the repository first and check Git access from each device. Replace `OWNER/REPO` with your GitHub owner and repository names.
 
 These steps transfer the sync key in a file. You can also [register and join using 1Password](./1password.md) or [save an existing sync key to 1Password](./1password.md#save-an-existing-sync-key).
 

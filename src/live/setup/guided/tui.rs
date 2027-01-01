@@ -176,43 +176,148 @@ pub(super) fn confirm(summary: &Value) -> Result<bool> {
     ))
 }
 
-fn repository(plan: &mut Plan, join: bool) -> Result<()> {
-    let mut choices = vec![
-        text("非公開リポジトリを選択", "Pick a private repository").into(),
-        text(
-            "所有者名/リポジトリ名 または URL を入力",
-            "Enter owner/repo or URL",
-        )
-        .into(),
-    ];
-    if !join {
-        choices.push(text("非公開リポジトリを作成", "Create a private repository").into());
-    }
-    let name = match choose("GitHub", &choices)? {
-        0 => {
-            let mut names = github::repositories(join)?;
+fn repository_name(folder: &Path) -> Result<String> {
+    let source = choose(
+        text("GitHub の同期先", "GitHub repository for sync"),
+        &[
+            text("非公開リポジトリから選ぶ", "Choose a private repository").into(),
+            text(
+                "新しい非公開リポジトリを作成",
+                "Create a private repository",
+            )
+            .into(),
+            text(
+                "所有者名/リポジトリ名 または URL を入力",
+                "Enter owner/repo or URL",
+            )
+            .into(),
+        ],
+    )?;
+    if source == 0 {
+        let mut names = github::repositories()?;
+        if !names.is_empty() {
             names.push(text("手入力…", "Enter manually…").into());
             let i = choose("GitHub", &names)?;
-            if i + 1 == names.len() {
-                input("GitHub   owner/repo", "")?
-            } else {
-                names.swap_remove(i)
+            if i + 1 < names.len() {
+                return Ok(names.swap_remove(i));
             }
         }
-        1 => input("GitHub   owner/repo", "")?,
-        _ => {
-            plan.create_private_repo = true;
-            let user = github::login()?;
-            let folder = plan
-                .folder
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("notes");
-            input("GitHub   owner/repo", &format!("{user}/kakikake-{folder}"))?
-        }
+    }
+    let default = if source == 1 {
+        let user = github::login()?;
+        let folder = folder
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("notes");
+        format!("{user}/kakikake-{folder}")
+    } else {
+        String::new()
     };
-    plan.github = Some(name);
-    Ok(())
+    input("GitHub   owner/repo", &default)
+}
+
+fn target_prompt(target: &github::Target) -> (String, &'static str) {
+    use github::Kind;
+    let start = text(
+        "このリポジトリで同期を始める",
+        "Start sync in this repository",
+    );
+    let (description, action) = match target.kind {
+        Kind::Missing => (
+            text(
+                "リポジトリが見つかりません。名前と権限を確認してください。\n作成は最後の確認後に行います。",
+                "Repository not found. Check the name and access.\nCreation will wait for final confirmation.",
+            ),
+            text(
+                "非公開で作成して同期を始める",
+                "Create a private repository and start sync",
+            ),
+        ),
+        Kind::Empty => (
+            text(
+                "空の非公開リポジトリです。",
+                "This private repository is empty.",
+            ),
+            start,
+        ),
+        Kind::EmptyCommit => (
+            text(
+                "空の初回コミットだけがあります。同期用ブランチ kakikake-v1 を作成します。\n既存のブランチは変更しません。",
+                "Only an empty initial commit exists. Sync will use a new kakikake-v1 branch.\nThe existing branch will stay unchanged.",
+            ),
+            start,
+        ),
+        Kind::WithContent => (
+            text(
+                "既存のファイルや履歴があります。同期用ブランチ kakikake-v1 を新しく作成します。\n既存のブランチとタグは変更しません。共有相手や Actions の設定を確認してください。",
+                "This repository has files or history. Sync will use a new kakikake-v1 branch.\nExisting branches and tags will stay unchanged. Check collaborators and Actions settings.",
+            ),
+            start,
+        ),
+        Kind::SyncBranch => (
+            text(
+                "同期用ブランチ kakikake-v1 が見つかりました。\nお持ちの同期キーで確認してから参加します。",
+                "Found the kakikake-v1 branch. Your existing sync key will be verified before joining.",
+            ),
+            text("既存の同期に参加する", "Join the existing sync"),
+        ),
+    };
+    (
+        format!("GitHub   {}\n\n{description}", safe(&target.name)),
+        action,
+    )
+}
+
+pub(super) fn accept_target(target: &github::Target, allow_change: bool) -> Result<bool> {
+    let (title, action) = target_prompt(target);
+    let mut choices = vec![action.into()];
+    if allow_change {
+        choices.push(text("別のリポジトリを選ぶ", "Choose another repository").into());
+    }
+    choices.push(text("キャンセル", "Cancel").into());
+    match choose(&title, &choices)? {
+        0 => Ok(true),
+        1 if allow_change => Ok(false),
+        _ => Err(Error::Confirm),
+    }
+}
+
+fn repository(plan: &mut Plan) -> Result<bool> {
+    loop {
+        let raw = repository_name(&plan.folder)?;
+        let target = match github::slug(&raw).and_then(|name| github::inspect(&name)) {
+            Ok(target) => target,
+            Err(error @ (Error::GitHubPrivate | Error::GitHubChanged | Error::Invalid)) => {
+                let message = if error == Error::Invalid {
+                    text(
+                        "GitHub の所有者名/リポジトリ名、または URL を入力してください。",
+                        "Enter a GitHub owner/repo or repository URL.",
+                    )
+                } else {
+                    error.info().2
+                };
+                let choice = choose(
+                    message,
+                    &[
+                        text("別のリポジトリを選ぶ", "Choose another repository").into(),
+                        text("キャンセル", "Cancel").into(),
+                    ],
+                )?;
+                if choice == 0 {
+                    continue;
+                }
+                return Err(Error::Confirm);
+            }
+            Err(error) => return Err(error),
+        };
+        if !accept_target(&target, true)? {
+            continue;
+        }
+        let join = target.join();
+        plan.github = Some(raw);
+        plan.selected = Some(target);
+        return Ok(join);
+    }
 }
 
 fn registered_folder() -> Result<PathBuf> {
@@ -228,16 +333,13 @@ fn registered_folder() -> Result<PathBuf> {
     Ok(roots.swap_remove(i).into())
 }
 
-pub(super) fn wizard() -> Result<Action> {
+fn manage() -> Result<Action> {
     let mode = choose(
-        text("どのように使いますか？", "How will you use Kakikake?"),
+        text("設定を管理する", "Manage settings"),
         &[
-            text("新しく同期を始める", "Start a new sync").into(),
-            text("別の端末から参加する", "Join an existing sync").into(),
-            text("この端末だけで記録する", "Record locally").into(),
+            text("登録状況を確認する", "Show registration status").into(),
             text("中断した設定を再開する", "Resume setup").into(),
             text("接続を診断する", "Check connections").into(),
-            text("登録状況を確認する", "Show registration status").into(),
             text(
                 "この端末の登録と履歴を退避する",
                 "Archive local registration and history",
@@ -245,43 +347,83 @@ pub(super) fn wizard() -> Result<Action> {
             .into(),
         ],
     )?;
-    if mode == 4 {
+    if mode == 2 {
         return Ok(Action::Doctor { op_exe: None });
     }
-    if mode >= 3 {
-        let folder = registered_folder()?;
-        return Ok(match mode {
-            5 => Action::Status { folder },
-            6 => Action::Reset {
-                folder,
-                vault_id: None,
-            },
-            _ => Action::Resume {
-                folder,
-                watch: false,
-                op_exe: None,
-                op_document: None,
-                op_create: false,
-            },
-        });
+    let folder = registered_folder()?;
+    Ok(match mode {
+        0 => Action::Status { folder },
+        1 => Action::Resume {
+            folder,
+            watch: false,
+            op_exe: None,
+            op_document: None,
+            op_create: false,
+        },
+        _ => Action::Reset {
+            folder,
+            vault_id: None,
+        },
+    })
+}
+
+pub(super) fn wizard(session: &mut Session) -> Result<Action> {
+    let mode = choose(
+        text("どのように使いますか？", "How will you use Kakikake?"),
+        &[
+            text("GitHub で同期する", "Sync with GitHub").into(),
+            text("この端末だけで記録する", "Record locally").into(),
+            text("設定を管理する", "Manage settings").into(),
+        ],
+    )?;
+    if mode == 2 {
+        return manage();
     }
     let folder = PathBuf::from(input(
         text("作業フォルダ", "Working folder"),
         &env::current_dir()?.to_string_lossy(),
     )?);
+    session.step = "registration";
+    if ledger::directory(&root_path(&folder)?)?.is_dir() {
+        let action = choose(
+            text(
+                "このフォルダはこの端末に登録済みです。",
+                "This folder is already registered on this device.",
+            ),
+            &[
+                text("登録状況を確認する", "Show registration status").into(),
+                text("中断した設定を再開する", "Resume setup").into(),
+                text("キャンセル", "Cancel").into(),
+            ],
+        )?;
+        return match action {
+            0 => Ok(Action::Status { folder }),
+            1 => Ok(Action::Resume {
+                folder,
+                watch: false,
+                op_exe: None,
+                op_document: None,
+                op_create: false,
+            }),
+            _ => Err(Error::Confirm),
+        };
+    }
     let mut plan = Plan {
         folder,
         device: Some(input(text("端末名", "Device name"), platform())?),
         ..Default::default()
     };
-    if mode < 2 {
-        repository(&mut plan, mode == 1)?;
+    let mut join = false;
+    if mode == 0 {
+        session.step = "github";
+        join = repository(&mut plan)?;
+        session.step = "options";
         plan.one_password = choose(
             text("同期キー", "Sync key"),
             &["1Password".into(), text("キーファイル", "Key file").into()],
         )? == 0;
         if !plan.one_password {
-            let question = if mode == 1 {
+            let question = if join {
                 text("同期キーのファイル", "Existing sync key file")
             } else {
                 text("新しい同期キーの保存先", "New sync key file")
@@ -293,7 +435,7 @@ pub(super) fn wizard() -> Result<Action> {
         "自動記録と同期を開始しますか？",
         "Start automatic recording and sync?",
     ))?;
-    Ok(if mode == 1 {
+    Ok(if join {
         Action::Join(plan)
     } else {
         Action::Init(plan)
@@ -308,6 +450,7 @@ pub(super) fn report(data: &Value) -> String {
         ("vault_root", "フォルダ", "Folder"),
         ("device", "端末", "Device"),
         ("github", "GitHub", "GitHub"),
+        ("github_state", "同期ブランチ", "Sync branch"),
         (
             "create_private_repo",
             "非公開リポジトリ作成",
@@ -332,6 +475,12 @@ pub(super) fn report(data: &Value) -> String {
         }
         let value = match &data[field] {
             Value::Null => continue,
+            Value::String(s) if field == "github_state" => if s == "sync_branch" {
+                text("kakikake-v1（参加）", "kakikake-v1 (join)")
+            } else {
+                text("kakikake-v1（新規作成）", "kakikake-v1 (create)")
+            }
+            .to_owned(),
             Value::String(s) if matches!(field, "status" | "operation") => match s.as_str() {
                 "planned" => text("実行予定", "Planned"),
                 "ready" => text("設定済み", "Ready"),
@@ -366,11 +515,50 @@ pub(super) fn report(data: &Value) -> String {
     out
 }
 
-pub(super) fn hint(step: &str) -> &'static str {
+pub(super) fn hint(step: &str, error: Error) -> &'static str {
+    match error {
+        Error::GitHubRepositoryNotEmpty => {
+            return text(
+                "既存のブランチとタグを保ち、kakikake-v1 を作成します。確認のうえ --yes を指定するか、別のリポジトリを選んでください。",
+                "Only the new kakikake-v1 branch will be added. Review the repository and pass --yes, or choose another repository.",
+            );
+        }
+        Error::GitHubSyncExists => {
+            return text(
+                "以前の同期キーを使って kakikake setup join で参加するか、別のリポジトリを選んでください。",
+                "Use kakikake setup join with the original sync key, or choose another repository.",
+            );
+        }
+        Error::GitHubNoSync => {
+            return text(
+                "参加先を確認してください。新しい同期は kakikake setup init で開始します。",
+                "Check the sync destination. To start a new sync, use kakikake setup init.",
+            );
+        }
+        Error::GitHubPrivate => {
+            return text(
+                "非公開リポジトリを選び直してください。公開範囲は変更していません。",
+                "Choose a private repository. Visibility has not been changed.",
+            );
+        }
+        Error::GitHubMissing => {
+            return text(
+                "名前とアクセス権を確認してください。新規作成には setup init で --create-private-repo を指定します。",
+                "Check the name and access. To create a private repository, use setup init with --create-private-repo.",
+            );
+        }
+        Error::GitHubChanged => {
+            return text(
+                "kakikake setup から同期先を選び直してください。",
+                "Run kakikake setup and select the repository again.",
+            );
+        }
+        _ => {}
+    }
     match step {
         "registration" => text(
-            "登録済みのフォルダは kakikake setup の「登録状況を確認する」から選べます。",
-            "Choose Show registration status in kakikake setup to select a registered folder.",
+            "kakikake setup の「設定を管理する」から「登録状況を確認する」を選んでください。",
+            "Choose Manage settings, then Show registration status in kakikake setup.",
         ),
         "include_existing" => text(
             "取り込む場合は --include-existing を指定してください。",

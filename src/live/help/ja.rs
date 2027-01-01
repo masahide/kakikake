@@ -12,6 +12,10 @@ pub(super) const SETUP: &str = r#"Kakikake  セットアップ
 自動化には --non-interactive --json を使います。--dry-run で予定を表示、
 --yes で最終確認を省略します。reset は端末の登録と履歴を退避します。
 
+対話形式の「GitHub で同期する」では、同期先を確認して新規開始か参加を案内します。
+既存のファイルや履歴を保ったまま初めて同期する場合、非対話の init には --yes が必要です。
+kakikake-v1 がある場合は元の同期キーで join を使います。
+
   kakikake setup init notes --github OWNER/REPO --create-private-repo --1password --include-existing --watch
   kakikake setup join notes --github OWNER/REPO --1password --watch
 
@@ -45,7 +49,7 @@ pub(super) const VAULT: &str = r#"Kakikake  作業フォルダの登録と管理
 PowerShell 7 は --shell powershell を指定します。
 記録も同期も不要な場合は、登録フォルダ直下の .kakikakeignore に UTF-8 で1行ずつ
 build/ や *.generated.json などを書きます。設定は端末ごとで、以前の履歴は残ります。
-GitHub は空の専用リポジトリを非公開で用意し、設定を確認して --private を付けます。
+GitHub は専用の非公開リポジトリを推奨します。公開範囲を確認して --private を付けます。
 --private は利用者による確認です。Git の過去のコミットには暗号文が残ります。
 試験用に URL 末尾に #trial-<小文字16進32桁> を付けたら、参加時も同じ末尾が必要です。
 ローカルのベアリポジトリは絶対パスを指定します。GCS は --gcs gs://bucket/prefix です。

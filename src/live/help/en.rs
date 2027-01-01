@@ -12,6 +12,10 @@ pub(super) const SETUP: &str = r#"Kakikake  Guided setup
 Use --non-interactive --json for automation. --dry-run previews an operation.
 --yes skips the final confirmation. Reset archives local registration and history.
 
+Choose Sync with GitHub to check the repository and start or join a sync.
+For existing files or history, unattended init requires --yes to add a branch.
+If kakikake-v1 exists, use join with the original sync key.
+
   kakikake setup init notes --github OWNER/REPO --create-private-repo --1password --include-existing --watch
   kakikake setup join notes --github OWNER/REPO --1password --watch
 
@@ -49,7 +53,7 @@ To skip both recording and sync, put patterns such as build/ or *.generated.json
 in .kakikakeignore at the root of the folder, one per line in UTF-8.
 These rules apply only on this device. Previously recorded history remains.
 
-For GitHub, create a dedicated, empty private repository. Check its visibility
+For GitHub, we recommend a dedicated private repository. Check its visibility
 before passing --private. This flag is your confirmation. Earlier Git commits
 retain encrypted data. If you append #trial-<32-lowercase-hex-digits> to the URL
 for a trial, use the same suffix when joining. For a local bare Git repository,

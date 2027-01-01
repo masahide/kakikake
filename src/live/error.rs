@@ -29,6 +29,12 @@ pub enum Error {
     Stale,
     Conflict,
     Exists,
+    GitHubRepositoryNotEmpty,
+    GitHubMissing,
+    GitHubPrivate,
+    GitHubSyncExists,
+    GitHubNoSync,
+    GitHubChanged,
     Reused,
     Busy,
     Offline,
@@ -85,6 +91,16 @@ impl Error {
             Self::Stale => (6, "stale_ref", msg::stale()),
             Self::Conflict => (6, "conflict", msg::conflict()),
             Self::Exists => (6, "already_exists", msg::exists()),
+            Self::GitHubMissing => (3, "ref_not_found", msg::github_missing()),
+            Self::GitHubPrivate => (5, "needs_input", msg::github_private()),
+            Self::GitHubSyncExists => (6, "already_exists", msg::github_sync_exists()),
+            Self::GitHubNoSync => (3, "ref_not_found", msg::github_no_sync()),
+            Self::GitHubChanged => (6, "stale_ref", msg::github_changed()),
+            Self::GitHubRepositoryNotEmpty => (
+                5,
+                "confirmation_required",
+                msg::github_repository_not_empty(),
+            ),
             Self::Reused => (6, "request_id_reused", msg::request_id_reused()),
             Self::Offline => (7, "sync_unavailable", msg::offline()),
             Self::Auth => (7, "auth_expired", msg::auth()),
@@ -120,6 +136,17 @@ impl Error {
         }
         if self == Self::Ignored {
             error["reason"] = json!("ignored_path");
+        }
+        if let Some(reason) = match self {
+            Self::GitHubMissing => Some("github_repository_missing"),
+            Self::GitHubPrivate => Some("github_private_required"),
+            Self::GitHubSyncExists => Some("github_sync_exists"),
+            Self::GitHubNoSync => Some("github_sync_missing"),
+            Self::GitHubChanged => Some("github_repository_changed"),
+            Self::GitHubRepositoryNotEmpty => Some("github_repository_not_empty"),
+            _ => None,
+        } {
+            error["reason"] = json!(reason);
         }
         if self == Self::SharedPruneChanged {
             error["reason"] = json!("shared_catalog_changed");

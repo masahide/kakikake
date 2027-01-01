@@ -11,6 +11,33 @@ use tempfile::TempDir;
 
 const BRANCH: &str = "refs/heads/kakikake-v1";
 
+// Build each fake CLI once. Each test gets its own executable and responses.
+pub fn mock_cli(dir: &TempDir, name: &str, binary: &std::sync::OnceLock<Vec<u8>>) -> PathBuf {
+    let filename = format!("{name}{}", env::consts::EXE_SUFFIX);
+    let exe = dir.path().join(&filename);
+    let bytes = binary.get_or_init(|| {
+        let tmp = tempfile::tempdir().unwrap();
+        let output = tmp.path().join(&filename);
+        let result = Command::new(env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
+            .arg("--edition=2024")
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/{name}.rs")))
+            .arg("-o")
+            .arg(&output)
+            .status()
+            .unwrap();
+        assert!(result.success());
+        fs::read(output).unwrap()
+    });
+    fs::write(&exe, bytes).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        fs::set_permissions(&exe, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    exe
+}
+
 pub fn hold_file(path: &Path, readable: bool) -> fs::File {
     #[cfg(windows)]
     {

@@ -53,6 +53,9 @@ enum Action {
 #[derive(clap::Args, Default)]
 struct Plan {
     folder: PathBuf,
+    /// Wizard-only. Keep the repository identity from the user's choice through confirmation.
+    #[arg(skip)]
+    selected: Option<github::Target>,
     #[arg(long)]
     device: Option<String>,
     #[arg(long, conflicts_with = "git")]
@@ -166,6 +169,7 @@ impl Guided {
 
 impl Session {
     fn failure(&self, error: Error, json: bool) -> Output {
+        let hint = tui::hint(self.step, error);
         let retryable = matches!(
             error,
             Error::Busy
@@ -175,14 +179,21 @@ impl Session {
                 | Error::OpUnavailable
                 | Error::Auth
         );
+        let next_command = match error {
+            _ if self.resume => "setup resume",
+            Error::GitHubSyncExists => "setup join",
+            Error::GitHubNoSync => "setup init",
+            Error::GitHubChanged => "setup",
+            _ => self.command,
+        };
         let mut out = error.output_with("setup", json, Value::Null, String::new(), |data| {
             data["status"] = json!(if self.resume { "interrupted" } else { "blocked" });
             data["step"] = json!(self.step);
             data["error"]["retryable"] = json!(retryable);
             data["next_action"] = json!({
-                "command": if self.resume { "setup resume" } else { self.command },
+                "command": next_command,
                 "requires_user": !retryable || matches!(error, Error::Auth | Error::OpUnavailable | Error::OpUncertain),
-                "hint": tui::hint(self.step)
+                "hint": hint
             });
         });
         if !json {
@@ -190,7 +201,7 @@ impl Session {
                 out.stderr = text("中止しました。\n", "Cancelled.\n").to_owned();
                 return out;
             }
-            out.stderr.push_str(tui::hint(self.step));
+            out.stderr.push_str(hint);
             out.stderr.push('\n');
             if self.resume {
                 out.stderr.push_str(text(
@@ -205,7 +216,7 @@ impl Session {
     fn execute(&mut self, action: Option<Action>) -> Result<Value> {
         let action = match action {
             Some(a) => a,
-            None if self.interactive => tui::wizard()?,
+            None if self.interactive => tui::wizard(self)?,
             None => return Err(Error::NeedInput),
         };
         self.command = match &action {
@@ -343,6 +354,36 @@ impl Session {
             }
             plan.include_existing = true;
         }
+        // Explicit dry runs are local previews. The wizard has already inspected
+        // its selection before asking how the sync key should be stored.
+        let target = if let Some(name) = &github {
+            self.step = "github";
+            if let Some(selected) = plan.selected.take() {
+                if selected.name != *name || selected.join() != join {
+                    return Err(Error::GitHubChanged);
+                }
+                Some(selected)
+            } else if self.dry {
+                None
+            } else {
+                let target = github::inspect(name)?;
+                target.check_operation(join, plan.create_private_repo)?;
+                if target.kind == github::Kind::WithContent && !self.yes {
+                    if !self.interactive {
+                        return Err(Error::GitHubRepositoryNotEmpty);
+                    }
+                    if !tui::accept_target(&target, false)? {
+                        return Err(Error::Confirm);
+                    }
+                }
+                Some(target)
+            }
+        } else {
+            None
+        };
+        if let Some(target) = &target {
+            plan.create_private_repo = target.kind == github::Kind::Missing;
+        }
         if use_op {
             if self.interactive {
                 eprintln!(
@@ -355,6 +396,7 @@ impl Session {
         }
         let summary = json!({"status":"planned", "vault_root":safe(root.to_str().ok_or(Error::Invalid)?),
             "operation":if join {"join"} else {"init"}, "device":device, "github":github,
+            "github_state":target.as_ref().map(|target|target.kind),
             "create_private_repo":plan.create_private_repo, "existing_files":count,
             "one_password":use_op, "op_account":plan.op.op_account, "op_vault":plan.op.op_vault,
             "key_file":key_file.as_ref().map(|p| safe(&p.to_string_lossy())), "watch":plan.watch});
@@ -375,9 +417,9 @@ impl Session {
         }
         let _guard = setup_lock()?;
         ledger::validate_layout(&root, &locations)?;
-        if let Some(name) = &github {
+        if let Some(target) = &target {
             self.step = "github";
-            github::prepare(name, join, plan.create_private_repo)?;
+            target.prepare()?;
         }
         if join && use_op && plan.op.op_document.is_none() {
             self.step = "find_document";

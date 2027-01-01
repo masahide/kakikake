@@ -14,7 +14,7 @@ mod tree;
 #[cfg(test)]
 mod tests;
 
-const BRANCH: &str = "refs/heads/kakikake-v1";
+pub(in crate::cli::live) const BRANCH: &str = "refs/heads/kakikake-v1";
 const VERIFIED: &str = "refs/kakikake/verified";
 const ZERO: &str = "0000000000000000000000000000000000000000";
 const MAX_BODY: usize = 24 * 1024 * 1024;

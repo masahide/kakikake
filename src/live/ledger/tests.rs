@@ -73,6 +73,85 @@ fn restrict_pages(v: &Vault) {
 }
 
 #[test]
+fn join_command_uses_registered_destination_and_quotes_target_arguments() {
+    isolated(|root| {
+        let invoke = |args: &[&str]| {
+            let mut command = vec![
+                "--vault".into(),
+                root.as_os_str().to_owned(),
+                "vault".into(),
+                "join-command".into(),
+            ];
+            command.extend(args.iter().map(std::ffi::OsString::from));
+            run(command)
+        };
+        assert_eq!(
+            invoke(&["notes", "--device", "Mac", "--key-file", "notes.recovery"]).code,
+            5,
+        );
+        let url = "git@github.com:example/notes.git#trial-0123456789abcdef0123456789abcdef";
+        let mut vault = Vault::open(root).unwrap();
+        vault.state.settings.remote = Some(super::super::storage::Remote::Git(url.into()));
+        vault.save().unwrap();
+        drop(vault);
+
+        let args = [
+            "new notes;$(exit 42)",
+            "--device",
+            "Laptop",
+            "--key-file",
+            "O'Neil.recovery",
+        ];
+        let both = invoke(&args);
+        assert_eq!(both.code, 0, "{}", both.stderr);
+        let start = format!("kakikake vault join --device='Laptop' --git='{url}' --private");
+        let windows = format!("{start} --key-file='O''Neil.recovery' -- 'new notes;$(exit 42)'");
+        let mac_linux =
+            format!("{start} --key-file='O'\\''Neil.recovery' -- 'new notes;$(exit 42)'");
+        assert_eq!(
+            both.stdout,
+            format!("Windows (PowerShell 7)\n{windows}\n\nMac / Linux (bash / zsh)\n{mac_linux}\n"),
+        );
+        let json = invoke(&[args.as_slice(), &["--json"]].concat());
+        assert_eq!(json.code, 0);
+        let out: serde_json::Value = serde_json::from_str(&json.stdout).unwrap();
+        assert_eq!(out["join_commands"]["windows"], windows);
+        assert_eq!(out["join_commands"]["mac_linux"], mac_linux);
+
+        let powershell = invoke(&[
+            "notes",
+            "--shell",
+            "powershell",
+            "--device",
+            "Family’s PC",
+            "--op-account",
+            "A".repeat(26).as_str(),
+            "--op-vault",
+            "b".repeat(26).as_str(),
+            "--op-document",
+            "c".repeat(26).as_str(),
+            "--op-exe",
+            r"C:\Program Files\1Password CLI\op.exe",
+            "--json",
+        ]);
+        assert_eq!(powershell.code, 0, "{}", powershell.stderr);
+        let out: serde_json::Value = serde_json::from_str(&powershell.stdout).unwrap();
+        assert_eq!(
+            out["join_command"],
+            format!(
+                "kakikake vault join --device='Family’’s PC' --git='{url}' --private --op-account='{}' --op-vault='{}' --op-document='{}' --op-exe='C:\\Program Files\\1Password CLI\\op.exe' -- 'notes'",
+                "A".repeat(26),
+                "b".repeat(26),
+                "c".repeat(26)
+            ),
+        );
+        let invalid = invoke(&["notes", "--device", "Mac", "--key-file", "two\nlines"]);
+        assert_eq!(invalid.code, 2);
+        assert!(invalid.stdout.is_empty());
+    });
+}
+
+#[test]
 fn provisional_outputs_are_not_readable_or_retained_if_a_later_item_fails() {
     use super::super::destination::{Destination, NOTICE};
     isolated(|root| {

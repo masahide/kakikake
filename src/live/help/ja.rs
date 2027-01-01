@@ -35,10 +35,14 @@ pub(super) const VAULT: &str = r#"Kakikake  作業フォルダの登録と管理
   kakikake vault init <フォルダ> --device <端末名> [--default <相対パス>]
   kakikake vault init <フォルダ> --device <端末名> --git <GitHub URL> --private --key-file <同期キーの保存先>
   kakikake vault join <フォルダ> --device <端末名> --git <同じURL> --private --key-file <同期キーのファイル>
+  kakikake vault join-command <フォルダ> --device <端末名> --key-file <同期キーのファイル> [--shell sh|powershell]
   kakikake vault retry  中断した初期設定を再開
 
 最初の端末で init を実行します。既存のファイルも取り込む場合は --include-existing、
 同期から外す場合は --exclude <相対パス> を付けます。別の端末では join を使います。
+登録済みの端末で join-command を実行すると、GitHub または GCS の同期先を使い、シェルごとに参加コマンドを1行で表示します。
+フォルダとキーファイルは参加する端末でのパスを指定します。1種類だけ出すには、bash・zsh は --shell sh、
+PowerShell 7 は --shell powershell を指定します。
 記録も同期も不要な場合は、登録フォルダ直下の .kakikakeignore に UTF-8 で1行ずつ
 build/ や *.generated.json などを書きます。設定は端末ごとで、以前の履歴は残ります。
 GitHub は空の専用リポジトリを非公開で用意し、設定を確認して --private を付けます。
@@ -49,6 +53,7 @@ GitHub は空の専用リポジトリを非公開で用意し、設定を確認�
 1Password で同期キーを管理する場合
   kakikake vault init <フォルダ> --device <端末名> --git <GitHub URL> --private --op-account <アカウントID> --op-vault <保管庫ID>
   kakikake vault join <フォルダ> --device <端末名> --git <同じURL> --private --op-account <アカウントID> --op-vault <保管庫ID> --op-document <同期キーのDocument ID>
+  join-command でも --key-file の代わりに --op-account、--op-vault、--op-document を使えます。
   kakikake --vault <登録済みフォルダ> vault key-upload --key-file <既存の同期キー> --op-account <アカウントID> --op-vault <保管庫ID> --preview
 
 init は新しい Document に保存し、読み戻してから同期します。join には保存後に表示された ID を使います。

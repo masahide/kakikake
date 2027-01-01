@@ -36,10 +36,15 @@ Note paths are relative to the registered folder.
   kakikake vault init <folder> --device <name> [--default <relative-path>]
   kakikake vault init <folder> --device <name> --git <GitHub-URL> --private --key-file <new-sync-key-file>
   kakikake vault join <folder> --device <name> --git <same-URL> --private --key-file <sync-key-file>
+  kakikake vault join-command <folder> --device <name> --key-file <sync-key-file> [--shell sh|powershell]
   kakikake vault retry  Resume interrupted setup
 
 Run init on the first device. Add --include-existing to record existing files
 and --exclude <relative-path> to keep a path out of sync. Use join on other devices.
+On a registered device, join-command uses the registered GitHub or GCS
+destination and prints one line per shell. The folder and key-file path are
+for the receiving device. To print only one line, use --shell sh for bash or
+zsh, or --shell powershell for PowerShell 7.
 To skip both recording and sync, put patterns such as build/ or *.generated.json
 in .kakikakeignore at the root of the folder, one per line in UTF-8.
 These rules apply only on this device. Previously recorded history remains.
@@ -53,6 +58,7 @@ use an absolute path. For GCS, use --gcs gs://bucket/prefix.
 Managing the sync key with 1Password
   kakikake vault init <folder> --device <name> --git <GitHub-URL> --private --op-account <account-id> --op-vault <vault-id>
   kakikake vault join <folder> --device <name> --git <same-URL> --private --op-account <account-id> --op-vault <vault-id> --op-document <sync-key-document-id>
+  join-command also accepts --op-account, --op-vault and --op-document in place of --key-file.
   kakikake --vault <registered-folder> vault key-upload --key-file <existing-sync-key> --op-account <account-id> --op-vault <vault-id> --preview
 
 init saves the key in a new Document and reads it back before syncing.

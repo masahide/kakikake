@@ -1,6 +1,9 @@
 """No network or credentials. Simulate interruptions at the GitHub API boundary."""
 from hashlib import sha256
+import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import Mock
@@ -10,6 +13,38 @@ from publish import check_version, is_newer, publish
 
 TAG = "v1.2.3"
 COMMIT = "a" * 40
+
+
+class VersionInput(unittest.TestCase):
+    def preflight(self, value):
+        return subprocess.run(
+            [sys.executable, "-B", str(Path(__file__).with_name("publish.py")), "--check-version"],
+            env={**os.environ, "KAKIKAKE_RELEASE": value},
+            capture_output=True, text=True, timeout=10,
+        )
+
+    def test_preflight_emits_one_normalized_version(self):
+        for raw, expected in [
+            (" v0.4.2", "v0.4.2"),
+            ("v0.4.2 ", "v0.4.2"),
+            ("\tv1.2.3-preview.1\r\n", "v1.2.3-preview.1"),
+            ("\u3000v1.2.3\u3000", "v1.2.3"),
+            (TAG, TAG),
+        ]:
+            with self.subTest(raw=raw):
+                result = self.preflight(raw)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, expected + "\n")
+                self.assertEqual(result.stderr, "")
+
+    def test_invalid_input_emits_no_version(self):
+        for raw in ["", "   ", "v0. 4.2", " v1.02.3 ", "v1.2.3\nversion=v2.0.0"]:
+            with self.subTest(raw=raw):
+                result = self.preflight(raw)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("Run workflow", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
 
 
 class Server:
@@ -154,6 +189,6 @@ class ReleaseChecks(unittest.TestCase):
         self.assertTrue(is_newer("v1.10.0", {"tag_name": "v1.9.0"}))
 
     def test_version_inputs(self):
-        for bad in ["", "1.2.3", "v1.2.3\n", "v1.02.3", "v1.2.3-../tag", "v1.2.3-0"]:
+        for bad in ["", "1.2.3", " v1.2.3", "v1.2.3\n", "v1.02.3", "v1.2.3-../tag", "v1.2.3-0"]:
             with self.assertRaises(ValueError):
                 check_version(bad)

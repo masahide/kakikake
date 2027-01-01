@@ -29,7 +29,7 @@
 | エディタが書き込み中 | Kakikake が読み取れず、検索が一部結果で終了8になる場合がある。無関係なファイルは読める。解放後に自動記録が再照合する |
 | M3 が原本を照合中 | M3 の読み取りは同時の書き込みと置換を共有しない。エディタ側が開き直すと Windows が共有違反で拒否する場合がある。編集側で再保存が必要 |
 
-[保存比較](../../probes/src/windows/contention.rs)は4,096バイトの原本を約5ミリ秒間隔で開き直した。書き込み前の共有・ロック違反だけ、直前の保存を確認してから編集側が2ミリ秒待って再試行した。ファイルを開くと同時に切り詰める動作は使っていない。
+[保存比較](../../devtools/src/windows/contention.rs)は4,096バイトの原本を約5ミリ秒間隔で開き直した。書き込み前の共有・ロック違反だけ、直前の保存を確認してから編集側が2ミリ秒待って再試行した。ファイルを開くと同時に切り詰める動作は使っていない。
 
 | 自動記録と全体照合 | 再試行が必要だった保存数 | 観測した履歴数 |
 | --- | --- | --- |
@@ -79,7 +79,7 @@ Mac の停止中は同期コマンドを実行せず自動記録も動かして�
 | 共有整理 | [P2a](https://github.com/masahide/kakikake/blob/2f82823071936403f2dc525b18e0afb5942236a5/tasks/inner/011-retention-qa.md)では参加端末が増えた後に古い一覧を表示し、再確認しても先に進めなかった。誤った整理は観測なし。同期先の変更を検知したら `shared_catalog_changed` と `sync` の案内を返す。容量は以前のバージョンの原文量での見積り。実際に空くバイト数やクラウド使用量は不明 |
 | Windows の再判定 | [M2](https://github.com/masahide/kakikake/blob/2f82823071936403f2dc525b18e0afb5942236a5/tasks/inner/014-windows-m2-qa.md)で整理34回と実停止18回を含む出力等95回が通過。コードページ932で同梱例のJSON読み取りに失敗。M3では子プロセスの標準出力だけUTF-8で読み、責任者の手順試験で932・65001の各6ブロックが完走。独立QAでも同梱手順4回、整理・案内36回、出力等95回、既存機能24回、保存・別名9回が通過 |
 | Unix 自動記録と原本 | [内013](https://github.com/masahide/kakikake/blob/2f82823071936403f2dc525b18e0afb5942236a5/tasks/inner/013-unix-watch.md)の自動記録と通信を統合。Linux で読み取り自身が通知を繰り返すのを抑制。[U4](https://github.com/masahide/kakikake/blob/2f82823071936403f2dc525b18e0afb5942236a5/tasks/inner/016-unix-qa.md)の独立試験は Ubuntu 18件、Mac 20件合格。M3でも責任者が各OSのアーカイブを展開して案内2ブロックを完走 |
-| 容量不足・応答喪失 | [SQLite の模擬障害](../../src/live/ledger/tests.rs)、[GCS の通常試験](../../probes/src/gcs/mod.rs)と[復旧試験](../../probes/src/gcs/mod.rs)を実施。Windows M3 でローカルエミュレーターの容量不足と同期・整理・配布停止の反映直後の応答喪失から再照合。再送の重複なし。旧オブジェクトの残存を確認 |
+| 容量不足・応答喪失 | [SQLite の模擬障害](../../src/live/ledger/tests.rs)、[GCS の通常試験](../../devtools/src/gcs/mod.rs)と[復旧試験](../../devtools/src/gcs/mod.rs)を実施。Windows M3 でローカルエミュレーターの容量不足と同期・整理・配布停止の反映直後の応答喪失から再照合。再送の重複なし。旧オブジェクトの残存を確認 |
 | 保守 | [書き込み途中の判定](https://github.com/masahide/kakikake/blob/2f82823071936403f2dc525b18e0afb5942236a5/tasks/outer/014-refactor.md)を8ファイル10か所から1つに集約。変更の前後とも314件通過。空き容量の値を除き、整理23組・隔離18組でJSONが一致 |
 
 **中断後に確認すること**　`.Kakikake-出力未完了.txt` が残るフォルダは未完了。Windows でも空の一時フォルダ、案内、暗号化した途中の出力、先に作成した復元キーが残り得る。Unix では指定先の一部や所有者専用の一時ファイルも残り得る。バックアップは本体と復元キーを組にして検証し、別の場所へ復元して照合する。成否が不明なら原本と復元キーを保持し、[再開手順](./trials/windows-maintenance.md#不足と中断の見分け方)に従う。
@@ -106,4 +106,4 @@ Windows、Ubuntu、macOS で Rust 1.101.0 を使用。Unix では公式資材の
 
 ビルド時の回帰は Windows 323件、Ubuntu と macOS 各301件。Windows の連続保存は初回に一時的な読み取り失敗が残り、検索が終了8になった。同じ入力を再実行すると通過した。後から [自動記録の試験](../../tests/live/watch.rs) だけを更新。最後に保存した内容を読めるまで待ち、読み取り失敗を意図的に起こす別条件では未記録の表示と手動操作なしの復帰も検証した。製品入力104件は同一。追加後は Windows 324件、Ubuntu と macOS 各302件が通過し、整形・Clippy も通過した。
 
-[配布ファイルの作成](./build-ja.md#github-actions-で配布ファイルを作る) ／ [Windows の手順再現](../../probes/src/windows/manual.rs) ／ [自動記録の時間計測](../../probes/src/endurance.rs) ／ [履歴データベース・原本の中断](../../probes/src/windows/recovery/ledger/mod.rs) ／ [出力中断](../../probes/src/windows/recovery/output.rs)
+[配布ファイルの作成](./build-ja.md#github-actions-で配布ファイルを作る) ／ [Windows の手順再現](../../devtools/src/windows/manual.rs) ／ [自動記録の時間計測](../../devtools/src/endurance.rs) ／ [履歴データベース・原本の中断](../../devtools/src/windows/recovery/ledger/mod.rs) ／ [出力中断](../../devtools/src/windows/recovery/output.rs)

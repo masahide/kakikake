@@ -1,5 +1,5 @@
 [package]
-name = "kakikake-probes"
+name = "kakikake-devtools"
 version = "0.0.0"
 edition = "2024"
 publish = false
@@ -26,9 +26,6 @@ ureq = { version = "3", default-features = false }
 wait-timeout = "0.2"
 walkdir = "2"
 zip = { version = "6", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-
-[target.'cfg(unix)'.dependencies]
-unicode-normalization = "0.1"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [

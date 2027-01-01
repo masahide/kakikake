@@ -1,7 +1,7 @@
 //! ファイル通知をまとめ、通知が届かないときも全体を照合する。送受信は別スレッド。
 mod launch;
 mod logs;
-mod upgrade;
+pub(super) mod upgrade;
 use super::{
     super::{self as cli, Output},
     error::{Error, Result, success},
@@ -43,6 +43,8 @@ enum Action {
     Status,
     Logs(logs::Options),
     Run,
+    #[command(hide = true)]
+    Background,
     #[command(hide = true)]
     UpgradeList {
         executable: PathBuf,
@@ -103,12 +105,28 @@ fn held(dir: &Path, name: &str) -> Result<bool> {
         Err(e) => Err(e),
     }
 }
-fn session(dir: &Path) -> Result<String> {
-    let s = fs::read_to_string(dir.join("session")).map_err(|_| Error::Busy)?;
-    if !model::valid_id(&s) {
+#[derive(Serialize, Deserialize)]
+struct Session {
+    ticket: String,
+    background: bool,
+    interval_ms: u64,
+    sync_interval_secs: u64,
+}
+
+fn session_info(dir: &Path) -> Result<Session> {
+    let s: Session =
+        serde_json::from_slice(&fs::read(dir.join("session"))?).map_err(|_| Error::Busy)?;
+    if !model::valid_id(&s.ticket)
+        || !(100..=600000).contains(&s.interval_ms)
+        || !(1..=86400).contains(&s.sync_interval_secs)
+    {
         return Err(Error::Busy);
     }
     Ok(s)
+}
+
+fn session(dir: &Path) -> Result<String> {
+    Ok(session_info(dir)?.ticket)
 }
 fn send(dir: &Path, args: Vec<String>, input: Option<&str>, stop: bool) -> Result<Output> {
     let ticket = session(dir)?;
@@ -174,10 +192,14 @@ pub fn run(root: &Path, opts: Watch, json: bool) -> Result<Output> {
     if matches!(opts.action, Some(Action::Stop | Action::UpgradeStop { .. })) {
         // 起動要求から子の owner.lock 取得までの隙間も含めて開始と停止を直列化。
         let _control = ledger::lease(&dir, "control.lock", Duration::ZERO)?;
-        if let Some(Action::UpgradeStop { fingerprint }) = &opts.action
-            && (!running(&dir)? || upgrade::fingerprint(&session(&dir)?) != *fingerprint)
-        {
-            return Err(Error::Stale);
+        if let Some(Action::UpgradeStop { fingerprint }) = &opts.action {
+            if !running(&dir)? {
+                return Err(Error::Stale);
+            }
+            let live = session_info(&dir)?;
+            if !live.background || upgrade::fingerprint(&live.ticket) != *fingerprint {
+                return Err(Error::Stale);
+            }
         }
         if !held(&dir, "watch.lock")? {
             // フォアグラウンドで初回スキャン中なら owner.lock の取得が Busy になり、停止成功とは答えない。
@@ -469,7 +491,15 @@ fn serve(root: PathBuf, dir: &Path, opts: &Watch, log: &Arc<Recorder>) -> Result
         .unwrap_or_else(|e| e.output("watch", true));
         serde_json::to_vec(&out).unwrap_or_default()
     })?;
-    fs::write(dir.join("session"), &ticket)?;
+    fs::write(
+        dir.join("session"),
+        serde_json::to_vec(&Session {
+            ticket,
+            background: matches!(opts.action, Some(Action::Background)),
+            interval_ms: opts.interval_ms,
+            sync_interval_secs: opts.sync_interval_secs,
+        })?,
+    )?;
     let _ready = ledger::lease(dir, "watch.lock", Duration::from_secs(2))?;
     let scan_period = Duration::from_millis(interval_ms);
     let retry = scan_period.min(Duration::from_millis(750));

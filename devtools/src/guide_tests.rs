@@ -13,8 +13,8 @@ fn language_links() -> Result<()> {
     let guide = root().join("docs/guide");
     let mut pages = vec![
         root().join("README.md"),
-        root().join("probes/README.md"),
-        root().join("probes/windows_recovery/README.md"),
+        root().join("devtools/README.md"),
+        root().join("devtools/windows_recovery/README.md"),
         root().join("docs/development/build.md"),
         root().join("docs/development/release-validation.md"),
     ];

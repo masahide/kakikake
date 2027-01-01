@@ -9,9 +9,9 @@ use windows_sys::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE, INVALID_HANDLE
 use windows_sys::Win32::Storage::FileSystem::{
     BY_HANDLE_FILE_INFORMATION, CREATE_NEW, CreateDirectoryW, CreateFileW, DELETE,
     FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS,
-    FILE_FLAG_DELETE_ON_CLOSE, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, FILE_SHARE_READ,
-    FILE_SHARE_WRITE, FILE_TYPE_DISK, GetDriveTypeW, GetFileInformationByHandle, GetFileType,
-    GetVolumeInformationByHandleW, READ_CONTROL,
+    FILE_FLAG_DELETE_ON_CLOSE, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES,
+    FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_TYPE_DISK, GetDriveTypeW,
+    GetFileInformationByHandle, GetFileType, GetVolumeInformationByHandleW, READ_CONTROL,
 };
 use windows_sys::Win32::System::SystemServices::FILE_PERSISTENT_ACLS;
 use windows_sys::Win32::System::WindowsProgramming::{DRIVE_FIXED, DRIVE_REMOVABLE};
@@ -20,9 +20,37 @@ use super::{Access, CryptoError, Kind, Result};
 
 #[path = "acl.rs"]
 mod acl;
+pub(crate) use acl::check_file_owner;
 #[path = "dpapi.rs"]
 mod dpapi;
 pub(super) use dpapi::{FORMAT, protect, unprotect};
+
+// Windows can assign new files to the Administrators group by default.
+// Set the current user as owner at creation. Never change an existing file.
+pub(crate) fn create_owned_file(path: &Path) -> std::io::Result<File> {
+    let name = wide(path);
+    acl::with_attributes(false, |attributes| {
+        // SAFETY: the NUL-terminated name and descriptor are valid for this call.
+        let handle = unsafe {
+            CreateFileW(
+                name.as_ptr(),
+                GENERIC_READ | GENERIC_WRITE,
+                FILE_SHARE_READ | FILE_SHARE_DELETE,
+                attributes,
+                CREATE_NEW,
+                FILE_FLAG_OPEN_REPARSE_POINT,
+                null_mut(),
+            )
+        };
+        Ok(if handle == INVALID_HANDLE_VALUE {
+            Err(std::io::Error::last_os_error())
+        } else {
+            // SAFETY: transfer ownership of the newly created handle exactly once.
+            Ok(unsafe { File::from_raw_handle(handle) })
+        })
+    })
+    .map_err(|_| std::io::Error::other("file owner unavailable"))?
+}
 
 pub fn create_private_dir(path: &Path) -> Result<()> {
     let _parents = pin_parents(path, false)?;

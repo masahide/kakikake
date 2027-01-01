@@ -8,7 +8,7 @@ Kakikake records the notes you save in your usual editor. Search for a line you 
 
 ## Install
 
-The commands below install the latest stable release. If a stable release isn't available yet, choose a prerelease from the [release list](https://github.com/masahide/kakikake/releases). To try an unreleased feature, [build from source](./docs/development/build.md).
+**Use the same command for a first install and every upgrade.** It installs the [latest stable release](https://github.com/masahide/kakikake/releases/latest) for your user account. To try an unreleased feature, [build from source](./docs/development/build.md).
 
 **Windows x64** · PowerShell
 
@@ -22,13 +22,13 @@ irm -UseBasicParsing https://github.com/masahide/kakikake/releases/latest/downlo
 curl -fsSL https://github.com/masahide/kakikake/releases/latest/download/install.sh | sh
 ```
 
-On Mac and Linux, open a new terminal or run `. "$HOME/.kakikake-preview/env"`.
+The installer writes one file at `%USERPROFILE%\.local\bin\kakikake.exe` on Windows or `$HOME/.local/bin/kakikake` on Mac and Linux. It leaves PATH and shell startup files alone. If the command isn't found, use the printed absolute path or add the displayed directory to PATH once.
 
 ## Upgrade
 
-If you installed v0.2.0, v0.3.1 or v0.4.0 in the default location, rerun the install command above. Mac and Linux require `lsof`. If you set `KAKIKAKE_HOME`, run the installer with the same setting.
+Rerun the install command above. Check the version with `kakikake --version`. Running it again with the same binary leaves everything in place.
 
-After verifying the packages, the installer pauses only active watchers running from the command it will replace. It resumes them in the background for the same folders and keeps the earlier package. If the switch fails, it tries to restart them with the previous version. Recording and sync intervals come from the startup log when available and otherwise use defaults. If a restart fails, check `kakikake watch status` and run `kakikake watch start` in the affected folder.
+For an update, the installer downloads and verifies the new binary before pausing only the background watchers started from this installation. It replaces the binary and resumes those watchers with their original folders and intervals. Stop any foreground `watch run` first. If you use `KAKIKAKE_HOME`, keep it set for upgrades and removal.
 
 ## Choose a language
 
@@ -55,19 +55,15 @@ See [Setup and automation](./docs/guide/setup.md) for GitHub, 1Password, resumin
 
 ## Uninstall
 
-Stop automatic recording with `kakikake watch stop`. The uninstaller leaves your notes, history and key files in place. In the default location it removes the active version. To remove only a retained release (v0.2.0, v0.3.1 or v0.4.0), set the environment variable `KAKIKAKE_UNINSTALL_VERSION` to that exact tag in a fresh terminal before running the command below. This preserves PATH for a different active version. Clear the variable afterwards. For prereleases and custom installations, use the uninstaller from the [matching release](https://github.com/masahide/kakikake/releases).
-
-**Windows**
-
-```powershell
-irm -UseBasicParsing https://github.com/masahide/kakikake/releases/latest/download/uninstall.ps1 | iex
-```
-
-**Mac and Linux**
-
 ```sh
-curl -fsSL https://github.com/masahide/kakikake/releases/latest/download/uninstall.sh | sh
+kakikake uninstall
 ```
+
+Check the binary path and the number of background watchers to stop. Enter `y` to continue or press Enter to cancel. This works offline.
+
+Only the binary is removed. Kakikake keeps your notes, history, settings and keys, and prints the absolute paths it could verify. On Windows it also lists the temporary file awaiting deletion after exit.
+
+Use `kakikake uninstall --force` to skip confirmation or `kakikake uninstall --force --json` for automation. These commands still preserve your data and request a normal shutdown of active background watchers.
 
 ---
 

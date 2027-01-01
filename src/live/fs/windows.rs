@@ -394,6 +394,14 @@ pub fn create(root: &Path, rel: &str) -> io::Result<Guard> {
 
 pub use handle::keep_output;
 
+pub fn executable_id(file: &File) -> io::Result<String> {
+    handle::identity(file, &handle::info(file, false)?)
+}
+
+pub fn rename_executable(file: &File, leaf: &str) -> io::Result<()> {
+    handle::rename_new(file, leaf)
+}
+
 pub struct PendingOutput(Guard);
 impl PendingOutput {
     pub fn new(root: &Path, rel: &str, bytes: &[u8]) -> io::Result<Self> {

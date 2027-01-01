@@ -15,6 +15,7 @@ fn history(path: &str, shared: bool, deleted: bool) -> State {
         initializing: None,
         op_registration: None,
         setup: None,
+        recovery_path: None,
         root: String::new(),
         root_id: String::new(),
         device: device.clone(),

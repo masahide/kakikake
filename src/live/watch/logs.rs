@@ -249,33 +249,6 @@ fn output(entries: &[(u32, Entry)], json: bool) -> Output {
     success("watch", json, json!({"action":"logs","items":items}), text)
 }
 
-// Earlier releases recorded the effective watch options at startup.
-pub(super) fn intervals(dir: &Path) -> Result<Option<(u64, u64)>> {
-    let Some(store) = Store::open(dir, false)? else {
-        return Ok(None);
-    };
-    let mut end = store.last()?;
-    let floor = end.saturating_sub(store::KEEP);
-    while end > floor {
-        let start = end.saturating_sub(256).max(floor);
-        for (_, entry) in store.read(start, end)?.into_iter().rev() {
-            match entry.event {
-                Event::Started {
-                    interval_ms,
-                    sync_interval_secs,
-                    ..
-                } => {
-                    return Ok(Some((interval_ms, sync_interval_secs)));
-                }
-                Event::Stopped { .. } => return Ok(None),
-                _ => (),
-            }
-        }
-        end = start;
-    }
-    Ok(None)
-}
-
 // 通常の CLI は終了時にまとめて出力する。追従時だけ、一件ずつその場で書き出す。
 pub(super) fn show(dir: &Path, opts: Options, json: bool) -> Result<Output> {
     let mut store = Store::open(dir, false)?;

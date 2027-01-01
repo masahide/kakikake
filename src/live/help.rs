@@ -6,6 +6,14 @@ use crate::cli::i18n::text;
 
 pub(super) fn usage(command: &str) -> &'static str {
     match command {
+        "self-install" => text(
+            "kakikake self-install --sha256 <ハッシュ>\n配布スクリプトから呼び出す内部コマンドです。\n",
+            "kakikake self-install --sha256 <hash>\nInternal command used by the installer.\n",
+        ),
+        "uninstall" => text(
+            "kakikake uninstall [--force] [--json]\n固定パスの本体だけを削除し、残したデータの場所を表示します。--force は確認を省略します。\n",
+            "kakikake uninstall [--force] [--json]\nRemove the installed binary and list retained paths. --force skips confirmation.\n",
+        ),
         "setup" => text(ja::SETUP, en::SETUP),
         "vault" => text(ja::VAULT, en::VAULT),
         "watch" => text(ja::WATCH, en::WATCH),

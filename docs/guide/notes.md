@@ -6,15 +6,13 @@ English · [日本語](./notes-ja.md)
 
 ## Supported platforms and versions
 
-The [installation instructions](../../README.md#install) target the latest stable release. Choose older versions or prereleases from the [release list](https://github.com/masahide/kakikake/releases). Open `README.md` in the archive for a link to the matching guide. Some earlier archives include only `README-ja.md`.
-
-The early `v0.1.0-preview.1` through `preview.3` builds lack command-specific help, `watch logs`, [automatic recording and holds for replacements](./sync.md#replacements-and-conflicts), [sync packs](../design/sync-protocol.md#同期パック) and [1Password integration](./1password.md).
+The [installation instructions](../../README.md#install) target the latest stable release. Open the archive's `README.md` or `README-ja.md` from the [release list](https://github.com/masahide/kakikake/releases) for a link to the matching guide.
 
 | Tested environment | Requirements |
 | --- | --- |
 | Windows x64 | Local NTFS, 64-bit Windows PowerShell 5.1 or PowerShell 7 |
-| macOS 27.2 on Apple Silicon | arm64 bash or zsh, curl, tar, shasum and lsof for removal |
-| WSL Ubuntu 24.04 x86_64 | Linux filesystem, glibc 2.39 or later, bash or zsh, curl, tar, sha256sum and lsof for removal |
+| macOS 27.2 on Apple Silicon | arm64 bash or zsh, curl, tar, shasum |
+| WSL Ubuntu 24.04 x86_64 | Linux filesystem, glibc 2.39 or later, bash or zsh, curl, tar, sha256sum |
 
 Use fresh working and data folders for development builds. Install the same build on all devices that sync together and start with a dedicated empty remote.
 
@@ -59,11 +57,6 @@ The default data directory is `%LOCALAPPDATA%\Kakikake\vaults-v1`. If a new regi
 
 - Check the script source against the [installation instructions](../../README.md#install). If the operating system blocks it, stop and leave protection settings in place.
 - For a `curl:` error on Mac or Linux, check that the [release list](https://github.com/masahide/kakikake/releases) includes the version and script. To catch download failures in a script, run `set -o pipefail` first in bash or zsh.
-- If the command is unavailable, reopen your terminal. Find the executable with `Get-Command kakikake -All` on Windows or `type -a kakikake` on Mac and Linux.
-- Run the uninstaller from outside the installation folder. If an open or changed file stops removal, preserve any files you added, close the application and try again.
-
-<a id="インストール先を変更した場合"></a>
-
-### Custom installation directories
-
-Setting `KAKIKAKE_INSTALL_DIR` leaves PATH unchanged. Run the executable by its absolute path and specify the same directory when uninstalling. To install in the default location too, [install](../../README.md#install) from a terminal where the variable is unset.
+- Find the executable with `Get-Command kakikake -All` on Windows or `type -a kakikake` on Mac and Linux. Add `%USERPROFILE%\.local\bin` to PATH on Windows or `$HOME/.local/bin` on Mac and Linux.
+- Stop a foreground `watch run` with `kakikake watch stop` in its working folder before upgrading or uninstalling. Use the same `KAKIKAKE_HOME` as the running watcher. Stop other watchers in their respective environments if you use multiple data directories.
+- An unrecognized file or a link in the installation path stops an update. Check the file before proceeding. If cleanup is still pending after exit on Windows, check the reported temporary path.

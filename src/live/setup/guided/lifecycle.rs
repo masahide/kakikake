@@ -147,9 +147,15 @@ impl Session {
         }
         self.start_watch(root, watch)?;
         let mut data = status(root)?;
-        for name in ["op_account", "op_vault", "op_document"] {
-            if let Some(id) = result.get(name) {
-                data[name] = id.clone();
+        for name in [
+            "op_account",
+            "op_vault",
+            "op_document",
+            "op_note_saved",
+            "join_command",
+        ] {
+            if let Some(value) = result.get(name) {
+                data[name] = value.clone();
             }
         }
         Ok(data)

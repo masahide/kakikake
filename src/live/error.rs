@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 pub enum Error {
     Io,
     ManagementPathTooLong,
+    ForegroundWatch,
+    ConfirmUninstall,
     Invalid,
     InvalidLanguage,
     Cursor,
@@ -56,6 +58,8 @@ impl Error {
             Self::IncompleteOutput => (1, "io_error", msg::incomplete_output()),
             Self::InDoubt => (1, "io_error", msg::write_in_doubt()),
             Self::Busy => (1, "io_error", msg::busy()),
+            Self::ForegroundWatch => (6, "conflict", msg::foreground_watch()),
+            Self::ConfirmUninstall => (5, "confirmation_required", msg::confirm_uninstall()),
             Self::InvalidLanguage => (2, "invalid_argument", msg::invalid_language()),
             Self::Invalid => (2, "invalid_argument", msg::invalid_argument()),
             Self::Cursor => (2, "invalid_cursor", msg::invalid_cursor()),

@@ -87,14 +87,14 @@ mod platform;
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 #[path = "fs/unsupported.rs"]
 mod platform;
-#[cfg(windows)]
-pub use platform::keep_output;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub use platform::observe;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub use platform::observe_for_scan;
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub use platform::read as observe;
+#[cfg(windows)]
+pub use platform::{executable_id, keep_output, rename_executable};
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub fn observe_for_scan(
     root: &std::path::Path,

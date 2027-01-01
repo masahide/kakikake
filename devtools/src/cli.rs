@@ -12,7 +12,7 @@ use std::{
 use wait_timeout::ChildExt;
 
 pub fn p(path: &Path) -> &str {
-    path.to_str().expect("probe paths must be UTF-8")
+    path.to_str().expect("devtools paths must be UTF-8")
 }
 
 pub fn executable(path: &Path) -> Result<PathBuf> {

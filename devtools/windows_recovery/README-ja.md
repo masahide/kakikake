@@ -9,8 +9,8 @@ Windows のローカル NTFS、リポジトリ指定の Rust と MSVC が必要�
 信頼できるこのリポジトリのルートから PowerShell で実行する。作業用には、ローカルディスクに試験専用のディレクトリを用意する。ネットワークドライブや再解析ポイントを使わない。
 
 ```powershell
-cargo build --locked --manifest-path probes/Cargo.toml
-$tool = ".\probes\target\debug\kakikake-probes.exe"
+cargo build --locked --manifest-path devtools/Cargo.toml
+$tool = ".\devtools\target\debug\kakikake-devtools.exe"
 $work = (New-Item -ItemType Directory -Force -Path .\target\recovery).FullName
 $probe = @("windows-recovery", "--source", ".", "--work", $work)
 & $tool @probe --check
@@ -90,8 +90,8 @@ $probe = @("windows-recovery", "--source", ".", "--work", $work)
 [出力中断試験](../src/windows/recovery/output.rs)はエクスポート、バックアップ、復元、隔離した編集の救出・解除・破棄を対象に、28か所の停止位置を使って100件を確認する。出力途中のファイルや未完了マーカー、確定前のキー、同じ出力先への再試行、元の記録の保護を調べる。同期先にはケースごとにローカルの Git リポジトリを使う。
 
 ```powershell
-cargo run --locked --manifest-path probes/Cargo.toml -- output-interruption --check
-cargo run --locked --manifest-path probes/Cargo.toml -- output-interruption --run
+cargo run --locked --manifest-path devtools/Cargo.toml -- output-interruption --check
+cargo run --locked --manifest-path devtools/Cargo.toml -- output-interruption --run
 ```
 
 `--check` は停止位置を確認する。`--run` は `target/output-checks/` 以下に新しい作業フォルダを作り、通常動作と中断用の実行ファイルを別々にビルドする。

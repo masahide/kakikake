@@ -9,11 +9,11 @@
 ## 条件
 
 - Windows NT 10.0.26300 x86_64、Rust 1.101.0 MSVC の release ビルド、Git 2.55.0.windows.3、Python 3.14.2。個別保存は変更前の `8297cb2`、パックは形式2の一覧と形式3の履歴データベースを使う今回の実装。比較には別々の同期先を使った。各条件を一時領域で3回実行した。時間、ピークメモリ、Git 転送量は中央値。
-- [試験コード](../../probes/src/packs/mod.rs)で共通の文言に異なる時刻・番号・識別子を組み合わせた固定シードの架空メモを生成した。空の同期先で初期化した後に 1,024 バイトのメモを1,000件作成し、次に2件だけを同じ長さの別内容で上書きした。実際のメモや圧縮済みの添付では比率が変わる。
+- [試験コード](../../devtools/src/packs/mod.rs)で共通の文言に異なる時刻・番号・識別子を組み合わせた固定シードの架空メモを生成した。空の同期先で初期化した後に 1,024 バイトのメモを1,000件作成し、次に2件だけを同じ長さの別内容で上書きした。実際のメモや圧縮済みの添付では比率が変わる。
 - 送信側の時間は CLI の起動から終了まで。スキャン、台帳の保存、通信、照合を含み、試験データの作成や別途行う Git 転送の計測は含まない。メモリは Windows の `PeakWorkingSetSize` で、CLI 本体のみ。Git の子プロセスと HTTP サーバーは含まない。
 - 本文と一覧は保存された暗号文のバイト数。本文はその回に増えた分、一覧はその回の終了時の `head` 全体。変更なしの回は既存の一覧が残る。
 - Git はローカル bare を使用。CLI が実際に作ったのと同じコミットを、直前の先頭も揃えたもう一つの bare へ `git push` し、`receive-pack` の標準入力を中継してバイト数を数えた。Git 自身の packfile、ツリー、一覧、参照の更新要求を含むクライアントからの送信量。応答、fetch、GitHub の HTTPS・SSH 通信は含まない。変更なしでは push を行わない。
-- GCS は[ループバックの模擬サーバー](../../probes/src/packs/store.rs)で CLI の HTTP リクエストを数えた。予約、世代確認、一覧、読み戻しと存在確認の一覧取得も含める。実サービスの遅延、認証、課金は測っていない。新形式は新しいランダム名の空予約を世代0で直接作成するため、個別保存で行っていた初回の存在確認も減っている。
+- GCS は[ループバックの模擬サーバー](../../devtools/src/packs/store.rs)で CLI の HTTP リクエストを数えた。予約、世代確認、一覧、読み戻しと存在確認の一覧取得も含める。実サービスの遅延、認証、課金は測っていない。新形式は新しいランダム名の空予約を世代0で直接作成するため、個別保存で行っていた初回の存在確認も減っている。
 
 ## 同期ごとの結果
 
@@ -78,14 +78,14 @@ Windows で次のコマンドを実行する。Rust と Git を使い、一時�
 ```powershell
 cargo build --release --locked
 $exe = ".\target\release\kakikake.exe"
-cargo run --locked --manifest-path probes/Cargo.toml -- live-packs $exe git
-cargo run --locked --manifest-path probes/Cargo.toml -- live-packs $exe gcs
-cargo run --locked --manifest-path probes/Cargo.toml -- live-packs-recovery $exe
+cargo run --locked --manifest-path devtools/Cargo.toml -- live-packs $exe git
+cargo run --locked --manifest-path devtools/Cargo.toml -- live-packs $exe gcs
+cargo run --locked --manifest-path devtools/Cargo.toml -- live-packs-recovery $exe
 cargo test --locked
 ```
 
-- [同期と復元](../../probes/src/packs/mod.rs)では、既存の本体名とオブジェクト ID または世代が変わっていないこと、送信件数、追加本体数、全1,002件のバージョンID・親・原文、新規端末の作業ファイルと1件の復元を照合した。
-- [障害試験](../../probes/src/packs/recovery.rs)では容量不足、本文保存直後の CLI 強制終了、通信切断、一覧更新後の応答喪失、破損、送信途中の保留、除外への変更、予約回収と同時更新を試した。部分整理と配布停止で応答を失った後に再接続し、未送信の編集、隔離、対象外本文が SQLite にないこと、クラウド復元での取得回数を確認した。
+- [同期と復元](../../devtools/src/packs/mod.rs)では、既存の本体名とオブジェクト ID または世代が変わっていないこと、送信件数、追加本体数、全1,002件のバージョンID・親・原文、新規端末の作業ファイルと1件の復元を照合した。
+- [障害試験](../../devtools/src/packs/recovery.rs)では容量不足、本文保存直後の CLI 強制終了、通信切断、一覧更新後の応答喪失、破損、送信途中の保留、除外への変更、予約回収と同時更新を試した。部分整理と配布停止で応答を失った後に再接続し、未送信の編集、隔離、対象外本文が SQLite にないこと、クラウド復元での取得回数を確認した。
 - 257件の受信中にさらに1件を公開し、先に確定した256件を含めて258件が一度ずつ計上された。Git では圧縮しにくい524,250バイトの入力64件を使った。8パックの暗号文合計が33,557,624バイトと32 MiBを超えたため、Git への書き込みを分けて全件のバイト一致を確認した。
 - 本文が1件だけ残る共有整理では、非圧縮のパックを作成した後に一覧の更新を失敗させた。再試行で本文を再送せず、別端末で整理済みの見出しと残した本文を確認した。
 - [Rust の試験](../../src/live/sync/transfer/tests.rs)では認証、範囲、重複、欠損、サイズ上限、余分な圧縮ストリーム、同期範囲外のバージョンの内容不一致、共有鍵の暗号化回数上限を確認した。[Git の実行試験](../../tests/live/packs.rs)と [watch の試験](../../tests/live/watch.rs)では旧コミットと最新ツリーの区別、バージョン単位の件数、履歴、未送信の編集の保護を確認した。

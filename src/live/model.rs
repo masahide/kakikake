@@ -183,6 +183,9 @@ pub struct State {
     pub op_registration: Option<super::op::Registration>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub setup: Option<SetupIntent>,
+    // Local, encrypted metadata only. Do not copy this path to the shared catalog.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovery_path: Option<std::path::PathBuf>,
     pub root: String,
     pub root_id: String,
     pub device: String,

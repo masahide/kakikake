@@ -33,7 +33,7 @@ impl Process {
             Ok(format!("\"{s}\""))
         };
         let mut line = format!(
-            "{} --vault {} watch run --interval-ms {} --sync-interval-secs {}",
+            "{} --vault {} watch background --interval-ms {} --sync-interval-secs {}",
             arg(&exe)?,
             arg(root)?,
             opts.interval_ms,
@@ -100,7 +100,7 @@ impl Process {
             .current_dir(dir)
             .arg("--vault")
             .arg(root)
-            .args(["watch", "run", "--interval-ms"])
+            .args(["watch", "background", "--interval-ms"])
             .arg(opts.interval_ms.to_string())
             .arg("--sync-interval-secs")
             .arg(opts.sync_interval_secs.to_string())

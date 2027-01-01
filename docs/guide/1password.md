@@ -34,7 +34,11 @@ Prepare a [GitHub remote](./sync.md#sync-with-github) and replace `OWNER/REPO`. 
 kakikake vault init "$HOME/notes" --device Windows --git https://github.com/OWNER/REPO.git --private --op-account ACCOUNT_ID --op-vault VAULT_ID
 ```
 
-Keep the **Document ID** of the new sync key. With `--json`, it appears in `op_document`. On the Mac, specify the same account, vault and Document ID. Kakikake checks that the key matches the remote before registration.
+**On another device, copy the command from 1Password.** When `setup init`, `vault init` or `vault key-upload` saves a new GitHub sync key, Kakikake adds a `kakikake setup join` command to the Kakikake Sync Document's notes. Set up the GitHub and 1Password CLIs on the new device. Check the repository and `"$HOME/notes"` before running the command. Change the folder if needed and add `--watch` to start automatic recording.
+
+The note contains the repository name and IDs. It omits the key and source device paths. If editing the notes fails, the key is still saved. Paste the printed command into the notes yourself. With `--json`, look for `join_command` when `op_note_saved` is `false`. Kakikake leaves existing items and backup keys untouched.
+
+To join manually, use the new sync key's **Document ID** (`op_document` with `--json`). On the Mac, specify the same account, vault and Document ID. Kakikake checks that the key matches the remote before registration.
 
 ```sh
 kakikake vault join "$HOME/notes" --device Mac --git git@github.com:OWNER/REPO.git --private --op-account ACCOUNT_ID --op-vault VAULT_ID --op-document SYNC_DOCUMENT_ID

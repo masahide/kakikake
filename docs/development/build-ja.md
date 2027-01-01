@@ -35,36 +35,33 @@ Windows、WSL の Ubuntu、Apple Silicon の Mac で、初回の登録と参加�
 
 メッセージは [`src/cli/i18n/`](../../src/cli/i18n/) に英語と日本語を対にして書きます。`messages!` マクロでは両方の訳が必須で、名前付き引数の過不足はコンパイル時に検査されます。利用者のデータや ID は翻訳する文言と分けます。[コマンド別ヘルプ](../../src/live/help/)も両言語を更新します。全体のヘルプ [`help.txt`](../../src/live/help.txt) と [`help-ja.txt`](../../src/live/help-ja.txt) は配布物に同梱するガイドにも使われます。
 
-Markdown は標準のファイル名を英語版とし、日本語版は `.md` の直前に `-ja` を付けます。各ページの冒頭で別言語版にリンクします。CLI は `cargo test --locked`、ガイドと配布物は `cargo test --locked --manifest-path probes/Cargo.toml` で確認できます。
+Markdown は標準のファイル名を英語版とし、日本語版は `.md` の直前に `-ja` を付けます。各ページの冒頭で別言語版にリンクします。CLI は `cargo test --locked`、ガイドと配布物は `cargo test --locked --manifest-path devtools/Cargo.toml` で確認できます。
 
 ## GitHub Actions で配布ファイルを作る
 
-[Build and release](https://github.com/masahide/kakikake/actions/workflows/release.yml) は Windows x64、Apple Silicon Mac、Linux x86_64 でビルドとテストを行います。全環境で成功したら、アーカイブ3個、インストールとアンインストール用のスクリプト4本、`SHA256SUMS` の計8ファイルを作り、[内容を照合](./release-validation-ja.md)します。
+### 正式版またはプレリリースを公開する
 
-### タグを push して公開する
+1. プルリクエストの **Build and test** で Windows x64、Apple Silicon Mac、Linux x86_64 の検証結果を確認し、レビュー済みの変更を `main` にマージします。この時点で公開は行いません。
+2. [Actions の Publish](https://github.com/masahide/kakikake/actions/workflows/publish.yml) で **Run workflow** を選び、`main` と未使用の版（例 `v1.2.3`）を指定します。プレリリースなら `v1.2.3-preview.1` のように指定します。
 
-正式版を追加する前に、直前の正式版の配布物を照合し、`probes/src/release/previous.txt` に未登録なら1行追加します。各列はタグ、Windows 実行ファイル、ライセンス表示、日本語ガイド、英語ガイド、Linux アーカイブ、Linux 実行ファイル、Mac アーカイブ、Mac 実行ファイルの順です。タグ以外は SHA-256 の小文字表記で、英語ガイドがない場合は `-` にします。生成される4本のスクリプトはこの一覧から旧版を確認します。
-
-公開するコミットに新しいタグを付け、そのタグを push します。例えば、現在のコミットから `v0.2.0` を公開するには次のように実行します。
+GitHub CLI で2番目の操作を行う場合も、同じ [Publish](../../.github/workflows/publish.yml) を呼び出します。
 
 ```sh
-git tag v0.2.0
-git push origin refs/tags/v0.2.0
+gh workflow run publish.yml --ref main -f version=v1.2.3
 ```
 
-検証が通ると、同じタグの [GitHub Release](https://github.com/masahide/kakikake/releases) に8ファイルが添付されます。ビルド中にタグの参照先が変わると公開を中止します。
+実行時のコミットから3環境分をビルドし、各環境で導入・更新・削除を試験します。すべて合格したらタグを作り、アーカイブ3個、`install.ps1`、`install.sh`、`SHA256SUMS` の計6点を下書きに添付します。[公開処理](../../.github/scripts/publish.py)がタグの参照先と添付ファイルのハッシュを再確認してから公開し、結果を実行概要に表示します。新しい正式版だけが `latest` を更新します。
 
-- `v0.2.0` などの正式版は、現在の正式版より新しい場合に [README のインストール手順](../../README-ja.md#インストール)が参照する `latest` を更新します。初回の正式版も対象です。
-- `v0.2.0-preview.1` など、ハイフン以降に識別子を付けた版はプレリリースとして公開し、`latest` は変更しません。
+途中で失敗した場合は同じ実行の **Re-run failed jobs** を使います。同じコミット・同じ内容の添付ファイルは再利用します。タグが別のコミットを指す場合や、同名の添付と内容が異なる場合は作業を止めます。公開済みの版は書き換えず、修正は新しい版に含めてください。
 
 ### 公開せずに確認する
 
-**Run workflow** でブランチとバージョンを指定します。手動実行ではタグもリリースも作成しません。**Artifacts** から `kakikake-<バージョン>` を7日間ダウンロードできます。生成したインストーラーが参照するアーカイブの URL は、そのバージョンの公開後に利用できます。
+[Build and test](https://github.com/masahide/kakikake/actions/workflows/release.yml) を手動で実行します。ブランチと検証用の版を選ぶと、公開と同じ試験が実行されます。タグもリリースも作成しません。**Artifacts** の `kakikake-<バージョン>` は7日間保存されます。未公開版の導入は[ローカルの配布試験](./release-validation-ja.md)を使います。
 
-## 配布ツールと追加テスト
+## 開発ツールと追加テスト
 
-配布ファイルの生成・検証と、ビルド済み CLI を使う追加テストは [Rust の開発用ツール](../../probes/README-ja.md)にまとめています。本体とは別の `Cargo.toml` と `Cargo.lock` を使います。
+ビルド、配布ファイルの生成・検証、ビルド済み CLI を使う追加テストは [`kakikake-devtools`](../../devtools/README-ja.md) にまとめています。本体とは別の `Cargo.toml` と `Cargo.lock` を使います。
 
-- [ワークフロー](../../.github/workflows/release.yml)は各 OS でツールのテストと[ビルド](../../probes/src/release/build.rs)を実行し、Linux で3環境分を[パッケージにまとめます](../../probes/src/release/mod.rs)。
-- [配布ファイルの検証](./release-validation-ja.md)では、ダウンロードした8ファイルの照合と各 OS でのインストールを確認します。
+- [ワークフロー](../../.github/workflows/release.yml)は各 OS でツールのテストと[ビルド](../../devtools/src/release/build.rs)を実行し、Linux で3環境分を[パッケージにまとめます](../../devtools/src/release/mod.rs)。
+- [配布ファイルの検証](./release-validation-ja.md)では、ダウンロードした6ファイルの照合と各 OS でのインストールを確認します。
 - [GCS のローカルテスト](./live-validation.md#回帰試験の実行)には `live-gcs`、`live-gcs-recovery` と `fake-gcs-server` を使います。

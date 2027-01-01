@@ -43,7 +43,7 @@ const MACOS: Target = Target {
     suffix: "macos-arm64.tar.gz",
 };
 const TARGETS: [Target; 3] = [WINDOWS, LINUX, MACOS];
-const SCRIPTS: [&str; 4] = ["install.ps1", "uninstall.ps1", "install.sh", "uninstall.sh"];
+const SCRIPTS: [&str; 2] = ["install.ps1", "install.sh"];
 const MANIFEST: &str = "SHA256SUMS";
 const BASE: &str = "https://github.com/masahide/kakikake/releases/download/";
 
@@ -196,7 +196,7 @@ fn assemble(source: &Source, binaries: &Assets, notices: &[u8]) -> Result<Assets
         );
         assets.insert(target.filename(version), bytes);
     }
-    let scripts = scripts::render(version, binaries, &assets, &manuals, notices)?;
+    let scripts = scripts::render(version, binaries, &assets)?;
     assets.extend(scripts);
     assets.insert(MANIFEST.to_owned(), checksums(&assets));
     Ok(assets)
@@ -246,7 +246,7 @@ impl Distribution {
             .collect();
         ensure!(
             names(&self.dir)? == expected,
-            "expected exactly the eight release files"
+            "expected exactly the six release files"
         );
         let manifest = read(&self.dir.join(MANIFEST))?;
         ensure!(
@@ -264,6 +264,7 @@ impl Distribution {
             "invalid SHA256SUMS or changed release files"
         );
         let mut common = None;
+        let mut binaries = Assets::new();
         for target in TARGETS {
             let name = target.filename(version);
             let bytes = &assets[&name];
@@ -275,40 +276,16 @@ impl Distribution {
                 common.as_ref().is_none_or(|v| v == &texts),
                 "different guide or notices"
             );
-            let mut fields = vec![digest(&binary)];
-            fields.extend(texts.iter().cloned());
             common = Some(texts);
-            let windows = target.windows();
-            fields.push(if windows {
-                format!("$version = '{version}'")
-            } else {
-                format!("version={version}\n")
-            });
-            let path = if windows {
-                format!("{version}/{name}")
-            } else {
-                "$version/$asset".into()
-            };
-            let download = [
-                format!("{BASE}{path}"),
-                target.suffix.to_string(),
-                digest(bytes),
-            ];
-            for script in SCRIPTS
-                .into_iter()
-                .filter(|s| s.ends_with(".ps1") == windows)
-            {
-                let text = std::str::from_utf8(&assets[script])?;
-                ensure!(
-                    !text.contains('\r')
-                        && fields.iter().all(|s| text.contains(s))
-                        && (!script.starts_with("install.")
-                            || download.iter().all(|s| text.contains(s))),
-                    "check {script}"
-                );
-            }
+            binaries.insert(target.suffix.to_string(), binary);
         }
-        println!("Verified all eight release files and archive contents.");
+        for (script, expected) in scripts::render(version, &binaries, &assets)? {
+            ensure!(
+                assets[&script] == expected,
+                "unexpected script contents: {script}"
+            );
+        }
+        println!("Verified all six release files and archive contents.");
         Ok(())
     }
 }

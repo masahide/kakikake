@@ -33,7 +33,7 @@ fn main() {
         return;
     }
     assert!(option(&mut args, "--vault") == "b".repeat(26));
-    assert!(args.len() >= 3 && args[0] == "document");
+    assert!(args.len() >= 3 && (args[0] == "document" || (args[0] == "item" && args[1] == "edit")));
 
     // テストごとのポートと識別子。復元キーをファイルや環境変数に書き出さない。
     let info = fs::read(env::current_exe().unwrap().with_file_name("endpoint")).unwrap();
@@ -41,6 +41,15 @@ fn main() {
     let mut socket = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
     socket.write_all(&info[2..]).unwrap();
     match args[1].as_str() {
+        "edit" => {
+            assert_eq!(args[0], "item");
+            assert_eq!(option(&mut args, "--format"), "json");
+            assert!(args.len() == 4 && args[2].len() == 26);
+            let line = args[3].strip_prefix("notesPlain=").unwrap();
+            socket.write_all(b"note").unwrap();
+            socket.write_all(args[2].as_bytes()).unwrap();
+            socket.write_all(line.as_bytes()).unwrap();
+        }
         "list" => {
             assert_eq!(args, ["document", "list", "--format", "json"]);
             socket.write_all(b"list").unwrap();

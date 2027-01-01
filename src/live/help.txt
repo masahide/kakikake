@@ -21,5 +21,5 @@ History
   search <term>         Search notes (use --history to include past versions)
   show <version-id>     Open a specific version
 
-Use add to append text, backup to create a backup and restore to recover files.
-Run kakikake <command> --help for details.
+Use add, backup or restore. Run kakikake <command> --help for details.
+Check the version with kakikake --version. Remove only the binary with kakikake uninstall.

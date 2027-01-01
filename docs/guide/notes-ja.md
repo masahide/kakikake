@@ -6,15 +6,13 @@
 
 ## 対応環境とバージョン
 
-[インストール手順](../../README-ja.md#インストール)は最新の正式版を対象にしています。旧版やプレリリースは[リリース一覧](https://github.com/masahide/kakikake/releases)から選んでください。アーカイブの `README.md`（英語）または `README-ja.md`（日本語）から、その版のガイドを開けます。以前の版には日本語版のみを同梱したものがあります。
-
-初期の `v0.1.0-preview.1` 〜 `preview.3` では、コマンド別のヘルプ、`watch logs`、[置換保存の自動記録と保留設定](./sync-ja.md#同名ファイルの置き換えと競合)、[同期パック](../design/sync-protocol.md#同期パック)、[1Password 連携](./1password-ja.md)は使えません。
+[インストール手順](../../README-ja.md#インストール)は最新の正式版を対象にしています。[リリース一覧](https://github.com/masahide/kakikake/releases)のアーカイブに同梱した `README.md` または `README-ja.md` から、その版のガイドが開けます。
 
 | 動作を確認した環境 | 必要なもの |
 | --- | --- |
 | Windows x64 | ローカル NTFS、64ビットの Windows PowerShell 5.1 または PowerShell 7 |
-| macOS 27.2、Apple Silicon | arm64 の bash または zsh、curl、tar、shasum、アンインストール時に lsof |
-| WSL Ubuntu 24.04 x86_64 | Linux 側の領域、glibc 2.39 以上、bash または zsh、curl、tar、sha256sum、アンインストール時に lsof |
+| macOS 27.2、Apple Silicon | arm64 の bash または zsh、curl、tar、shasum |
+| WSL Ubuntu 24.04 x86_64 | Linux 側の領域、glibc 2.39 以上、bash または zsh、curl、tar、sha256sum |
 
 開発ビルドを試す場合は、新しい作業フォルダとデータフォルダを使ってください。同期する端末には同じビルドを入れ、専用の空の同期先で始めます。
 
@@ -57,9 +55,6 @@
 
 - [インストール手順](../../README-ja.md#インストール)でスクリプトの取得元を確認し、OS が拒否した場合は保護設定を変えずに中止してください。
 - Mac・Linux で `curl:` のエラーが出た場合は、[リリース一覧](https://github.com/masahide/kakikake/releases)に対象の版とスクリプトがあるか確認します。自動処理でダウンロードの失敗も終了コードに反映するには、bash または zsh で先に `set -o pipefail` を実行します。
-- コマンドが見つからないときは端末を開き直します。Windows では `Get-Command kakikake -All`、Mac・Linux では `type -a kakikake` で場所を調べられます。
-- アンインストールはインストール先の外で行います。使用中やファイルの変更で止まった場合は、追加したファイルを保全し、アプリを閉じてから再実行してください。
-
-### インストール先を変更した場合
-
-`KAKIKAKE_INSTALL_DIR` で保存先を指定した場合は PATH が変わりません。実行ファイルの絶対パスで起動し、アンインストール時にも同じパスを指定します。デフォルトの場所にもインストールするには、変数を設定していない端末で[インストール](../../README-ja.md#インストール)します。
+- コマンドが見つからないときは、Windows では `Get-Command kakikake -All`、Mac・Linux では `type -a kakikake` で場所を調べます。Windows は `%USERPROFILE%\.local\bin`、Mac・Linux は `$HOME/.local/bin` に PATH を通します。
+- 手動で起動した `watch run` は作業フォルダで `kakikake watch stop` を実行してから更新・削除してください。`KAKIKAKE_HOME` は開始時と同じ値を使います。他の保存先の常駐があれば、その環境でも停止します。
+- 識別できない同名のファイルやリンクは自動で置換しません。先にインストール先のファイルを確認してください。Windows の削除待ちが続く場合は、表示された一時ファイルの場所を確認します。

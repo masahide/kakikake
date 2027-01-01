@@ -137,11 +137,11 @@ impl Options {
         Ok(command)
     }
 
-    fn command(&self, action: &str, target: &str) -> Result<Command> {
+    fn scoped(&self, resource: &str, action: &str, target: &str) -> Result<Command> {
         let scope = self.registration()?;
         let mut command = self.base_command()?;
         command.args([
-            "document",
+            resource,
             action,
             target,
             "--account",
@@ -158,7 +158,7 @@ impl Options {
         if !valid_id(document) {
             return Err(Error::Invalid);
         }
-        run(self.command("get", document)?, None)
+        run(self.scoped("document", "get", document)?, None)
     }
 
     pub fn load(&self) -> Result<(String, Key)> {
@@ -182,7 +182,7 @@ impl Options {
             Purpose::Sync => "Sync",
             Purpose::Backup => "Backup",
         };
-        let mut cmd = self.command("create", "-")?;
+        let mut cmd = self.scoped("document", "create", "-")?;
         cmd.args([
             "--format",
             "json",
@@ -203,6 +203,27 @@ impl Options {
             return Err(Error::OpUncertain);
         }
         Ok(item.id.to_owned())
+    }
+
+    // Only the verified, newly created Document receives this field. A notes
+    // failure must never be mistaken for a failed recovery-key upload.
+    pub fn write_join_note(&self, note: &str) -> Result<()> {
+        let document = self.op_document.as_deref().ok_or(Error::NeedInput)?;
+        let mut cmd = self.scoped("item", "edit", document)?;
+        cmd.args(["--format", "json", &format!("notesPlain={note}")]);
+        let reply = run(cmd, None)?;
+        let item: serde_json::Value =
+            serde_json::from_slice(&reply).map_err(|_| Error::OpUnavailable)?;
+        if item["id"] != document
+            || !item["fields"].as_array().is_some_and(|fields| {
+                fields
+                    .iter()
+                    .any(|f| f["id"] == "notesPlain" && f["value"] == note)
+            })
+        {
+            return Err(Error::OpUnavailable);
+        }
+        Ok(())
     }
 
     pub fn annotate(&self, mut out: Output, document: &str, as_json: bool) -> Result<Output> {

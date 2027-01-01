@@ -91,6 +91,14 @@ messages! {
         ja: "同期キーを照合しました。元のファイルは残っています。\n",
         en: "Sync key verified. The original file was kept.\n",
     }
+    op_note_saved {
+        ja: "別の端末で参加するコマンドを 1Password のメモに保存しました。\n",
+        en: "The 1Password notes contain the command to join from another device.\n",
+    }
+    op_note_manual(command) {
+        ja: "同期キーは保存済みです。1Password のメモを確認し、次の行がなければ貼り付けてください。\n{command}\n",
+        en: "The sync key was saved. If the following command is missing from the 1Password notes, paste it there.\n{command}\n",
+    }
     document(account, vault, document) {
         ja: "1Password  アカウント {account}  保管庫 {vault}  Document {document}\n",
         en: "1Password  Account {account}  Vault {vault}  Document {document}\n",

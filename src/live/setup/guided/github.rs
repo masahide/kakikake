@@ -71,7 +71,7 @@ pub(super) fn repositories(join: bool) -> Result<Vec<String>> {
         .collect())
 }
 
-pub(super) fn slug(input: &str) -> Result<String> {
+pub(in super::super) fn slug(input: &str) -> Result<String> {
     let value = input
         .strip_prefix("https://github.com/")
         .or_else(|| input.strip_prefix("git@github.com:"))

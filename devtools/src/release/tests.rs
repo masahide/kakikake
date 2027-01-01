@@ -141,7 +141,7 @@ fn archives_and_installers() -> Result<()> {
     let s = source();
     let binaries = samples();
     let mut files = assemble(&s, &binaries, b"license")?;
-    assert_eq!(files.len(), 8);
+    assert_eq!(files.len(), 6);
     assert_eq!(files, assemble(&s, &binaries, b"license")?);
     assert_eq!(files.remove(MANIFEST).unwrap(), checksums(&files));
     let manuals = guides(&s)?;
@@ -169,26 +169,18 @@ fn archives_and_installers() -> Result<()> {
                 b"license".to_vec()
             ]
         );
-        for op in ["install", "uninstall"] {
-            let script = &files[&format!("{op}.{}", if t.windows() { "ps1" } else { "sh" })];
-            let text = std::str::from_utf8(script)?;
-            assert!(!text.contains('\r') && text.contains(&s.version));
-            for f in &contents {
-                assert!(text.contains(&digest(f)));
-            }
-            if !t.windows() {
-                let settings = format!(
-                    "asset=kakikake-$version-{}\n            archive_sha={}\n            binary_sha={}",
-                    t.suffix,
-                    digest(data),
-                    digest(&contents[0])
-                );
-                assert!(text.contains(&settings));
-            } else if op == "install" {
-                assert!(text.contains(&format!("{BASE}{}/{name}'", s.version)));
-                assert!(text.contains(&format!("$archiveHash = '{}'", digest(data))));
-            }
-        }
+        let script = if t.windows() {
+            "install.ps1"
+        } else {
+            "install.sh"
+        };
+        let text = std::str::from_utf8(&files[script])?;
+        assert!(!text.contains('\r') && !text.contains("@VERSION@"));
+        assert!(text.contains(&format!("{BASE}{}/{name}", s.version)));
+        assert!(text.contains(&digest(data)));
+        assert!(text.contains(&digest(&contents[0])));
+        assert!(text.contains("self-install --sha256"));
+        assert!(!text.contains("previous.txt"));
     }
     Ok(())
 }

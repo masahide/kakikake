@@ -291,7 +291,7 @@ impl Recovery {
 
 impl Inputs {
     fn output_parent(&self, base: &Path) -> Result<PathBuf> {
-        // Building probes alone creates probes/target, not the product's target.
+        // Building devtools alone creates only devtools/target.
         // Check the location before creating anything inside a source snapshot.
         let mut dir = directory(base)?;
         for name in ["target", "output-checks"] {

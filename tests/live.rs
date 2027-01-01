@@ -5,6 +5,8 @@
 mod git;
 #[path = "live/ignore.rs"]
 mod ignore;
+#[path = "live/lifecycle.rs"]
+mod lifecycle;
 #[path = "live/local.rs"]
 mod local;
 #[path = "live/op.rs"]

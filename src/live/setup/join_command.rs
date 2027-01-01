@@ -1,6 +1,32 @@
 use super::{Error, Output, Remote, Result, Vault, ledger, op, success, valid_device};
 use std::{fmt::Write, path::Path};
 
+// The same literal line is valid in PowerShell, bash and zsh. Only the
+// destination shell expands HOME. Never interpolate a source path or a URL.
+pub(super) fn document_note(remote: Option<&Remote>, ids: &op::Options) -> Option<String> {
+    let remote = remote?;
+    let Remote::Git(url) = remote else {
+        return None;
+    };
+    if Path::new(url).is_absolute() {
+        return None;
+    }
+    remote.validate().ok()?;
+    let name = super::guided::github::slug(url).ok()?;
+    let transport = if url.starts_with("https://") {
+        ""
+    } else {
+        " --ssh"
+    };
+    ids.validate_read().ok()?;
+    Some(format!(
+        r#"kakikake setup join "$HOME/notes" --github {name}{transport} --1password --op-account {} --op-vault {} --op-document {}"#,
+        ids.op_account.as_deref()?,
+        ids.op_vault.as_deref()?,
+        ids.op_document.as_deref()?,
+    ))
+}
+
 #[derive(Clone, Copy, clap::ValueEnum)]
 enum Shell {
     Sh,

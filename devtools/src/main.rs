@@ -5,10 +5,9 @@ mod gcs;
 #[cfg(test)]
 mod guide_tests;
 mod http;
+mod install;
 mod packs;
 mod release;
-#[cfg(unix)]
-mod unix_install;
 #[cfg(windows)]
 mod windows;
 
@@ -17,7 +16,7 @@ use clap::{Parser, Subcommand};
 use std::path::{Path, PathBuf};
 
 #[derive(Parser)]
-#[command(about = "Kakikake release tools and isolated CLI tests")]
+#[command(about = "Build Kakikake, package and verify releases, and run isolated CLI tests")]
 struct Args {
     #[command(subcommand)]
     command: Task,
@@ -27,7 +26,7 @@ struct Args {
 enum Task {
     /// Build and test one native release input.
     BuildRelease { target: String },
-    /// Assemble and verify eight release assets without publishing.
+    /// Assemble and verify six release assets without publishing.
     PackageRelease {
         #[arg(long, default_value_os_t = root().join("target/release-builds"))]
         inputs: PathBuf,
@@ -36,9 +35,9 @@ enum Task {
     },
     /// Check a downloaded distribution against an independent manifest digest.
     Verify(release::Distribution),
-    /// Test installation and removal in a disposable Unix HOME.
-    #[cfg(unix)]
-    UnixInstall(release::Distribution),
+    /// Exercise the generated installer and offline removal in an isolated home.
+    #[command(alias = "unix-install")]
+    TestInstall(install::Options),
     /// Exercise sync against a disposable fake-gcs-server.
     LiveGcs(gcs::Options),
     /// Test recovery after quota and publication failures.
@@ -77,8 +76,7 @@ fn main() -> Result<()> {
         Task::BuildRelease { target } => release::build(&target),
         Task::PackageRelease { inputs, output } => release::package(&inputs, &output),
         Task::Verify(dist) => dist.verify(),
-        #[cfg(unix)]
-        Task::UnixInstall(dist) => unix_install::run(dist),
+        Task::TestInstall(opts) => opts.run(),
         Task::LiveGcs(opts) => gcs::run(opts, false),
         Task::LiveGcsRecovery(opts) => gcs::run(opts, true),
         Task::LivePacks(opts) => packs::run(opts),

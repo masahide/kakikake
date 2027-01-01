@@ -1,4 +1,4 @@
 /target/
-/probes/target/
+/devtools/target/
 /.venv/
 __pycache__/

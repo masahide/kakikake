@@ -9,6 +9,7 @@ mod help;
 mod ignore;
 mod ipc;
 mod ledger;
+pub(super) mod lifecycle;
 mod model;
 mod op;
 mod quarantine;
@@ -67,6 +68,16 @@ pub(super) fn run(
     served: Option<Served<'_>>,
     json: bool,
 ) -> Result<Output> {
+    if matches!(cmd, Command::Uninstall { .. } | Command::SelfInstall { .. }) {
+        if served.is_some() || selected.is_some() {
+            return Err(Error::Invalid);
+        }
+        return match cmd {
+            Command::Uninstall { force } => lifecycle::uninstall(force, json),
+            Command::SelfInstall { sha256 } => lifecycle::install(&sha256, json),
+            _ => unreachable!(),
+        };
+    }
     if let Command::Watch(opts) = &cmd
         && let Some(result) =
             watch::upgrade_list(opts, selected.is_none() && served.is_none(), json)

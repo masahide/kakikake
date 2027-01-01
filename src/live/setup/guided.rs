@@ -1,5 +1,5 @@
 //! Shared setup path for the terminal wizard and unattended callers.
-mod github;
+pub(super) mod github;
 mod lifecycle;
 mod tui;
 use lifecycle::{discover_join, status};

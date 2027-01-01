@@ -261,6 +261,7 @@ fn register(args: Register, join: bool, json: bool, intent: Option<SetupIntent>)
         initializing: (settings.remote.is_some() || use_op).then_some(join),
         op_registration: use_op.then(|| args.op.registration()).transpose()?,
         setup: intent,
+        recovery_path: key_file,
         device: device.clone(),
         devices: [(device, args.device)].into(),
         settings,
